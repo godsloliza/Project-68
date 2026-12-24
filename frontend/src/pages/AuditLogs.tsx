@@ -13,6 +13,7 @@ const ACTIONS: Record<string, string> = {
   logout: 'ออกจากระบบ',
   password_changed: 'เปลี่ยนรหัสผ่าน',
   password_change_failed: 'เปลี่ยนรหัสผ่านไม่สำเร็จ',
+  password_reset: 'ตั้งรหัสผ่านใหม่จากเครื่องเซิร์ฟเวอร์',
   role_changed: 'เปลี่ยนสิทธิ์',
   status_changed: 'เปลี่ยนสถานะบัญชี',
 }
@@ -21,6 +22,7 @@ const REASONS: Record<string, string> = {
   wrong_password: 'รหัสผ่านไม่ถูกต้อง',
   unknown_account: 'ไม่มีบัญชีนี้',
   account_disabled: 'บัญชีถูกปิดใช้งาน',
+  local_command: 'รันคำสั่งในเครื่อง',
 }
 
 const TIME = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'medium' })

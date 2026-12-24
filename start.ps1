@@ -3,6 +3,7 @@
 param([switch]$NoBrowser)
 
 $root = $PSScriptRoot
+& (Join-Path $root 'scripts\thai-font.ps1')
 $backend = Join-Path $root 'backend'
 $frontend = Join-Path $root 'frontend'
 $python = Join-Path $backend '.venv\Scripts\python.exe'

@@ -64,3 +64,14 @@ def change_password(db: Session, user: User, current: str, new: str, ip: str) ->
     audit.record(db, Action.PASSWORD_CHANGED, ip=ip, actor_id=user.id)
     db.commit()
     return create_token(user.id, user.token_version)
+
+
+def reset_password(db: Session, user: User, new: str) -> None:
+    """ใช้จากคำสั่งในเครื่องเซิร์ฟเวอร์เท่านั้น ห้ามเปิดเป็น API เพราะไม่ถามรหัสเดิม"""
+    user.password_hash = hash_password(new)
+    user.token_version = User.token_version + 1
+    audit.record(
+        db, Action.PASSWORD_RESET, ip=None, target_user_id=user.id,
+        detail={"reason": "local_command"},
+    )
+    db.commit()

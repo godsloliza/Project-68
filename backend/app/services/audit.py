@@ -16,6 +16,7 @@ class Action(StrEnum):
     LOGOUT = "logout"
     PASSWORD_CHANGED = "password_changed"
     PASSWORD_CHANGE_FAILED = "password_change_failed"
+    PASSWORD_RESET = "password_reset"
     ROLE_CHANGED = "role_changed"
     STATUS_CHANGED = "status_changed"
 

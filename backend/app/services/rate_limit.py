@@ -48,8 +48,12 @@ def succeeded(limits: list[Limit]) -> None:
             _uncount(keys=[limit.key])
 
 
+def _account_key(email: str) -> str:
+    return hashlib.sha256(email.encode()).hexdigest()
+
+
 def login_limits(email: str, ip: str) -> list[Limit]:
-    account = hashlib.sha256(email.encode()).hexdigest()
+    account = _account_key(email)
     return [
         Limit(f"limit:login:{account}:{ip}", 5),
         Limit(f"limit:login-account:{account}", 30),
@@ -60,6 +64,14 @@ def login_limits(email: str, ip: str) -> list[Limit]:
 
 def password_limits(user_id: int) -> list[Limit]:
     return [Limit(f"limit:password:{user_id}", 5)]
+
+
+def clear_account(email: str, user_id: int) -> None:
+    """ล้างตัวนับของบัญชีเดียว จากทุก IP"""
+    account = _account_key(email)
+    keys = [f"limit:login-account:{account}", f"limit:password:{user_id}"]
+    keys += redis_client.scan_iter(f"limit:login:{account}:*")
+    redis_client.delete(*keys)
 
 
 def join_limits(user_id: int) -> list[Limit]:
