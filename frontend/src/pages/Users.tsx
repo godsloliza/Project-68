@@ -174,7 +174,7 @@ export function Users() {
 function UserFields({ user, role }: { user?: User; role: Role }) {
   return (
     <>
-      <Field label="ชื่อ-นามสกุล" name="full_name" defaultValue={user?.full_name} maxLength={255} required autoFocus />
+      <Field label="ชื่อ-นามสกุล" name="full_name" defaultValue={user?.full_name} maxLength={255} required />
       <Field label="อีเมล" name="email" type="email" defaultValue={user?.email} maxLength={255} required />
       <Field label="รหัสนักศึกษา" help="เว้นว่างได้" name="student_code" defaultValue={user?.student_code ?? ''} maxLength={20} pattern="[A-Za-z0-9][A-Za-z0-9\-]*" title="ใช้ได้เฉพาะ A-Z 0-9 และ -" />
       <Select label="สิทธิ์" name="role" defaultValue={role}>{ROLE_OPTIONS}</Select>

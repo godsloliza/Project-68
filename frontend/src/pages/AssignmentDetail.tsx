@@ -14,7 +14,7 @@ import { EmptyState, ErrorState, Loading } from '../components/States'
 import { SubmissionLedger } from '../components/SubmissionLedger'
 import { CaseData, TestCases } from '../components/TestCases'
 import { TrialRun } from '../components/TrialRun'
-import { isPending, points } from '../judging'
+import { isPending, limits, points } from '../judging'
 import { LANGUAGES } from '../languages'
 import { dateTime, timeLeft } from '../time'
 import { useToast } from '../toast'
@@ -42,7 +42,7 @@ function Limits({ assignment }: { assignment: Assignment }) {
       <dt>ภาษาที่รับ</dt><dd>{assignment.allowed_languages.map((item) => LANGUAGES[item].name).join(', ')}</dd>
       <dt>คะแนนเต็ม</dt><dd>{assignment.max_score}</dd>
       <dt>ส่งได้</dt><dd>{assignment.max_attempts ? `${assignment.max_attempts} ครั้ง` : 'ไม่จำกัดครั้ง'} นับครั้งล่าสุด</dd>
-      <dt>ขีดจำกัดการรัน</dt><dd>{assignment.time_limit_ms / 1000} วินาที, {assignment.memory_limit_mb} MB</dd>
+      <dt>ขีดจำกัดการรัน</dt><dd>{limits(assignment)}</dd>
     </>
   )
 }

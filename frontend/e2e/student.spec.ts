@@ -105,11 +105,42 @@ test('student sees a changed score with the reason and feedback', async ({ page 
   await expect(page.getByText('ผลนี้ไม่ล่าสุด')).toBeVisible()
 })
 
-test('a language without a checker says so', async ({ page }) => {
+test('advice on Java code links to the line and does not touch the score', async ({ page }) => {
   await login(page, 'nam@example.com')
   await page.goto('/submissions/7')
-  await expect(page.getByText('ยังไม่มีตัวตรวจภาษา Java')).toBeVisible()
-  await expect(page.getByText('ยังไม่มีคะแนน')).toBeVisible()
+  await expect(page.locator('.score')).toBeVisible()
+  const advice = page.getByRole('region', { name: /คำแนะนำคุณภาพโค้ด/ })
+  await expect(advice).toContainText('ไม่มีผลต่อคะแนน ตรวจด้วย PMD')
+  await expect(advice).toContainText('เทียบ String ด้วย == ควรใช้ equals()')
+  const row = advice.getByRole('listitem').filter({ hasText: 'UseEqualsToCompareStrings' })
+  await row.getByRole('button').click()
+  const line = page.locator('.cm-target')
+  await expect(line).toContainText('word == "3"')
+  await expect(line).toBeInViewport()
+})
+
+test('Java and C# are judged and get advice after the score', async ({ page }) => {
+  await login(page, 'fah@example.com')
+  await page.goto('/assignments/4/submit')
+  await page.getByLabel('C#').check()
+  await expect(page.getByText(/ตรวจด้วย \.NET 10/)).toBeVisible()
+  await expect(page.getByText(/เมธอด Main เพียงที่เดียว/)).toBeVisible()
+  await page.getByLabel('Java').check()
+  await expect(page.getByText(/ตรวจด้วย Java 25/)).toBeVisible()
+  const send = async (name: string, code: string) => {
+    await page.locator('input[type=file]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(code) })
+    await page.getByRole('button', { name: 'ตรวจรายการก่อนส่ง' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'ส่งโค้ด' }).click()
+    await expect(page.locator('.score')).toHaveText('100 จาก 100', { timeout: 30_000 })
+    await expect(page.getByRole('region', { name: /คำแนะนำคุณภาพโค้ด/ })).toContainText('ไม่พบสิ่งที่ควรแก้', { timeout: 30_000 })
+  }
+  await send('Main.java', `import java.util.Scanner;
+public class Main { public static void main(String[] args) {
+  Scanner in = new Scanner(System.in);
+  System.out.println(in.nextInt() + in.nextInt()); } }`)
+  await page.goto('/assignments/4/submit')
+  await send('Program.cs', `var p = Console.ReadLine()!.Split();
+Console.WriteLine(int.Parse(p[0]) + int.Parse(p[1]));`)
 })
 
 test('student cannot open another student\'s submission', async ({ page }) => {

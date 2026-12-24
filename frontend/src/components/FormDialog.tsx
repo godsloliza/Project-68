@@ -23,6 +23,8 @@ export function FormDialog({ title, submitLabel, cancelLabel = 'ยกเลิ�
   useLayoutEffect(() => {
     const element = dialog.current
     element?.showModal()
+    // หน้าต่างที่เลื่อนได้รับ focus เองทั้งกรอบ จึงย้ายไปช่องแรก ถ้าไม่มีช่องให้กรอกจะเป็นปุ่มยกเลิก
+    element?.querySelector<HTMLElement>('.field :is(input, textarea, select), .dialog-actions button')?.focus()
     return () => element?.close()
   }, [])
 

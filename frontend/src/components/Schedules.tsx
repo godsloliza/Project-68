@@ -84,7 +84,7 @@ export function Schedules({ assignmentId, schedules, onChanged }: Props) {
       {editing && (
         <FormDialog title={`กำหนดเวลา กลุ่ม ${editing.section_name}`} submitLabel="บันทึกเวลา" onSubmit={save} onClose={() => setEditing(null)}>
           <p>ทุกเวลาเป็นเวลาไทย</p>
-          <Field label="เปิดให้เห็นและส่ง" name="opens_at" type="datetime-local" defaultValue={editing.opens_at ? toInput(editing.opens_at) : nowInput()} required autoFocus />
+          <Field label="เปิดให้เห็นและส่ง" name="opens_at" type="datetime-local" defaultValue={editing.opens_at ? toInput(editing.opens_at) : nowInput()} required />
           <Field label="กำหนดส่ง" help="เว้นว่างได้ถ้าไม่มีกำหนด" name="due_at" type="datetime-local" defaultValue={toInput(editing.due_at)} />
           <Field label="รับส่งช้าถึง" help="เว้นว่างถ้าไม่รับส่งช้า งานที่ส่งช้าถูกหักคะแนนตามที่ตั้งไว้ในรายละเอียดงาน" name="late_until" type="datetime-local" defaultValue={toInput(editing.late_until)} />
           {others.length > 0 && (

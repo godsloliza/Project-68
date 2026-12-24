@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, errorText, type Assignment, type Language, type TestCase, type Trial } from '../api'
 import { useUser } from '../auth'
-import { hasChecker } from '../judging'
 import { LANGUAGES } from '../languages'
 import { dateTimeSeconds } from '../time'
 import { useApi } from '../useApi'
@@ -20,7 +19,6 @@ export function TrialRun({ assignment, cases }: { assignment: Assignment; cases:
   const { data: trial, error, loading, retry, reload } = useApi<Trial | null>(path)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string>()
-  const languages = assignment.allowed_languages.filter(hasChecker)
   const waiting = unfinished(trial)
   usePoll(waiting, reload)
   useEffect(reload, [cases, reload]) // แก้ test case แล้วผลเดิมอาจไม่ล่าสุด
@@ -45,11 +43,10 @@ export function TrialRun({ assignment, cases }: { assignment: Assignment; cases:
     <section className="block" aria-labelledby="trial-title">
       <h2 id="trial-title">ทดลองรันด้วยเฉลย</h2>
       <p>เฉลยควรผ่านทุกชุด ถ้าไม่ผ่านแปลว่า test case หรือขีดจำกัดเวลาอาจผิด การทดลองไม่นับเป็นการส่งและนักศึกษาไม่เห็น</p>
-      {languages.length === 0 ? <p className="problem">ยังไม่มีตัวตรวจของภาษาที่งานนี้รับ</p>
-        : cases.length === 0 ? <p className="problem">เพิ่ม test case อย่างน้อยหนึ่งชุดก่อน</p> : (
+      {cases.length === 0 ? <p className="problem">เพิ่ม test case อย่างน้อยหนึ่งชุดก่อน</p> : (
           <>
             {problem && <div className="alert alert-danger" role="alert">{problem}</div>}
-            <SourceInput languages={languages} draftKey={`oj:draft:${user.id}:trial-${assignment.id}`} submitLabel="ทดลองรัน" secondary busy={busy || waiting} onReady={run} />
+            <SourceInput languages={assignment.allowed_languages} draftKey={`oj:draft:${user.id}:trial-${assignment.id}`} submitLabel="ทดลองรัน" secondary busy={busy || waiting} onReady={run} />
           </>
         )}
       {error ? <ErrorState message={error} onRetry={retry} /> : loading ? <Loading lines={2} /> : trial && (

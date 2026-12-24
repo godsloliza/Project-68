@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
-import { api, ApiError, type Page, type Submission, type SubmissionDetail as Detail } from '../api'
+import { api, ApiError, type Issue, type Page, type Submission, type SubmissionDetail as Detail } from '../api'
 import { useUser } from '../auth'
+import { Advice } from '../components/Advice'
 import { LateBadge, ResultBadge } from '../components/Badge'
 import { CheckProgress, CheckResults } from '../components/CheckView'
 import { Area, Field } from '../components/Field'
@@ -10,7 +11,7 @@ import { Code } from '../components/LazyCode'
 import { PageHeader } from '../components/PageHeader'
 import { ErrorState, Loading } from '../components/States'
 import { SubmissionLedger } from '../components/SubmissionLedger'
-import { hasChecker, isPending, points } from '../judging'
+import { isPending, points } from '../judging'
 import { extension, fileSize, LANGUAGES } from '../languages'
 import { dateTimeSeconds } from '../time'
 import { useToast } from '../toast'
@@ -20,7 +21,7 @@ import { usePoll } from '../usePoll'
 export function SubmissionDetail() {
   const { id } = useParams()
   const { data, error, status, retry, reload } = useApi<Detail>(`/submissions/${id}`)
-  usePoll(!!data && isPending(data), reload)
+  usePoll(!!data && (isPending(data) || ['queued', 'running'].includes(data.analysis?.status ?? '')), reload)
   if (error) return <ErrorState message={error} status={status} onRetry={retry} />
   if (!data) return <Loading lines={8} />
   return <View key={data.id} submission={data} reload={reload} />
@@ -29,6 +30,7 @@ export function SubmissionDetail() {
 function View({ submission, reload }: { submission: Detail; reload: () => void }) {
   const student = useUser().role === 'student'
   const [fileId, setFileId] = useState(() => (submission.files.find((file) => isCode(file.path, submission)) ?? submission.files[0]).id)
+  const [target, setTarget] = useState<Issue | null>(null)
   const file = submission.files.find((item) => item.id === fileId)!
   const history = useApi<Page<Submission>>(
     `/submissions?assignment_id=${submission.assignment_id}&user_id=${submission.student.id}&limit=50`,
@@ -63,7 +65,7 @@ function View({ submission, reload }: { submission: Detail; reload: () => void }
             {submission.files.length > 1 && (
               <div className="file-tabs" role="group" aria-label="ไฟล์ที่ส่ง">
                 {submission.files.map((item) => (
-                  <button key={item.id} type="button" aria-pressed={item.id === fileId} onClick={() => setFileId(item.id)}>{item.path}</button>
+                  <button key={item.id} type="button" aria-pressed={item.id === fileId} onClick={() => { setFileId(item.id); setTarget(null) }}>{item.path}</button>
                 ))}
               </div>
             )}
@@ -72,9 +74,18 @@ function View({ submission, reload }: { submission: Detail; reload: () => void }
                 <span>{file.path}</span>
                 <a href={`${base}/files/${file.id}/download`} download>ดาวน์โหลดไฟล์นี้</a>
               </div>
-              <Source key={file.id} submission={submission} file={file} />
+              <Source key={file.id} submission={submission} file={file} target={target} />
             </div>
           </section>
+          {submission.analysis && (
+            <Advice
+              analysis={submission.analysis}
+              onOpen={(issue) => {
+                setFileId(submission.files.find((item) => item.path === issue.path)?.id ?? fileId)
+                setTarget({ ...issue })
+              }}
+            />
+          )}
         </div>
         <div>
           <Score submission={submission} student={student} reload={reload} />
@@ -128,12 +139,12 @@ function Score({ submission, student, reload }: { submission: Detail; student: b
       {!student && (
         <div className="buttons mt-4">
           <button type="button" className="btn btn-quiet btn-sm" onClick={() => setDialog('grade')}>แก้คะแนนและความเห็น</button>
-          {hasChecker(submission.language) && <button type="button" className="btn btn-quiet btn-sm" onClick={() => setDialog('recheck')}>ตรวจซ้ำ</button>}
+          <button type="button" className="btn btn-quiet btn-sm" onClick={() => setDialog('recheck')}>ตรวจซ้ำ</button>
         </div>
       )}
       {dialog === 'grade' && (
         <FormDialog title="แก้คะแนนและความเห็น" submitLabel="บันทึก" onSubmit={grade} onClose={() => setDialog(null)}>
-          <Field label={`คะแนนที่ให้ (เต็ม ${max})`} help={`เว้นว่างเพื่อใช้คะแนนอัตโนมัติ${auto === null ? '' : ` ${points(auto)}`} คะแนนที่กรอกจะไม่ถูกหักส่งช้าอีก`} name="score" type="number" min={0} max={max} step={0.01} defaultValue={overridden ? score! : ''} autoFocus />
+          <Field label={`คะแนนที่ให้ (เต็ม ${max})`} help={`เว้นว่างเพื่อใช้คะแนนอัตโนมัติ${auto === null ? '' : ` ${points(auto)}`} คะแนนที่กรอกจะไม่ถูกหักส่งช้าอีก`} name="score" type="number" min={0} max={max} step={0.01} defaultValue={overridden ? score! : ''} />
           <Area label="เหตุผลที่แก้คะแนน" help="นักศึกษาเห็นข้อความนี้" name="reason" rows={2} maxLength={5000} defaultValue={submission.override_reason} />
           <Area label="ความเห็นถึงนักศึกษา" name="feedback" rows={4} maxLength={5000} defaultValue={submission.feedback} />
         </FormDialog>
@@ -152,14 +163,14 @@ const isCode = (path: string, submission: Detail) => {
   return [...code, ...headers].includes(extension(path))
 }
 
-function Source({ submission, file }: { submission: Detail; file: Detail['files'][number] }) {
+function Source({ submission, file, target }: { submission: Detail; file: Detail['files'][number]; target: Issue | null }) {
   const { data, error, retry } = useApi<{ content: string; truncated: boolean }>(`/submissions/${submission.id}/files/${file.id}`)
   if (error) return <ErrorState message={error} onRetry={retry} />
   if (!data) return <Loading lines={8} />
   return (
     <>
       {data.truncated && <div className="note warn"><p>ไฟล์ยาวมาก แสดงเฉพาะ 512 KB แรก ดาวน์โหลดเพื่อดูทั้งหมด</p></div>}
-      <Code label={`โค้ดในไฟล์ ${file.path}`} value={data.content} language={isCode(file.path, submission) ? submission.language : undefined} />
+      <Code label={`โค้ดในไฟล์ ${file.path}`} value={data.content} language={isCode(file.path, submission) ? submission.language : undefined} target={target} />
     </>
   )
 }

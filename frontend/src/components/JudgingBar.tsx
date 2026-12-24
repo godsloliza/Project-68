@@ -23,7 +23,6 @@ export function JudgingBar({ assignmentId, editing, version, onRecheck }: Props)
   useEffect(reload, [version, reload])
   usePoll(!!data?.waiting, reload)
   if (!data?.latest) return null
-  const checkable = data.latest - data.unsupported
 
   async function recheck() {
     const { count } = await api<{ count: number }>(`/assignments/${assignmentId}/recheck`, { method: 'POST' })
@@ -32,7 +31,7 @@ export function JudgingBar({ assignmentId, editing, version, onRecheck }: Props)
     onRecheck?.()
   }
 
-  const button = checkable > 0 && <button type="button" className="btn btn-quiet btn-sm" onClick={() => setAsking(true)}>ตรวจซ้ำทั้งหมด</button>
+  const button = <button type="button" className="btn btn-quiet btn-sm" onClick={() => setAsking(true)}>ตรวจซ้ำทั้งหมด</button>
   return (
     <>
       {data.waiting > 0 && <JudgeOffline />}
@@ -51,17 +50,16 @@ export function JudgingBar({ assignmentId, editing, version, onRecheck }: Props)
       )}
       {asking && (
         <FormDialog title="ตรวจซ้ำทั้งหมด?" submitLabel="ตรวจซ้ำ" onSubmit={recheck} onClose={() => setAsking(false)}>
-          <p>ตรวจการส่งครั้งล่าสุดของนักศึกษา {checkable} คนในกลุ่มที่คุณดูแลด้วย test case ปัจจุบัน คะแนนที่ผู้สอนแก้ไว้จะไม่เปลี่ยน</p>
+          <p>ตรวจการส่งครั้งล่าสุดของนักศึกษา {data.latest} คนในกลุ่มที่คุณดูแลด้วย test case ปัจจุบัน คะแนนที่ผู้สอนแก้ไว้จะไม่เปลี่ยน</p>
         </FormDialog>
       )}
     </>
   )
 }
 
-function summary({ latest, waiting, failed, unsupported }: Judging): string {
-  const parts = [`ตรวจแล้ว ${latest - waiting - failed - unsupported} จาก ${latest} คน`]
+function summary({ latest, waiting, failed }: Judging): string {
+  const parts = [`ตรวจแล้ว ${latest - waiting - failed} จาก ${latest} คน`]
   if (waiting) parts.push(`รอตรวจ ${waiting} คน`)
   if (failed) parts.push(`ระบบขัดข้อง ${failed} คน`)
-  if (unsupported) parts.push(`ยังไม่มีตัวตรวจของภาษา ${unsupported} คน`)
   return parts.join(' ')
 }

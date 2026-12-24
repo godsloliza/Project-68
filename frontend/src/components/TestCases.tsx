@@ -119,14 +119,27 @@ export function TestCases({ assignmentId, cases, canEdit, onChanged }: Props) {
   )
 }
 
+// สิ่งที่ผู้สอนมือใหม่มักวางผิดช่อง เตือนเท่านั้น เพราะโจทย์บางข้อใช้โค้ดเป็นข้อมูลจริง
+const CODE = /\b(print|input|printf|scanf|len|range)\s*\(|^\s*(#include|import |from \w+ import|def |using |public |class )|System\.(in|out)|Console\.|\bstd::|\bc(in|out)\s*(<<|>>)/m
+const LABELS = /ข้อมูลเข้า|ผลลัพธ์ที่ถูกต้อง/
+
 function CaseFields({ item }: { item?: TestCase }) {
   const [mode, setMode] = useState<string>(item?.compare_mode ?? 'trim')
+  const [input, setInput] = useState(item?.input_data ?? '')
+  const [output, setOutput] = useState(item?.expected_output ?? '')
+  const doubt = CODE.test(input)
+    ? 'ข้อมูลเข้าดูเหมือนโค้ด ช่องนี้ใส่เฉพาะสิ่งที่พิมพ์ให้โปรแกรม เช่น 3 4 ถ้าจะลองโค้ดเฉลย ให้ใช้ "ทดลองรันด้วยเฉลย" ด้านล่างรายการ test case'
+    : LABELS.test(output) || LABELS.test(input)
+      ? 'มีชื่อช่องปนอยู่ในข้อมูล ผลลัพธ์ที่ถูกต้องใส่เฉพาะสิ่งที่โปรแกรมต้องพิมพ์ เช่น 7'
+      : ''
   return (
     <>
+      <p>ระบบพิมพ์ข้อมูลเข้าให้โปรแกรมของนักศึกษา แล้วเทียบสิ่งที่โปรแกรมพิมพ์ออกมากับผลลัพธ์ที่ถูกต้อง</p>
       <div className="field-row">
-        <Area className="data" label="ข้อมูลเข้า" name="input_data" rows={6} defaultValue={item?.input_data ?? ''} spellCheck={false} autoFocus />
-        <Area className="data" label="ผลลัพธ์ที่ถูกต้อง" name="expected_output" rows={6} defaultValue={item?.expected_output ?? ''} spellCheck={false} />
+        <Area className="data" label="ข้อมูลเข้า" name="input_data" rows={6} placeholder="3 4" value={input} onChange={(event) => setInput(event.target.value)} spellCheck={false} />
+        <Area className="data" label="ผลลัพธ์ที่ถูกต้อง" name="expected_output" rows={6} placeholder="7" value={output} onChange={(event) => setOutput(event.target.value)} spellCheck={false} />
       </div>
+      <div role="status">{doubt && <div className="note warn mb-3"><p>{doubt} ถ้าตั้งใจใส่แบบนี้ บันทึกได้ตามปกติ</p></div>}</div>
       <div className="field-row">
         <Select label="ให้นักศึกษาเห็นหรือไม่" name="visibility" defaultValue={item?.is_hidden ? 'hidden' : 'sample'}>
           <option value="sample">เห็นเป็นตัวอย่าง</option>

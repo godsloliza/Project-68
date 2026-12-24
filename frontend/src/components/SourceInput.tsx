@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import type { Judge, Language } from '../api'
-import { hasChecker } from '../judging'
 import { extension, EXTRAS, fileSize, languageOf, LANGUAGES } from '../languages'
 import { useApi } from '../useApi'
 import { FileDrop } from './FileDrop'
@@ -69,7 +68,6 @@ export function SourceInput({ languages, draftKey, submitLabel, busy, secondary,
         </div>
         {info?.version && <p className="form-text">ตรวจด้วย {info.version}</p>}
         {info?.rule && <p className="form-text">{info.rule}</p>}
-        {!hasChecker(language) && <p className="form-text problem">ส่งได้ แต่ยังไม่มีตัวตรวจภาษา {chosen.name} คะแนนจะมาเมื่อเปิดใช้ตัวตรวจของภาษานี้</p>}
       </fieldset>
       <div className="tabs" role="group" aria-label="วิธีส่ง">
         <button type="button" aria-pressed={!writing} onClick={() => { setWriting(false); setError(null) }}>อัปโหลดไฟล์</button>

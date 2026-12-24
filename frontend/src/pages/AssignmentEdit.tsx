@@ -8,6 +8,7 @@ import { PageHeader } from '../components/PageHeader'
 import { Schedules } from '../components/Schedules'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { TestCases } from '../components/TestCases'
+import { limits, needsRuntime, RUNTIME_MEMORY_MB, RUNTIME_SECONDS } from '../judging'
 import { TrialRun } from '../components/TrialRun'
 import { LANGUAGES } from '../languages'
 import { dateTime } from '../time'
@@ -140,12 +141,13 @@ interface DetailsProps {
 function DetailsForm({ assignment, submitLabel, onSave, children }: DetailsProps) {
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const [languages, setLanguages] = useState(assignment?.allowed_languages ?? (Object.keys(LANGUAGES) as Language[]))
+  const [seconds, setSeconds] = useState(String((assignment?.time_limit_ms ?? 1000) / 1000))
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const number = (name: string) => Number(form.get(name))
-    const languages = form.getAll('allowed_languages')
     if (languages.length === 0) {
       setError('เลือกภาษาที่รับอย่างน้อยหนึ่งภาษา')
       return
@@ -183,7 +185,7 @@ function DetailsForm({ assignment, submitLabel, onSave, children }: DetailsProps
         <div className="choices">
           {(Object.keys(LANGUAGES) as Language[]).map((language) => (
             <label key={language}>
-              <input type="checkbox" name="allowed_languages" value={language} defaultChecked={assignment ? assignment.allowed_languages.includes(language) : true} />
+              <input type="checkbox" name="allowed_languages" value={language} checked={languages.includes(language)} onChange={(event) => setLanguages(event.target.checked ? [...languages, language] : languages.filter((item) => item !== language))} />
               {LANGUAGES[language].name}
             </label>
           ))}
@@ -195,8 +197,15 @@ function DetailsForm({ assignment, submitLabel, onSave, children }: DetailsProps
         <Field label="ส่งได้กี่ครั้ง" help="เว้นว่างคือไม่จำกัด" name="max_attempts" type="number" min={1} max={1000} defaultValue={assignment?.max_attempts ?? ''} />
       </div>
       <div className="field-row">
-        <Field label="เวลารันต่อชุด (วินาที)" name="time_limit" type="number" step={0.1} min={0.1} max={10} defaultValue={(assignment?.time_limit_ms ?? 1000) / 1000} required />
+        <Field label="เวลารันต่อชุด (วินาที)" name="time_limit" type="number" step={0.1} min={0.1} max={10} value={seconds} onChange={(event) => setSeconds(event.target.value)} required />
         <Field label="หน่วยความจำ (MB)" name="memory_limit_mb" type="number" min={16} max={1024} defaultValue={assignment?.memory_limit_mb ?? 256} required />
+      </div>
+      <div role="status">
+        {needsRuntime(languages) && (
+          <p className={Number(seconds) < RUNTIME_SECONDS ? 'form-text problem' : 'form-text'}>
+            งานที่รับ Java หรือ C# แนะนำอย่างน้อย {RUNTIME_SECONDS} วินาที เพราะสองภาษานี้อ่านข้อมูลจำนวนมากได้ช้าในช่วงแรก และได้หน่วยความจำอย่างน้อย {RUNTIME_MEMORY_MB} MB เสมอ
+          </p>
+        )}
       </div>
       <button type="submit" className="btn btn-primary" disabled={busy}>{submitLabel}</button>
     </form>
@@ -243,7 +252,7 @@ function Review({ assignment, cases, schedules }: { assignment: Assignment; case
           <dt>คะแนนเต็ม</dt><dd>{assignment.max_score}</dd>
           <dt>ส่งช้า</dt><dd>หัก {assignment.late_penalty_percent}% ในกลุ่มที่เปิดรับส่งช้า</dd>
           <dt>จำนวนครั้ง</dt><dd>{assignment.max_attempts ? `ส่งได้ ${assignment.max_attempts} ครั้ง` : 'ไม่จำกัด'} ใช้ครั้งล่าสุด</dd>
-          <dt>ขีดจำกัดการรัน</dt><dd>{assignment.time_limit_ms / 1000} วินาที และ {assignment.memory_limit_mb} MB ต่อชุด</dd>
+          <dt>ขีดจำกัดการรัน</dt><dd>{limits(assignment)} ต่อชุด</dd>
         </dl>
       </section>
       <section className="panel">

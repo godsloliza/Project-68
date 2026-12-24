@@ -53,7 +53,7 @@ function MyCourses() {
         </PagedList>
       {joining && (
         <FormDialog title="เข้าร่วมวิชา" submitLabel="เข้าร่วม" onSubmit={join} onClose={() => setJoining(false)}>
-          <Field label="รหัสเข้าร่วม" help="รหัส 10 ตัวที่ได้จากอาจารย์ผู้สอน" name="join_code" maxLength={16} autoComplete="off" autoCapitalize="characters" required autoFocus />
+          <Field label="รหัสเข้าร่วม" help="รหัส 10 ตัวที่ได้จากอาจารย์ผู้สอน" name="join_code" maxLength={16} autoComplete="off" autoCapitalize="characters" required />
         </FormDialog>
       )}
     </>

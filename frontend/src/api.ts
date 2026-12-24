@@ -137,8 +137,24 @@ export interface Submission {
 export interface SubmissionDetail extends Submission {
   files: { id: number; path: string; size: number; sha256: string }[]
   check: Check | null
+  analysis: Analysis | null
   override_reason: string
   feedback: string
+}
+
+/** คำแนะนำคุณภาพโค้ด ไม่มีผลต่อคะแนน */
+export interface Analysis {
+  status: 'queued' | 'running' | 'done' | 'failed'
+  tool: string
+  version: string
+  issues: Issue[]
+}
+
+export interface Issue {
+  path: string
+  line: number
+  rule: string
+  message: string
 }
 
 export interface TestResult {
@@ -176,14 +192,13 @@ export interface Trial {
 export interface Judging {
   latest: number
   waiting: number
-  unsupported: number
   failed: number
   outdated: number
 }
 
 export interface Judge {
   online: boolean
-  languages: { language: Language; available: boolean; version: string | null; rule: string | null }[]
+  languages: { language: Language; version: string | null; rule: string }[]
 }
 
 export interface RosterRow {

@@ -1,6 +1,4 @@
 import type { Check, Judge, Language, TestResult } from '../api'
-import { hasChecker } from '../judging'
-import { LANGUAGES } from '../languages'
 import { useApi } from '../useApi'
 import { Badge, ResultBadge } from './Badge'
 
@@ -22,13 +20,6 @@ function stage(check: Check, language: Language): string {
 
 /** สถานะสดระหว่างรอผล */
 export function CheckProgress({ check, language }: { check: Check | null; language: Language }) {
-  if (!hasChecker(language)) {
-    return (
-      <div className="note mb-4">
-        <p><b>ยังไม่มีตัวตรวจภาษา {LANGUAGES[language].name}</b> ระบบเก็บโค้ดไว้แล้ว และจะตรวจให้เมื่อเปิดใช้ตัวตรวจของภาษานี้</p>
-      </div>
-    )
-  }
   const text = check ? stage(check, language) : 'รอคิวตรวจ'
   return (
     <>
