@@ -59,7 +59,7 @@ export async function api<T>(path: string, options: { method?: string; body?: un
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     })
   } catch {
-    throw new ApiError(0, 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาตรวจสอบเครือข่ายแล้วลองใหม่')
+    throw new ApiError(0, OFFLINE)
   }
   if (response.ok) {
     return (response.status === 204 ? undefined : await response.json()) as T
@@ -71,7 +71,14 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   throw new ApiError(response.status, typeof detail === 'string' ? detail : fallback(response.status))
 }
 
+// คำสั่งเปิดระบบแสดงเฉพาะตอนพัฒนา ผู้ใช้ทั่วไปทำตามไม่ได้
+const OFFLINE = import.meta.env.DEV
+  ? 'เซิร์ฟเวอร์ API ยังไม่ทำงาน ให้รัน .\\start.cmd ในโฟลเดอร์หลักของโปรเจกต์ แล้วกดลองใหม่'
+  : 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาตรวจสอบเครือข่ายหรือลองใหม่ในอีกสักครู่'
+
 function fallback(status: number): string {
+  // proxy ตอบ 502 หรือ 504 เมื่อติดต่อ backend ไม่ได้ ส่วน 500 มาจาก backend เอง
+  if (status === 502 || status === 504) return OFFLINE
   return status === 422
     ? 'ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบแล้วลองใหม่'
     : 'ระบบทำงานผิดพลาด กรุณาลองใหม่อีกครั้ง'
