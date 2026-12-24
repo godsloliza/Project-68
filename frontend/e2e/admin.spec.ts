@@ -67,6 +67,7 @@ test('sidebar shows the focus ring only for the keyboard', async ({ page }) => {
   const link = menu(page).filter({ hasText: 'บันทึกการใช้งาน' })
   const outline = () => link.evaluate((element) => getComputedStyle(element).outlineStyle)
   await link.click()
+  await expect(page.getByRole('heading', { name: 'บันทึกการใช้งาน' })).toBeVisible() // focus ย้ายไปที่เนื้อหาแล้ว
   await page.keyboard.press('Shift')
   expect(await outline()).toBe('none')
   await link.focus()

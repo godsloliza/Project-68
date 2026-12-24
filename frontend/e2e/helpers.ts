@@ -50,4 +50,19 @@ export async function expectAccessible(page: Page, what: string) {
 export async function settled(page: Page) {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.getByText('กำลังโหลดข้อมูล')).toHaveCount(0)
+  await still(page)
+}
+
+/** เลื่อนให้ AOS แสดงครบ แล้วรอให้การเคลื่อนไหวที่มีวันจบเล่นจบ ค่าสีที่ axe อ่านจึงเป็นค่าจริง */
+export async function still(page: Page) {
+  await page.evaluate(async () => {
+    const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
+    for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight * 0.8) {
+      scrollTo({ top: y, behavior: 'instant' })
+      await pause(120)
+    }
+    scrollTo({ top: 0, behavior: 'instant' })
+    await pause(120)
+  })
+  await page.waitForFunction(() => document.getAnimations().every((item) => item.playState !== 'running' || item.effect?.getComputedTiming().iterations === Infinity))
 }
