@@ -12,10 +12,17 @@ from app.models.assignment import (
 )
 from app.models.audit import AuditLog
 from app.models.course import Course, Enrollment, Section
+from app.models.similarity import (
+    BaseFile,
+    SimilarityDetail,
+    SimilarityResult,
+    SimilarityRun,
+)
 from app.models.user import Role, User, user_roles
 
 __all__ = [
-    "Assignment", "AuditLog", "CodeAnalysis", "Course", "Enrollment", "ExecutionJob", "Grade",
-    "Role", "Schedule", "Section", "Submission", "SubmissionFile", "TestCase", "TestResult",
+    "Assignment", "AuditLog", "BaseFile", "CodeAnalysis", "Course", "Enrollment", "ExecutionJob",
+    "Grade", "Role", "Schedule", "Section", "SimilarityDetail", "SimilarityResult",
+    "SimilarityRun", "Submission", "SubmissionFile", "TestCase", "TestResult",
     "TrialRun", "User", "user_roles",
 ]

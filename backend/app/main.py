@@ -11,6 +11,7 @@ from app.api import (
     dashboard,
     judging,
     sections,
+    similarity,
     submissions,
     users,
 )
@@ -24,7 +25,8 @@ from app.services.users import EmailTaken, StudentCodeTaken
 
 app = FastAPI(title="Online Judge")
 for module in (
-    auth, users, courses, sections, assignments, submissions, judging, dashboard, audit,
+    auth, users, courses, sections, assignments, submissions, judging, similarity, dashboard,
+    audit,
 ):
     app.include_router(module.router)
 

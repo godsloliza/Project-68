@@ -48,6 +48,9 @@ class Action(StrEnum):
     ASSIGNMENT_RECHECKED = "assignment_rechecked"
     GRADE_UPDATED = "grade_updated"
     TRIAL_STARTED = "trial_started"
+    SIMILARITY_STARTED = "similarity_started"
+    SIMILARITY_REVIEWED = "similarity_reviewed"
+    BASE_CODE_UPDATED = "base_code_updated"
 
 
 def record(

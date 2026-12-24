@@ -17,12 +17,17 @@ from app.models import (
     CodeAnalysis,
     ExecutionJob,
     Grade,
+    SimilarityDetail,
+    SimilarityResult,
+    SimilarityRun,
     Submission,
+    SubmissionFile,
     TestCase,
     TestResult,
 )
-from app.services import judging, storage
+from app.services import judging, similarity, storage
 from worker.judge import Case, Result, shorten
+from worker.similarity import Outcome
 
 LEASE = timedelta(seconds=30)
 MAX_TRIES = 3
@@ -281,3 +286,141 @@ def finish_analysis(claimed: Analysis, **result) -> bool:
             .execution_options(synchronize_session=False)).rowcount == 1
         db.commit()
         return saved
+
+
+# ---------- ความคล้าย ----------
+
+@dataclass
+class Comparison:
+    id: int
+    token: str
+    assignment_id: int
+    language: str
+    programs: dict[int, list[tuple[str, str, str | None]]]
+    base: list[tuple[str, str, str | None]]
+    base_sha: str | None
+
+    def read(self) -> tuple[dict[int, dict[str, bytes]], dict[str, bytes]]:
+        return {key: _read(files) for key, files in self.programs.items()}, _read(self.base)
+
+
+def start_due_comparisons() -> int:
+    with SessionLocal() as db:
+        return similarity.start_due(db)
+
+
+def claim_comparison() -> Comparison | None:
+    with SessionLocal() as db:
+        while run := db.scalar(
+            select(SimilarityRun)
+            .where(or_(
+                SimilarityRun.status == "queued",
+                and_(SimilarityRun.status == "running",
+                     SimilarityRun.lease_until < func.now())))
+            .order_by(SimilarityRun.id).limit(1).with_for_update(skip_locked=True)
+        ):
+            if run.tries >= ANALYSIS_TRIES:
+                run.status, run.error, run.token = "failed", "system", None
+                run.finished_at = func.now()
+                db.commit()
+                continue
+            run.status, run.token = "running", uuid.uuid4().hex
+            run.tries += 1
+            run.started_at, run.lease_until = func.now(), func.now() + LEASE
+            keys = similarity.candidates(db, run.assignment_id).get(run.language, set())
+            programs: dict[int, list[tuple[str, str, str | None]]] = {key: [] for key in keys}
+            for file in db.scalars(select(SubmissionFile)
+                                   .where(SubmissionFile.submission_id.in_(keys))):
+                programs[file.submission_id].append((file.path, file.storage_name, file.sha256))
+            base = similarity.base_files(db, run.assignment_id).get(run.language, [])
+            claimed = Comparison(
+                run.id, run.token, run.assignment_id, run.language, programs,
+                [(file.path, file.storage_name, file.sha256) for file in base],
+                similarity.base_sha(base))
+            db.commit()
+            return claimed
+    return None
+
+
+def renew_comparison(claimed: Comparison) -> bool:
+    return _set_comparison(claimed, lease_until=func.now() + LEASE)
+
+
+def end_comparison(claimed: Comparison, status: str, error: str | None = None) -> bool:
+    """status เป็น failed หรือ queued เพื่อคืนเข้าคิว"""
+    return _set_comparison(claimed, status=status, error=error, token=None, lease_until=None,
+                           finished_at=func.now() if status == "failed" else None)
+
+
+def release_comparison(claimed: Comparison) -> bool:
+    """worker กำลังหยุด ไม่นับเป็นการลอง"""
+    return _set_comparison(claimed, status="queued", token=None, lease_until=None,
+                           tries=SimilarityRun.tries - 1)
+
+
+def _set_comparison(claimed: Comparison, **values) -> bool:
+    with SessionLocal() as db:
+        kept = db.execute(
+            update(SimilarityRun)
+            .where(SimilarityRun.id == claimed.id, SimilarityRun.token == claimed.token)
+            .values(**values).execution_options(synchronize_session=False)).rowcount == 1
+        db.commit()
+        return kept
+
+
+def finish_comparison(claimed: Comparison, outcome: Outcome, min_tokens: int) -> bool:
+    """บันทึกผลทั้งหมดใน transaction เดียว ผลพิจารณาของคู่เดิมจากครั้งก่อนตามมาด้วย"""
+    with SessionLocal() as db:
+        run = db.scalar(
+            select(SimilarityRun)
+            .where(SimilarityRun.id == claimed.id, SimilarityRun.token == claimed.token)
+            .with_for_update())
+        if run is None:
+            return False
+        reviewed = {
+            (row.first_id, row.second_id): row for row in db.execute(
+                select(SimilarityResult.first_id, SimilarityResult.second_id,
+                       SimilarityResult.review, SimilarityResult.note,
+                       SimilarityResult.reviewed_by, SimilarityResult.reviewed_at)
+                .join(SimilarityRun, SimilarityRun.id == SimilarityResult.run_id)
+                .where(SimilarityRun.assignment_id == claimed.assignment_id,
+                       SimilarityResult.reviewed_at.is_not(None))
+                .order_by(SimilarityResult.reviewed_at))
+        }
+        rows = []
+        for pair in outcome.pairs:
+            row = {"run_id": run.id, "first_id": pair.first, "second_id": pair.second,
+                   "average": pair.average, "maximum": pair.maximum,
+                   "is_identical": pair.identical, "is_short": pair.short,
+                   "is_partial": pair.partial, "review": "new", "note": "",
+                   "reviewed_by": None, "reviewed_at": None}
+            if old := reviewed.get((pair.first, pair.second)):
+                row |= {name: getattr(old, name)
+                        for name in ("review", "note", "reviewed_by", "reviewed_at")}
+            rows.append(row)
+        if rows:
+            ids = db.scalars(insert(SimilarityResult).returning(
+                SimilarityResult.id, sort_by_parameter_order=True), rows).all()
+            files = {(file.submission_id, file.path): file.id for file in db.scalars(
+                select(SubmissionFile).where(SubmissionFile.submission_id.in_(claimed.programs)))}
+            details = [
+                {"result_id": result_id,
+                 "first_file_id": files[pair.first, match.first_path],
+                 "first_start": match.first_lines[0], "first_end": match.first_lines[1],
+                 "second_file_id": files[pair.second, match.second_path],
+                 "second_start": match.second_lines[0], "second_end": match.second_lines[1],
+                 "tokens": match.tokens}
+                for result_id, pair in zip(ids, outcome.pairs, strict=True)
+                for match in pair.matches
+            ]
+            if details:
+                db.execute(insert(SimilarityDetail), details)
+        run.status, run.error, run.token, run.lease_until = "done", None, None, None
+        run.finished_at = func.now()
+        run.tool_version, run.min_tokens = outcome.version, min_tokens
+        run.base_sha = claimed.base_sha
+        run.members = [{"submission_id": key, "state": state, "tokens": tokens}
+                       for key, (state, tokens) in sorted(outcome.members.items())]
+        run.clusters = outcome.clusters
+        db.commit()
+        return True

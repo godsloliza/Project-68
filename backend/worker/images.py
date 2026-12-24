@@ -14,12 +14,12 @@ from pathlib import Path
 from worker.sandbox import FLAGS, LABEL, SandboxError, docker
 
 SANDBOX = Path(__file__).resolve().parents[2] / "sandbox"
-FOLDERS = ("python", "c-cpp", "java", "csharp", "quality")
+FOLDERS = ("python", "c-cpp", "java", "csharp", "quality", "jplag")
 
 
 def image(folder: str) -> str:
     recipe = hashlib.sha256()
-    for path in sorted((SANDBOX / folder).iterdir()):
+    for path in sorted(path for path in (SANDBOX / folder).iterdir() if path.is_file()):
         recipe.update(path.read_bytes().replace(b"\r\n", b"\n"))
     return f"oj-sandbox-{folder}:{recipe.hexdigest()[:12]}"
 

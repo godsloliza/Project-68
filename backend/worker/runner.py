@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.database import SessionLocal
 from app.core.redis import redis_client
 from app.services.judging import QUEUE, WORKER_KEY
-from worker import images, quality, store
+from worker import images, quality, similarity, store
 from worker.judge import judge
 from worker.sandbox import LABEL, Cancelled, SandboxError, docker
 
@@ -37,6 +37,7 @@ class Worker:
         self.docker_ok.set()
         self.lock = threading.Lock()
         self.active: dict[int, tuple[store.Claimed, threading.Event]] = {}
+        self.comparing: tuple[store.Comparison, threading.Event] | None = None
         self.versions: dict[str, str] = {}
 
     def stop(self) -> None:
@@ -57,6 +58,7 @@ class Worker:
         slots = [threading.Thread(target=self._slot, daemon=True)
                  for _ in range(self.concurrency)]
         slots.append(threading.Thread(target=self._analyse_loop, daemon=True))
+        slots.append(threading.Thread(target=self._compare_loop, daemon=True))
         for slot in slots:
             slot.start()
         while not self.stopping.wait(0.5):  # ตื่นเป็นระยะเพื่อให้ Windows ส่ง Ctrl+C มาถึง
@@ -74,7 +76,7 @@ class Worker:
 
     def _keep(self) -> None:
         swept = time.monotonic()
-        while not self.stopping.wait(HEARTBEAT) or self.active:
+        while not self.stopping.wait(HEARTBEAT) or self.active or self.comparing:
             try:
                 self._heartbeat()
                 self._announce()
@@ -92,6 +94,9 @@ class Worker:
     def _heartbeat(self) -> None:
         with self.lock:
             active = dict(self.active)
+            comparing = self.comparing
+        if comparing and not store.renew_comparison(comparing[0]):
+            comparing[1].set()
         if not active:
             return
         kept = store.renew({job_id: claimed.token for job_id, (claimed, _) in active.items()})
@@ -194,6 +199,54 @@ class Worker:
         else:
             store.finish_analysis(
                 item, status="done", tool=tool, version=version, issues=issues)
+
+    # ---------- ความคล้าย ----------
+
+    def _compare_loop(self) -> None:
+        """ทำทีละชุด เริ่มเฉพาะตอนที่มีช่องตรวจว่าง และตรวจว่ามีงานที่เพิ่งปิดรับหรือไม่"""
+        checked = -SWEEP
+        while not self.stopping.wait(1):
+            try:
+                if time.monotonic() - checked > SWEEP:
+                    checked = time.monotonic()
+                    if count := store.start_due_comparisons():
+                        log.info("เริ่มวิเคราะห์ความคล้ายของงานที่ปิดรับแล้ว %s ชุด", count)
+                if (self.docker_ok.is_set() and len(self.active) < self.concurrency
+                        and (item := store.claim_comparison())):
+                    self._compare(item)
+            except SQLAlchemyError as error:
+                log.warning("ฐานข้อมูลมีปัญหา จะลองใหม่: %s", type(error).__name__)
+            except Exception:
+                log.exception("วิเคราะห์ความคล้ายไม่สำเร็จ")
+
+    def _compare(self, item: store.Comparison) -> None:
+        lost = threading.Event()
+        with self.lock:
+            self.comparing = (item, lost)
+        started = time.monotonic()
+        try:
+            programs, base = item.read()
+            outcome = similarity.analyse(
+                item.language, programs, base, labels=(f"online-judge.worker={self.name}",),
+                cancelled=lambda: lost.is_set() or self.stopping.is_set())
+            saved = store.finish_comparison(item, outcome, similarity.MIN_TOKENS[item.language])
+            log.info("ความคล้าย %s: %s ชุด %s คู่ (%.1f วินาที)%s", item.id, len(programs),
+                     len(outcome.pairs), time.monotonic() - started, "" if saved else " ไม่บันทึก")
+        except similarity.SimilarityError as error:
+            log.warning("ความคล้าย %s ไม่สำเร็จ: %s", item.id, error.code)
+            store.end_comparison(item, "failed", error.code)
+        except Cancelled:
+            store.release_comparison(item)
+        except SQLAlchemyError:
+            raise  # ครบเวลาจองแล้วจะถูกหยิบใหม่เอง
+        except Exception as error:
+            # จำนวนครั้งที่ลองมีเพดาน
+            log.warning("ความคล้าย %s จะลองใหม่: %s: %s", item.id, type(error).__name__, error)
+            store.end_comparison(item, "queued")
+            self.stopping.wait(2)
+        finally:
+            with self.lock:
+                self.comparing = None
 
 
 def remove_leftovers(max_age: timedelta = CONTAINER_MAX_AGE) -> int:

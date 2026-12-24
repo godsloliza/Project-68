@@ -1,0 +1,127 @@
+from typing import Annotated, Literal
+
+from pydantic import AwareDatetime, BaseModel, StringConstraints
+
+from app.schemas.assignment import FileOut, Language
+from app.schemas.common import InputModel
+from app.schemas.course import PersonOut, StudentOut
+
+Review = Literal["new", "cleared", "suspected"]
+RunStatus = Literal["queued", "running", "done", "failed"]
+Group = Literal["similar", "identical", "short"]
+MemberState = Literal["ok", "partial", "short", "unparsable", "too_large"]
+
+
+class SimilarityIn(InputModel):
+    language: Language
+
+
+class ReviewIn(InputModel):
+    review: Review
+    note: Annotated[str, StringConstraints(max_length=2000, strip_whitespace=True)] = ""
+
+
+class RunOut(BaseModel):
+    id: int
+    assignment_id: int
+    language: Language
+    status: RunStatus
+    # base_code / timeout / system
+    error: str | None
+    automatic: bool
+    created_by: PersonOut | None
+    created_at: AwareDatetime
+    finished_at: AwareDatetime | None
+    submissions: int
+    # มีการส่งหรือโค้ดตั้งต้นที่ใหม่กว่าผลนี้
+    outdated: bool
+
+
+class LanguageOut(BaseModel):
+    language: Language
+    submissions: int
+    base_files: list[FileOut]
+
+
+class SimilarityOut(BaseModel):
+    can_edit: bool
+    languages: list[LanguageOut]
+    runs: list[RunOut]
+
+
+class MemberOut(BaseModel):
+    """การส่งหนึ่งชุด ถ้าอยู่นอกกลุ่มที่สอน บอกเพียงชื่อกลุ่ม"""
+
+    submission_id: int | None
+    student: StudentOut | None
+    section_name: str | None
+
+
+class ProblemOut(MemberOut):
+    state: MemberState
+
+
+class ClusterOut(BaseModel):
+    average: float
+    members: list[MemberOut]
+
+
+class RunDetailOut(RunOut):
+    course_id: int
+    assignment_title: str
+    course_code: str
+    tool_version: str
+    min_tokens: int
+    short_tokens: int
+    has_base_code: bool
+    problems: list[ProblemOut]
+    clusters: list[ClusterOut]
+    # จำนวนคู่ในแต่ละช่วง 0-10, 10-20, ... 90-100
+    distribution: list[int]
+    groups: dict[Group, int]
+    sections: list[str]
+
+
+class PairOut(BaseModel):
+    id: int
+    first: MemberOut
+    second: MemberOut
+    average: float | None
+    maximum: float | None
+    is_identical: bool
+    is_short: bool
+    is_partial: bool
+    review: Review
+
+
+class SideFile(BaseModel):
+    id: int
+    path: str
+    content: str
+
+
+class SideOut(MemberOut):
+    attempt: int
+    submitted_at: AwareDatetime
+    files: list[SideFile]
+
+
+class MatchOut(BaseModel):
+    first_file: int
+    first_start: int
+    first_end: int
+    second_file: int
+    second_start: int
+    second_end: int
+    tokens: int
+
+
+class PairDetailOut(PairOut):
+    run: RunOut
+    assignment_title: str
+    first: SideOut
+    second: SideOut
+    matches: list[MatchOut]
+    note: str
+    reviewed_by: PersonOut | None
+    reviewed_at: AwareDatetime | None

@@ -1,0 +1,274 @@
+"""ความคล้ายของโค้ดด้วย JPlag ใน sandbox เดียวกับการตรวจ JPlag อ่านโค้ดเท่านั้น ไม่รัน
+
+การส่งแต่ละชุดเข้าไปในชื่อโฟลเดอร์แบบสุ่ม และไฟล์เปลี่ยนชื่อเป็นตัวเลข เพราะชื่อไฟล์อาจเป็นชื่อคน
+"""
+import io
+import json
+import re
+import time
+import uuid
+import zipfile
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from decimal import Decimal
+from itertools import combinations
+from pathlib import PurePosixPath
+
+from app.services.uploads import SOURCES
+from worker.images import image
+from worker.sandbox import MB, Sandbox, pack
+
+SECONDS = 120.0  # ต่อการเปิด JPlag หนึ่งครั้ง
+TOTAL_SECONDS = 600.0  # รวมการหาไฟล์ที่ทำให้ JPlag หยุด
+MEMORY_MB = 1024
+MAX_SOURCE_BYTES = 256 * 1024  # ต่อการส่งหนึ่งครั้ง
+MAX_PAIRS = 5000  # เก็บเฉพาะคู่ที่คล้ายที่สุด ครบทุกคู่เมื่อไม่เกิน 100 คน
+MAX_REPORT = 512 * MB
+
+LANGUAGES = {"python": "python3", "c": "c", "cpp": "cpp", "java": "java", "csharp": "csharp"}
+# ช่วงที่ตรงกันต้องยาวอย่างน้อยเท่านี้จึงนับ เลือกจากการทดลองใน docs/phase-7-similarity.md
+MIN_TOKENS = {"python": 9, "c": 9, "cpp": 9, "java": 9, "csharp": 9}
+# โค้ดที่เขียนเองสั้นกว่านี้มักเหมือนกันโดยบังเอิญ จึงไม่จัดอันดับรวมกับคู่อื่น
+SHORT_TOKENS = 30
+
+# JPlag ไม่ออกรายงานถ้าเหลืองานที่อ่านได้ไม่ถึงสองงาน จึงใส่โปรแกรมของเราไปด้วยสองชุดเสมอ
+_LINES = "a = 1;" * 12
+FILLERS = {
+    "python": "a = 1\n" * 12, "c": f"void f(void) {{ int a; {_LINES} }}",
+    "cpp": f"void f() {{ int a; {_LINES} }}",
+    "java": f"class A {{ void f() {{ int a; {_LINES} }} }}",
+    "csharp": f"class A {{ void F() {{ int a; {_LINES} }} }}",
+}
+# JPlag รับไฟล์ที่อ่านได้ไม่ครบโดยบอกไว้ใน log เท่านั้น จึงนับข้อความของแต่ละการส่งส่งกลับทาง stderr
+SCRIPT = r"""
+java -XX:+UseSerialGC -XX:-UsePerfData -Xmx768m -Djava.io.tmpdir=/work -Duser.home=/work \
+  --enable-native-access=ALL-UNNAMED -jar /opt/jplag.jar "$@" 2>&1 \
+  | { grep -aoE 'ANTLR error - in /work/new/[0-9a-f]{32}/' || true; } | sort | uniq -c >&2
+"""
+
+
+class SimilarityError(Exception):
+    """วิเคราะห์ชุดนี้ไม่สำเร็จ code คือ base_code หรือ timeout"""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass
+class Match:
+    first_path: str
+    first_lines: tuple[int, int]
+    second_path: str
+    second_lines: tuple[int, int]
+    tokens: int
+
+
+@dataclass
+class Pair:
+    first: int
+    second: int
+    average: Decimal | None = None
+    maximum: Decimal | None = None
+    identical: bool = False
+    short: bool = False
+    partial: bool = False
+    matches: list[Match] = field(default_factory=list)
+
+
+@dataclass
+class Outcome:
+    version: str
+    members: dict[int, tuple[str, int]]  # สถานะ, token ที่เขียนเอง
+    pairs: list[Pair]
+    clusters: list[dict]
+
+
+type Files = dict[str, bytes]
+type Run = Callable[[dict[int, Files]], "_Report | None"]
+
+
+def analyse(
+    language: str, programs: dict[int, Files], base: Files, *, labels: tuple[str, ...] = (),
+    cancelled: Callable[[], bool] = lambda: False,
+) -> Outcome:
+    programs = {key: _sources(language, files) for key, files in programs.items()}
+    base = _sources(language, base)
+    members = {key: ("too_large", 0) for key, files in programs.items()
+               if sum(map(len, files.values())) > MAX_SOURCE_BYTES}
+    readable = {key: files for key, files in programs.items() if key not in members}
+    deadline = time.monotonic() + TOTAL_SECONDS
+
+    def run(group: dict[int, Files]) -> _Report | None:
+        if time.monotonic() > deadline:
+            raise SimilarityError("timeout")
+        return _run(language, group, base, labels, cancelled)
+
+    report = run(readable)
+    if report is None:
+        if base and run({}) is None:
+            raise SimilarityError("base_code")
+        for key in _culprits(run, readable):
+            members[key] = ("unparsable", 0)
+            del readable[key]
+        report = run(readable)
+        if report is None:
+            raise SimilarityError("timeout")
+    members |= report.members
+    pairs = {(pair.first, pair.second): pair for pair in report.pairs}
+    for key in _identical(programs, base):
+        pairs.setdefault(key, Pair(*key)).identical = True
+    for pair in pairs.values():
+        states = [members[pair.first], members[pair.second]]
+        pair.partial = any(state == "partial" for state, _ in states)
+        pair.short = any(state in ("ok", "partial", "short") and tokens < SHORT_TOKENS
+                         for state, tokens in states)
+    ranked = sorted(pairs.values(), key=lambda pair: (
+        not pair.identical, -(pair.average or 0), -(pair.maximum or 0), pair.first, pair.second))
+    clusters = []
+    for average, keys in report.clusters:
+        keys = [key for key in keys if members[key][1] >= SHORT_TOKENS]
+        if len(keys) > 1:
+            clusters.append({"average": average, "members": sorted(keys)})
+    return Outcome(report.version, members, ranked[:MAX_PAIRS], clusters)
+
+
+def _sources(language: str, files: Files) -> Files:
+    return {path: files[path] for path in sorted(files)
+            if PurePosixPath(path).suffix.lower() in SOURCES[language]}
+
+
+def _identical(programs: dict[int, Files], base: Files) -> list[tuple[int, int]]:
+    """การส่งที่ไฟล์โค้ดเหมือนกันทุกไบต์ ไม่สนใจชื่อไฟล์ และไม่นับไฟล์ที่ผู้สอนแจก"""
+    given = set(base.values())
+    groups: dict[tuple[bytes, ...], list[int]] = {}
+    for key, files in programs.items():
+        if own := tuple(sorted(content for content in files.values() if content not in given)):
+            groups.setdefault(own, []).append(key)
+    return [pair for keys in groups.values() for pair in combinations(sorted(keys), 2)]
+
+
+def _culprits(run: Run, group: dict[int, Files]) -> list[int]:
+    """แบ่งครึ่งหาไฟล์ที่ทำให้ JPlag หยุดทั้งชุด คนอื่นจึงยังได้ผล"""
+    if len(group) == 1:
+        return list(group)
+    keys = list(group)
+    middle = len(keys) // 2
+    found = []
+    for half in (keys[:middle], keys[middle:]):
+        part = {key: group[key] for key in half}
+        if run(part) is None:
+            found += _culprits(run, part)
+    return found
+
+
+# ---------- JPlag ----------
+
+@dataclass
+class _Report:
+    version: str
+    members: dict[int, tuple[str, int]]
+    pairs: list[Pair]
+    clusters: list[tuple[float, list[int]]]
+
+
+def _run(
+    language: str, programs: dict[int, Files], base: Files, labels: tuple[str, ...],
+    cancelled: Callable[[], bool],
+) -> _Report | None:
+    """คืน None เมื่อ JPlag หยุดกลางคัน หมดเวลา หรือหน่วยความจำไม่พอ"""
+    suffix = sorted(SOURCES[language])[0] if language != "c" else ".c"
+    folders = {uuid.uuid4().hex: key for key in programs}
+    paths: dict[str, str] = {}  # เส้นทางใน container -> ชื่อเดิม
+    packed: Files = {}
+    for folder, key in folders.items():
+        for number, (path, content) in enumerate(programs[key].items(), 1):
+            name = f"{folder}/{number}{PurePosixPath(path).suffix.lower()}"
+            paths[name] = path
+            packed[f"new/{name}"] = content
+    for _ in range(2):
+        packed[f"new/{uuid.uuid4().hex}/1{suffix}"] = FILLERS[language].encode()
+    options = ["-l", LANGUAGES[language], "-t", str(MIN_TOKENS[language]), "-n", str(MAX_PAIRS * 2),
+               "--encoding", "UTF-8", "-p", ",".join(sorted(SOURCES[language]))]
+    for number, (path, content) in enumerate(base.items(), 1):
+        packed[f"base/{number}{PurePosixPath(path).suffix.lower()}"] = content
+    if base:
+        options += ["-bc", "/work/base"]
+    box = Sandbox(
+        image("jplag"),
+        ["bash", "-o", "pipefail", "-c", SCRIPT, "jplag", *options, "-M", "RUN",
+         "-r", "/work/result", "/work/new"],
+        pack(packed), seconds=SECONDS, memory_mb=MEMORY_MB, result="/work/result.jplag",
+        result_limit=128 * MB, labels=labels)
+    try:
+        ran = box.run(cancelled=cancelled)
+    finally:
+        box.close()
+    if ran.timed_out or ran.out_of_memory or ran.output_exceeded or ran.exit_code or not ran.stdout:
+        return None
+    errors = Counter(found.decode() for found in re.findall(
+        rb"in /work/new/([0-9a-f]{32})/", ran.stderr))
+    return _read(ran.stdout, folders, paths, errors)
+
+
+def _read(
+    archive: bytes, folders: dict[str, int], paths: dict[str, str], errors: Counter[str]
+) -> _Report:
+    with zipfile.ZipFile(io.BytesIO(archive)) as report:
+        if sum(info.file_size for info in report.infolist()) > MAX_REPORT:
+            raise ValueError("report is too large")
+
+        def read(name: str):
+            return json.loads(report.read(name))
+
+        info = read("runInformation.json")
+        index = read("submissionFileIndex.json")["fileIndexes"]
+        names = set(report.namelist())
+        failed = {item["submissionId"]: item["submissionState"]
+                  for item in info["failedSubmissions"]}
+        members = {}
+        for folder, key in folders.items():
+            if folder in failed:
+                # สั้นเพราะอ่านไม่ออก ไม่ใช่เพราะเขียนสั้น
+                short = failed[folder] == "TOO_SMALL" and not errors[folder]
+                members[key] = ("short" if short else "unparsable", 0)
+                continue
+            tokens = sum(file["tokenCount"] for file in index[folder].values())
+            if f"basecode/{folder}.json" in names:
+                tokens -= sum(item["tokens"] for item in read(f"basecode/{folder}.json"))
+            state = "partial" if errors[folder] else "ok" if tokens >= SHORT_TOKENS else "short"
+            members[key] = (state, max(tokens, 0))
+        pairs = [_pair(read(name), folders, paths) for name in names
+                 if name.startswith("comparisons/")
+                 and set(PurePosixPath(name).stem.split("-")) <= set(folders)]
+        clusters = [(round(item["averageSimilarity"] * 100, 1),
+                     [folders[name] for name in item["members"] if name in folders])
+                    for item in read("cluster.json")]
+    version = ".".join(str(info["version"][part]) for part in ("major", "minor", "patch"))
+    return _Report(version, members, pairs, clusters)
+
+
+def _pair(data: dict, folders: dict[str, int], paths: dict[str, str]) -> Pair:
+    sides = ["first", "second"]
+    if folders[data["firstSubmissionId"]] > folders[data["secondSubmissionId"]]:
+        sides.reverse()
+    first, second = (folders[data[f"{side}SubmissionId"]] for side in sides)
+
+    def place(match: dict, side: str) -> tuple[str, tuple[int, int]]:
+        name = side.title()
+        return (paths[match[f"{side}FileName"]],
+                (match[f"startIn{name}"]["line"], match[f"endIn{name}"]["line"]))
+
+    similar = data["similarities"]
+    return Pair(
+        first, second, average=_percent(similar["AVG"]), maximum=_percent(similar["MAX"]),
+        matches=[
+            Match(*place(match, sides[0]), *place(match, sides[1]),
+                  tokens=max(match["lengthOfFirst"], match["lengthOfSecond"]))
+            for match in sorted(data["matches"], key=lambda item: -item["lengthOfFirst"])
+        ])
+
+
+def _percent(value: float) -> Decimal:
+    return Decimal(str(round(min(max(value, 0), 1) * 100, 2)))

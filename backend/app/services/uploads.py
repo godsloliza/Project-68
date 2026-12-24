@@ -45,8 +45,10 @@ class SourceFile:
     content: bytes
 
 
-def collect(language: str, uploads: list[tuple[str, BinaryIO]]) -> list[SourceFile]:
-    """แปลงไฟล์ที่อัปโหลดเป็นรายการไฟล์ที่ผ่านการตรวจแล้ว"""
+def collect(
+    language: str, uploads: list[tuple[str, BinaryIO]], *, complete: bool = True
+) -> list[SourceFile]:
+    """แปลงไฟล์ที่อัปโหลดเป็นรายการไฟล์ที่ผ่านการตรวจแล้ว complete คือต้องเป็นโปรแกรมที่รันได้"""
     if not uploads:
         raise BadUpload("กรุณาเลือกไฟล์หรือเขียนโค้ดก่อนส่ง")
     archives = [stream for name, stream in uploads if name.lower().endswith(".zip")]
@@ -63,6 +65,11 @@ def collect(language: str, uploads: list[tuple[str, BinaryIO]]) -> list[SourceFi
             total += len(content)
             files.append(SourceFile(path, content))
     _check_files(language, files)
+    if complete:
+        try:
+            entry.sources(language, [file.path for file in files])
+        except entry.NoEntry as error:
+            raise BadUpload(str(error)) from None
     return files
 
 
@@ -149,7 +156,3 @@ def _check_files(language: str, files: list[SourceFile]) -> None:
             has_code = True
     if not has_code:
         raise BadUpload("ไม่พบโค้ดของภาษาที่เลือก")
-    try:
-        entry.sources(language, [file.path for file in files])
-    except entry.NoEntry as error:
-        raise BadUpload(str(error)) from None
