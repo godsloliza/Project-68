@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { toast } from '../alerts'
 import { api, apiAll, errorText, type Assignment, type Course, type Language, type Schedule, type TestCase, type Trial } from '../api'
 import { StatusBadge } from '../components/Badge'
 import { Area, Field, Select } from '../components/Field'
@@ -12,7 +13,6 @@ import { limits, needsRuntime, RUNTIME_MEMORY_MB, RUNTIME_SECONDS } from '../jud
 import { TrialRun } from '../components/TrialRun'
 import { LANGUAGES } from '../languages'
 import { dateTime } from '../time'
-import { useToast } from '../toast'
 import { useApi } from '../useApi'
 
 const STEPS = [['details', 'รายละเอียด'], ['schedule', 'กำหนดเวลา'], ['cases', 'Test case'], ['review', 'ตรวจทาน']]
@@ -76,7 +76,6 @@ function Edit({ id }: { id: string }) {
   const [params] = useSearchParams()
   const step = params.get('step') ?? 'details'
   const navigate = useNavigate()
-  const toast = useToast()
   const path = `/assignments/${id}`
   const { data: assignment, error, status, retry, reload } = useApi<Assignment>(path)
   const cases = useApi<TestCase[]>(`${path}/test-cases`)
@@ -101,7 +100,7 @@ function Edit({ id }: { id: string }) {
       <Steps id={id} step={step} />
       {(step === 'cases' || step === 'details') && <JudgingBar assignmentId={assignment.id} editing version={cases.data} />}
       {step === 'schedule' && (
-        <section className="block">
+        <section className="block" data-aos="fade-up">
           <Schedules assignmentId={assignment.id} schedules={schedules.data} onChanged={schedules.reload} />
           <div className="buttons mt-4">{nextLink}</div>
         </section>
@@ -175,39 +174,45 @@ function DetailsForm({ assignment, submitLabel, onSave, children }: DetailsProps
   }
 
   return (
-    <form className="panel reading" onSubmit={submit}>
-      {error && <div className="alert alert-danger" role="alert">{error}</div>}
-      {children}
-      <Field label="ชื่องาน" name="title" defaultValue={assignment?.title} maxLength={255} required />
-      <Area label="โจทย์" help="อธิบายสิ่งที่ต้องทำ รูปแบบข้อมูลเข้า และรูปแบบผลลัพธ์" name="description" rows={9} maxLength={50000} defaultValue={assignment?.description} />
-      <fieldset>
-        <legend>ภาษาที่รับ</legend>
-        <div className="choices">
-          {(Object.keys(LANGUAGES) as Language[]).map((language) => (
-            <label key={language}>
-              <input type="checkbox" name="allowed_languages" value={language} checked={languages.includes(language)} onChange={(event) => setLanguages(event.target.checked ? [...languages, language] : languages.filter((item) => item !== language))} />
-              {LANGUAGES[language].name}
-            </label>
-          ))}
+    <form className="edit-grid" onSubmit={submit}>
+      <section className="panel" data-aos="fade-up">
+        <h2>โจทย์</h2>
+        {error && <div className="alert alert-danger" role="alert">{error}</div>}
+        {children}
+        <Field label="ชื่องาน" name="title" defaultValue={assignment?.title} maxLength={255} required />
+        <Area label="โจทย์" help="อธิบายสิ่งที่ต้องทำ รูปแบบข้อมูลเข้า และรูปแบบผลลัพธ์" name="description" rows={16} maxLength={50000} defaultValue={assignment?.description} />
+      </section>
+      <section className="panel" data-aos="fade-up">
+        <h2>เงื่อนไขการตรวจ</h2>
+        <fieldset>
+          <legend>ภาษาที่รับ</legend>
+          <div className="choices">
+            {(Object.keys(LANGUAGES) as Language[]).map((language) => (
+              <label key={language}>
+                <input type="checkbox" name="allowed_languages" value={language} checked={languages.includes(language)} onChange={(event) => setLanguages(event.target.checked ? [...languages, language] : languages.filter((item) => item !== language))} />
+                {LANGUAGES[language].name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="field-row">
+          <Field label="เวลารันต่อชุด (วินาที)" name="time_limit" type="number" step={0.1} min={0.1} max={10} value={seconds} onChange={(event) => setSeconds(event.target.value)} required />
+          <Field label="หน่วยความจำ (MB)" name="memory_limit_mb" type="number" min={16} max={1024} defaultValue={assignment?.memory_limit_mb ?? 256} required />
         </div>
-      </fieldset>
-      <div className="field-row">
-        <Field label="คะแนนเต็ม" name="max_score" type="number" min={1} max={1000} defaultValue={assignment?.max_score ?? 100} required />
+        <div role="status">
+          {needsRuntime(languages) && (
+            <p className={Number(seconds) < RUNTIME_SECONDS ? 'form-text problem' : 'form-text'}>
+              งานที่รับ Java หรือ C# แนะนำอย่างน้อย {RUNTIME_SECONDS} วินาที เพราะสองภาษานี้อ่านข้อมูลจำนวนมากได้ช้าในช่วงแรก และได้หน่วยความจำอย่างน้อย {RUNTIME_MEMORY_MB} MB เสมอ
+            </p>
+          )}
+        </div>
+        <div className="field-row">
+          <Field label="คะแนนเต็ม" name="max_score" type="number" min={1} max={1000} defaultValue={assignment?.max_score ?? 100} required />
+          <Field label="ส่งได้กี่ครั้ง" help="เว้นว่างคือไม่จำกัด" name="max_attempts" type="number" min={1} max={1000} defaultValue={assignment?.max_attempts ?? ''} />
+        </div>
         <Field label="หักคะแนนเมื่อส่งช้า (%)" help="ใช้กับกลุ่มที่เปิดรับส่งช้า" name="late_penalty_percent" type="number" min={0} max={100} defaultValue={assignment?.late_penalty_percent ?? 0} required />
-        <Field label="ส่งได้กี่ครั้ง" help="เว้นว่างคือไม่จำกัด" name="max_attempts" type="number" min={1} max={1000} defaultValue={assignment?.max_attempts ?? ''} />
-      </div>
-      <div className="field-row">
-        <Field label="เวลารันต่อชุด (วินาที)" name="time_limit" type="number" step={0.1} min={0.1} max={10} value={seconds} onChange={(event) => setSeconds(event.target.value)} required />
-        <Field label="หน่วยความจำ (MB)" name="memory_limit_mb" type="number" min={16} max={1024} defaultValue={assignment?.memory_limit_mb ?? 256} required />
-      </div>
-      <div role="status">
-        {needsRuntime(languages) && (
-          <p className={Number(seconds) < RUNTIME_SECONDS ? 'form-text problem' : 'form-text'}>
-            งานที่รับ Java หรือ C# แนะนำอย่างน้อย {RUNTIME_SECONDS} วินาที เพราะสองภาษานี้อ่านข้อมูลจำนวนมากได้ช้าในช่วงแรก และได้หน่วยความจำอย่างน้อย {RUNTIME_MEMORY_MB} MB เสมอ
-          </p>
-        )}
-      </div>
-      <button type="submit" className="btn btn-primary" disabled={busy}>{submitLabel}</button>
+        <button type="submit" className="btn btn-primary w-100" disabled={busy}>{submitLabel}</button>
+      </section>
     </form>
   )
 }
@@ -221,7 +226,6 @@ function trialText(trial: Trial | null): string {
 
 function Review({ assignment, cases, schedules }: { assignment: Assignment; cases: TestCase[]; schedules: Schedule[] }) {
   const navigate = useNavigate()
-  const toast = useToast()
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const trial = useApi<Trial | null>(`/assignments/${assignment.id}/trial`).data
@@ -243,9 +247,10 @@ function Review({ assignment, cases, schedules }: { assignment: Assignment; case
   }
 
   return (
-    <div className="reading">
+    <div>
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
-      <section className="panel">
+      <div className="review-grid">
+      <section className="panel" data-aos="fade-up">
         <div className="section-head"><h2>รายละเอียด</h2>{edit('details')}</div>
         <dl className="facts">
           <dt>ภาษาที่รับ</dt><dd>{assignment.allowed_languages.map((item) => LANGUAGES[item].name).join(', ')}</dd>
@@ -255,7 +260,7 @@ function Review({ assignment, cases, schedules }: { assignment: Assignment; case
           <dt>ขีดจำกัดการรัน</dt><dd>{limits(assignment)} ต่อชุด</dd>
         </dl>
       </section>
-      <section className="panel">
+      <section className="panel" data-aos="fade-up">
         <div className="section-head"><h2>กำหนดเวลา</h2>{edit('schedule')}</div>
         {dated.length === 0 ? <p className="problem mb-0">ยังไม่ได้กำหนดเวลาให้กลุ่มใด</p> : (
           <dl className="facts">
@@ -268,11 +273,12 @@ function Review({ assignment, cases, schedules }: { assignment: Assignment; case
           </dl>
         )}
       </section>
-      <section className="panel">
+      <section className="panel" data-aos="fade-up">
         <div className="section-head"><h2>Test case</h2>{edit('cases')}</div>
         {cases.length === 0 ? <p className="problem mb-0">ยังไม่มี test case</p> : <p className="mb-0">ตัวอย่าง {cases.length - hidden} ชุด ซ่อนไว้ {hidden} ชุด</p>}
         {cases.length > 0 && trial !== undefined && <p className="mt-2 mb-0">{trialText(trial)}</p>}
       </section>
+      </div>
       <div className="buttons mt-4">
         {assignment.status === 'draft' && <button type="button" className="btn btn-primary" disabled={busy || cases.length === 0 || dated.length === 0} onClick={publish}>เผยแพร่งาน</button>}
         <Link className={assignment.status === 'draft' ? 'btn btn-quiet' : 'btn btn-primary'} to={`/assignments/${assignment.id}`}>

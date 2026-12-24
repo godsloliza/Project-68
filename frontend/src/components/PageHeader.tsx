@@ -13,21 +13,25 @@ interface Props {
   actions?: ReactNode
 }
 
-export function PageHeader({ title, badge, description, crumbs = [], actions }: Props) {
+/** ชื่อแท็บของเบราว์เซอร์และเส้นทางในแถบบน ใช้เดี่ยว ๆ เมื่อหน้านั้นมีส่วนหัวของตัวเอง */
+export function Crumbs({ title, crumbs = [] }: Pick<Props, 'title' | 'crumbs'>) {
   const host = useContext(CrumbHost)
   useTitle(title)
+  return host && createPortal(
+    <ol>
+      {crumbs.map((crumb) => (
+        <li key={crumb.to}><Link to={crumb.to}>{crumb.label}</Link></li>
+      ))}
+      <li aria-current="page">{title}</li>
+    </ol>,
+    host,
+  )
+}
+
+export function PageHeader({ title, badge, description, crumbs, actions }: Props) {
   return (
     <>
-      {host &&
-        createPortal(
-          <ol>
-            {crumbs.map((crumb) => (
-              <li key={crumb.to}><Link to={crumb.to}>{crumb.label}</Link></li>
-            ))}
-            <li aria-current="page">{title}</li>
-          </ol>,
-          host,
-        )}
+      <Crumbs title={title} crumbs={crumbs} />
       <header className="page-head">
         <div className="titles">
           <h1>{title} {badge}</h1>

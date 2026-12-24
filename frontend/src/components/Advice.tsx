@@ -11,7 +11,7 @@ export function Advice({ analysis, onOpen }: Props) {
   const { status, tool, version, issues } = analysis
   const paths = [...new Set(issues.map((issue) => issue.path))]
   return (
-    <section className="block" aria-labelledby="advice-title">
+    <section className="block" data-aos="fade-up" aria-labelledby="advice-title">
       <h2 id="advice-title">คำแนะนำคุณภาพโค้ด{issues.length > 0 && ` ${issues.length} ข้อ`}</h2>
       <p className="form-text mb-3" role="status">
         {status === 'done'

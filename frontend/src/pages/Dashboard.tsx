@@ -1,15 +1,18 @@
 import { Link } from 'react-router'
-import type { Assignment, AuditLog, Dashboard as Data, Page, Section, Submission } from '../api'
+import type { Assignment, AuditLog, Dashboard as Data, Judge, Page, Section, Submission } from '../api'
 import { actionName, describe } from '../auditText'
 import { useUser } from '../auth'
 import { Agenda } from '../components/Agenda'
 import { AssignmentTable } from '../components/AssignmentTable'
 import { JudgeOffline } from '../components/CheckView'
+import { Console, Tiles, Turnout } from '../components/Console'
+import { Gauge } from '../components/Gauge'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { SubmissionLedger } from '../components/SubmissionLedger'
 import { isPending } from '../judging'
-import { clock, dayMonth } from '../time'
+import { LANGUAGES } from '../languages'
+import { clock, dayMonth, timeLeft } from '../time'
 import { useApi } from '../useApi'
 import { useNow } from '../useNow'
 import { usePoll } from '../usePoll'
@@ -22,8 +25,9 @@ export function Dashboard() {
   const View = VIEWS[user.role]
   return (
     <>
-      <PageHeader title="ภาพรวม" />
-      {error ? <ErrorState message={error} status={status} onRetry={retry} /> : !data ? <Loading lines={6} /> : <View {...data} />}
+      {error ? <><PageHeader title="ภาพรวม" /><ErrorState message={error} status={status} onRetry={retry} /></>
+        : !data ? <><Console headline="กำลังรวบรวมข้อมูล" /><Loading lines={6} /></>
+        : <View {...data} />}
     </>
   )
 }
@@ -32,16 +36,27 @@ function StudentHome({ stats, sections }: Data) {
   const todo = useApi<Page<Assignment>>('/assignments?state=todo&limit=6')
   const sent = useApi<Page<Submission>>('/submissions?limit=4')
   usePoll(!!sent.data?.items.some(isPending), sent.reload)
+  const now = useNow()
+  const next = todo.data?.items.find((item) => item.phase === 'open' || item.phase === 'late')
+  const deadline = next && (next.phase === 'late' ? next.late_until : next.due_at)
+  const left = stats.assignments - stats.submitted
   return (
     <>
-      {stats.submitted > 0 && (
-        <Stats items={[
-          ['ส่งแล้ว', `${stats.submitted} จาก ${stats.assignments} งาน`],
-          ['คะแนนเฉลี่ยของงานที่ตรวจแล้ว', stats.average_percent === undefined ? 'ยังไม่มี' : `${stats.average_percent}%`],
-        ]} />
-      )}
+      <Console
+        headline={next ? `งานถัดไป ${next.title}` : stats.courses === 0 ? 'เข้าร่วมวิชาแรกของคุณ' : todo.data ? 'ไม่มีงานที่ต้องส่งตอนนี้' : 'กำลังหางานถัดไป'}
+        detail={next ? <>{next.course_code} {next.course_name} <b>{deadline ? timeLeft(deadline, now) : 'ไม่มีกำหนดส่ง'}</b></> : undefined}
+        action={next && <Link className="btn btn-amber" to={`/assignments/${next.id}`}>เปิดงานนี้</Link>}
+      >
+        {stats.assignments > 0 && <Gauge part={stats.submitted / stats.assignments}><p className="gauge-text"><b>{stats.submitted}</b> จาก {stats.assignments}<span>งานที่ส่งแล้ว</span></p></Gauge>}
+      </Console>
+      <Tiles items={[
+        { label: 'ยังไม่ได้ส่ง', value: left, icon: 'bi-inbox', to: '/assignments?state=todo' },
+        { label: 'ส่งแล้ว', value: stats.submitted, icon: 'bi-send-check', to: '/assignments?state=submitted' },
+        { label: 'คะแนนเฉลี่ยของงานที่ตรวจแล้ว', value: stats.average_percent === undefined ? 'ยังไม่มี' : `${stats.average_percent}%`, icon: 'bi-bullseye' },
+        { label: 'วิชาที่เรียน', value: stats.courses, icon: 'bi-journals', to: '/courses' },
+      ]} />
       <div className="split">
-        <section className="block">
+        <section className="block" data-aos="fade-up">
           <div className="section-head">
             <h2>ต้องส่งต่อไป</h2>
             <Link to="/assignments">ดูงานทั้งหมด {stats.assignments} งาน</Link>
@@ -57,7 +72,7 @@ function StudentHome({ stats, sections }: Data) {
           )}
         </section>
         <div>
-          <section className="block">
+          <section className="block" data-aos="fade-up">
             <div className="section-head">
               <h2>ส่งล่าสุด</h2>
               {!!sent.data?.total && <Link to="/submissions">ดูทั้งหมด</Link>}
@@ -67,7 +82,7 @@ function StudentHome({ stats, sections }: Data) {
               : <EmptyState title="ยังไม่เคยส่งโค้ด" />}
           </section>
           {sections.length > 0 && (
-            <section className="block">
+            <section className="block" data-aos="fade-up">
               <h2 className="mb-3">วิชาของฉัน</h2>
               <Sections items={sections} />
             </section>
@@ -84,20 +99,33 @@ function TeacherHome({ stats, sections }: Data) {
   const now = useNow()
   // งานที่ยังไม่เลยกำหนด แต่มีกลุ่มที่สอนยังไม่ได้รับงาน
   const waiting = open.data?.items.filter((item) => item.unscheduled_sections > 0 && (!item.due_at || new Date(item.due_at).getTime() > now)).slice(0, 3) ?? []
+  const shown = open.data?.items.filter((item) => item.student_count > 0) ?? []
+  const done = shown.reduce((sum, item) => sum + item.submitted_count, 0)
+  const total = shown.reduce((sum, item) => sum + item.student_count, 0)
   return (
     <>
+      <Console
+        headline={stats.courses === 0 ? 'เริ่มจากสร้างวิชาแรก' : total > 0 ? `ได้รับงานแล้ว ${done} จาก ${total} ชิ้น` : 'ยังไม่มีงานที่รอรับ'}
+        detail={total > 0 ? `นับจากงานที่เผยแพร่ล่าสุด ${shown.length} งาน` : undefined}
+        action={stats.courses > 0 && <Link className="btn btn-amber" to="/assignments/new">สร้างงาน</Link>}
+      >
+        {shown.length > 0 && <Turnout items={shown.toReversed().map((item) => ({ id: item.id, title: item.title, done: item.submitted_count, total: item.student_count }))} />}
+      </Console>
       {stats.courses > 0 && (
-        <Stats items={[
-          ['นักศึกษา', stats.students], ['งาน', stats.assignments], ['รอตรวจ', stats.waiting],
-          ['ผลไม่ล่าสุด', stats.outdated], ['ระบบขัดข้อง', stats.failed],
+        <Tiles items={[
+          { label: 'นักศึกษา', value: stats.students, icon: 'bi-people', to: '/courses' },
+          { label: 'งาน', value: stats.assignments, icon: 'bi-file-earmark-code', to: '/assignments' },
+          { label: 'รอตรวจ', value: stats.waiting, icon: 'bi-hourglass', to: '/submissions' },
+          { label: 'ผลไม่ล่าสุด', value: stats.outdated, icon: 'bi-arrow-repeat', alert: true },
+          { label: 'ระบบขัดข้อง', value: stats.failed, icon: 'bi-tools', alert: true },
         ]} />
       )}
       {stats.waiting > 0 && <JudgeOffline />}
       <div className="split">
-        <section className="block">
+        <section className="block" data-aos="fade-up">
           <div className="section-head">
             <h2>งานที่เผยแพร่อยู่</h2>
-            <Link className="btn btn-primary btn-sm" to="/assignments/new">สร้างงาน</Link>
+            <Link to="/assignments">ดูงานทั้งหมด</Link>
           </div>
           {open.error ? <ErrorState message={open.error} onRetry={open.retry} /> : !open.data ? <Loading /> : open.data.items.length > 0 ? (
             <AssignmentTable items={open.data.items} />
@@ -111,7 +139,7 @@ function TeacherHome({ stats, sections }: Data) {
         </section>
         <div>
           {(waiting.length > 0 || !!drafts.data?.items.length) && (
-            <section className="block">
+            <section className="block" data-aos="fade-up">
               <h2 className="mb-3">ต้องจัดการ</h2>
               <ul className="ledger">
                 {waiting.map((item) => (
@@ -129,7 +157,7 @@ function TeacherHome({ stats, sections }: Data) {
               </ul>
             </section>
           )}
-          <section className="block">
+          <section className="block" data-aos="fade-up">
             <h2 className="mb-3">กลุ่มที่สอน</h2>
             {sections.length > 0 ? <Sections items={sections} /> : <EmptyState title="ยังไม่มีกลุ่มเรียนที่สอน" />}
           </section>
@@ -139,25 +167,35 @@ function TeacherHome({ stats, sections }: Data) {
   )
 }
 
-const ACCOUNTS = [
-  ['student_accounts', 'นักศึกษา'],
-  ['teacher_accounts', 'อาจารย์'],
-  ['admin_accounts', 'ผู้ดูแลระบบ'],
-  ['disabled_accounts', 'บัญชีที่ปิดใช้งาน'],
-  ['courses', 'รายวิชา'],
-  ['assignments', 'งาน'],
-  ['waiting', 'โค้ดรอตรวจ'],
-  ['failed', 'ตรวจไม่สำเร็จ'],
-] as const
-
 function AdminHome({ stats, sections }: Data) {
   const logs = useApi<Page<AuditLog>>('/audit-logs?limit=7')
+  const judge = useApi<Judge>('/judge').data
   return (
     <>
-      <Stats items={ACCOUNTS.map(([key, label]) => [label, stats[key] ?? 0])} />
+      <Console
+        headline={stats.failed > 0 ? `ตรวจไม่สำเร็จ ${stats.failed} งาน` : stats.waiting > 0 ? `รอตรวจ ${stats.waiting} งาน` : 'ไม่มีโค้ดค้างตรวจ'}
+        detail={judge && (judge.online ? 'ตัวตรวจทำงานอยู่' : 'ตัวตรวจหยุดอยู่ งานที่ส่งมาจะรอจนกว่าจะเปิดอีกครั้ง')}
+        action={<Link className="btn btn-amber" to="/users">จัดการผู้ใช้</Link>}
+      >
+        {judge && (
+          <dl className="readout">
+            {judge.languages.map((item) => <div key={item.language}><dt>{LANGUAGES[item.language].name}</dt><dd>{item.version ?? 'ยังไม่พร้อม'}</dd></div>)}
+          </dl>
+        )}
+      </Console>
+      <Tiles items={[
+        { label: 'นักศึกษา', value: stats.student_accounts ?? 0, icon: 'bi-mortarboard', to: '/users' },
+        { label: 'อาจารย์', value: stats.teacher_accounts ?? 0, icon: 'bi-person-workspace', to: '/users' },
+        { label: 'ผู้ดูแลระบบ', value: stats.admin_accounts ?? 0, icon: 'bi-shield-check', to: '/users' },
+        { label: 'บัญชีที่ปิดใช้งาน', value: stats.disabled_accounts ?? 0, icon: 'bi-slash-circle', to: '/users' },
+        { label: 'รายวิชา', value: stats.courses ?? 0, icon: 'bi-journals', to: '/courses' },
+        { label: 'งาน', value: stats.assignments ?? 0, icon: 'bi-file-earmark-code', to: '/assignments' },
+        { label: 'โค้ดรอตรวจ', value: stats.waiting ?? 0, icon: 'bi-hourglass', to: '/submissions' },
+        { label: 'ตรวจไม่สำเร็จ', value: stats.failed ?? 0, icon: 'bi-tools', alert: true },
+      ]} />
       {stats.waiting > 0 && <JudgeOffline />}
       <div className="split">
-        <section className="block">
+        <section className="block" data-aos="fade-up">
           <div className="section-head">
             <h2>เหตุการณ์ล่าสุด</h2>
             <Link to="/audit-logs">ดูบันทึกทั้งหมด</Link>
@@ -173,7 +211,7 @@ function AdminHome({ stats, sections }: Data) {
             </ul>
           )}
         </section>
-        <section className="block">
+        <section className="block" data-aos="fade-up">
           <h2 className="mb-3">กลุ่มเรียนล่าสุด</h2>
           {sections.length > 0 ? <Sections items={sections} /> : (
             <EmptyState title="ยังไม่มีกลุ่มเรียน" action={<Link className="btn btn-primary" to="/courses">ไปหน้ารายวิชา</Link>}>สร้างวิชาแล้วเพิ่มกลุ่มเรียนให้อาจารย์</EmptyState>
@@ -181,16 +219,6 @@ function AdminHome({ stats, sections }: Data) {
         </section>
       </div>
     </>
-  )
-}
-
-function Stats({ items }: { items: [string, number | string][] }) {
-  return (
-    <dl className="stats">
-      {items.map(([label, value]) => (
-        <div key={label}><dt>{label}</dt><dd>{typeof value === 'number' ? value.toLocaleString('th-TH') : value}</dd></div>
-      ))}
-    </dl>
   )
 }
 

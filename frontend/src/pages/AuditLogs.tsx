@@ -37,14 +37,14 @@ export function AuditLogs() {
               <tbody>
                 {logs.map((log) => (
                   <tr key={log.id}>
-                    <td data-label="เวลา">{dateTimeSeconds(log.created_at)}</td>
+                    <td className="fit" data-label="เวลา">{dateTimeSeconds(log.created_at)}</td>
                     <td data-label="เหตุการณ์">
                       {actionName(log.action)}
                       <small>{describe(log)}</small>
                     </td>
-                    <td data-label="ผู้ทำรายการ">{log.actor?.email ?? '-'}</td>
-                    <td data-label="บัญชีที่เกี่ยวข้อง">{log.target_user?.email ?? '-'}</td>
-                    <td data-label="IP">{log.ip_address ?? '-'}</td>
+                    <td className="fit" data-label="ผู้ทำรายการ">{log.actor?.email ?? '-'}</td>
+                    <td className="fit" data-label="บัญชีที่เกี่ยวข้อง">{log.target_user?.email ?? '-'}</td>
+                    <td className="fit" data-label="IP">{log.ip_address ?? '-'}</td>
                   </tr>
                 ))}
               </tbody>

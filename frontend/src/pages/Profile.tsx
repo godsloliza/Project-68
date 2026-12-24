@@ -1,18 +1,17 @@
 import { useState, type FormEvent } from 'react'
+import { toast } from '../alerts'
 import { api, errorText, type User } from '../api'
 import { ROLE_NAMES, useAuth, useUser } from '../auth'
 import { PageHeader } from '../components/PageHeader'
 import { PasswordForm } from '../components/PasswordForm'
-import { useToast } from '../toast'
 
 export function Profile() {
-  const toast = useToast()
   return (
     <>
       <PageHeader title="บัญชีของฉัน" />
-      <div className="columns reading">
+      <div className="columns">
         <ProfileForm />
-        <section className="panel">
+        <section className="panel" data-aos="fade-up">
           <h2>เปลี่ยนรหัสผ่าน</h2>
           <PasswordForm
             currentLabel="รหัสผ่านปัจจุบัน"
@@ -27,7 +26,6 @@ export function Profile() {
 function ProfileForm() {
   const user = useUser()
   const { setUser } = useAuth()
-  const toast = useToast()
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
 
@@ -47,7 +45,7 @@ function ProfileForm() {
   }
 
   return (
-    <form className="panel" onSubmit={submit}>
+    <form className="panel" data-aos="fade-up" onSubmit={submit}>
       <h2>ข้อมูลส่วนตัว</h2>
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       <dl className="facts mb-3">

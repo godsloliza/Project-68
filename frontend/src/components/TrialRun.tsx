@@ -40,7 +40,7 @@ export function TrialRun({ assignment, cases }: { assignment: Assignment; cases:
   }
 
   return (
-    <section className="block" aria-labelledby="trial-title">
+    <section className="block" data-aos="fade-up" aria-labelledby="trial-title">
       <h2 id="trial-title">ทดลองรันด้วยเฉลย</h2>
       <p>เฉลยควรผ่านทุกชุด ถ้าไม่ผ่านแปลว่า test case หรือขีดจำกัดเวลาอาจผิด การทดลองไม่นับเป็นการส่งและนักศึกษาไม่เห็น</p>
       {cases.length === 0 ? <p className="problem">เพิ่ม test case อย่างน้อยหนึ่งชุดก่อน</p> : (

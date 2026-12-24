@@ -4,6 +4,7 @@ import { apiAll, type Assignment, type Course } from '../api'
 import { useUser } from '../auth'
 import { Agenda } from '../components/Agenda'
 import { AssignmentTable } from '../components/AssignmentTable'
+import { TabLine } from '../components/Motion'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { SearchBox } from '../components/SearchBox'
@@ -48,7 +49,7 @@ export function Assignments() {
           const to = new URLSearchParams(params)
           if (value) to.set('state', value)
           else to.delete('state')
-          return <Link key={value} to={`?${to}`} replace aria-current={get('state') === value ? 'page' : undefined}>{label}</Link>
+          return <Link key={value} to={`?${to}`} replace aria-current={get('state') === value ? 'page' : undefined}>{label}{get('state') === value && <TabLine group="state" active={value} />}</Link>
         })}
       </nav>
       <div className="filter">

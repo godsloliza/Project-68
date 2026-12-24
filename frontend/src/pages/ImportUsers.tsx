@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { toast } from '../alerts'
 import { api, apiAll, apiFile, errorText, type ImportPreview, type Section } from '../api'
 import { Badge } from '../components/Badge'
 import { Select } from '../components/Field'
 import { FileDrop } from '../components/FileDrop'
 import { PageHeader } from '../components/PageHeader'
 import { download } from '../download'
-import { useToast } from '../toast'
 import { useApi } from '../useApi'
 
 const MAX_BYTES = 256 * 1024
@@ -14,7 +14,6 @@ const CRUMBS = [{ to: '/users', label: 'ผู้ใช้' }]
 const loadAll = (path: string) => apiAll<Section>(path)
 
 export function ImportUsers() {
-  const toast = useToast()
   const [params] = useSearchParams()
   const { data: sections, error: sectionsError } = useApi('/sections', loadAll)
   const [sectionId, setSectionId] = useState(params.get('section') ?? '')
@@ -61,7 +60,7 @@ export function ImportUsers() {
     return (
       <>
         <PageHeader title="นำเข้านักศึกษา" crumbs={CRUMBS} />
-        <section className="panel">
+        <section className="panel" data-aos="fade-up">
           <h2>สร้างบัญชีแล้ว {preview.valid} คน</h2>
           <p>
             ไฟล์ temporary-passwords.csv มีรหัสผ่านชั่วคราวของทุกคน ระบบไม่เก็บรหัสเหล่านี้ไว้
@@ -79,7 +78,8 @@ export function ImportUsers() {
   return (
     <>
       <PageHeader title="นำเข้านักศึกษา" crumbs={CRUMBS} description="สร้างบัญชีนักศึกษาหลายคนพร้อมกัน ระบบตรวจทุกแถวให้ดูก่อน และยังไม่บันทึกจนกว่าจะกดสร้างบัญชี" />
-      <section className="panel reading">
+      <div className="split">
+      <section className="panel" data-aos="fade-up">
         <p>
           ใช้ไฟล์ CSV แบบ UTF-8 ที่มีคอลัมน์ email, full_name และ student_code (เว้นว่างได้) ไม่เกิน 300 คนต่อไฟล์{' '}
           <button
@@ -104,8 +104,14 @@ export function ImportUsers() {
         {sectionsError && <p className="problem" role="alert">โหลดกลุ่มเรียนไม่ได้: {sectionsError}</p>}
         {error && <div className="alert alert-danger mb-0" role="alert">{error}</div>}
       </section>
+      <section className="panel" data-aos="fade-up">
+        <h2>หน้าตาของไฟล์</h2>
+        <pre className="csv">{'email,full_name,student_code\nsomchai@example.com,สมชาย ใจดี,650101\nsuda@example.com,สุดา ตั้งใจ,'}</pre>
+        <p className="form-text mb-0">แถวแรกเป็นชื่อคอลัมน์ แถวที่ไม่มีรหัสนักศึกษาให้เว้นหลังจุลภาคตัวสุดท้าย</p>
+      </section>
+      </div>
       {preview && (
-        <section className="block mt-4">
+        <section className="block mt-4" data-aos="fade-up">
           <h2 className="mb-3">ตรวจแล้ว {preview.rows.length} แถว: ถูกต้อง {preview.valid} ไม่ถูกต้อง {preview.invalid}</h2>
           {preview.invalid > 0 && <p>ยังไม่มีการบันทึกข้อมูล แก้แถวที่ไม่ถูกต้องในไฟล์ แล้วเลือกไฟล์อีกครั้ง</p>}
           <div className="sheet"><table className="rows">

@@ -37,7 +37,7 @@ export function PagedList<T>({ path, empty, version = 0, pending, children }: Pr
   if (data.items.length === 0) return empty
   return (
     <>
-      {children(data.items)}
+      <div data-aos="fade-up">{children(data.items)}</div>
       {data.total > LIMIT && (
         <nav className="pager" aria-label="เปลี่ยนหน้า">
           <span>

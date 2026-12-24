@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { api, errorText, type User } from '../api'
 import { useAuth } from '../auth'
+import { LoginScene } from '../components/LoginScene'
 import { useTitle } from '../page'
 
 const LINES = Array.from({ length: 60 }, (_, line) => line + 1).join('\n')
@@ -34,17 +35,7 @@ export function Login() {
         <pre className="login-lines" aria-hidden="true">{LINES}</pre>
         <h1>ระบบตรวจโค้ด</h1>
         <p>ส่งงานเขียนโปรแกรม ติดตามกำหนดส่ง และย้อนดูโค้ดทุกครั้งที่ส่ง สำหรับรายวิชาที่ใช้ Python, C, C++, Java และ C#</p>
-        <pre className="sample">
-          <span className="c"># ตัวอย่างโจทย์: หาผลบวกของเลขสองจำนวน</span>{'\n'}
-          a, b = <span className="k">map</span>(<span className="k">int</span>, <span className="k">input</span>().split()){'\n'}
-          <span className="k">print</span>(a + b)
-        </pre>
-        <dl className="sample-io">
-          <dt>ข้อมูลเข้า</dt>
-          <dd>3 4</dd>
-          <dt>ผลลัพธ์ที่ถูกต้อง</dt>
-          <dd>7</dd>
-        </dl>
+        <LoginScene />
       </section>
       <section className="login-form">
         <form onSubmit={submit}>

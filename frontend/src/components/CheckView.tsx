@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { Check, Judge, Language, TestResult } from '../api'
 import { useApi } from '../useApi'
 import { Badge, ResultBadge } from './Badge'
@@ -37,7 +38,7 @@ export function CheckResults({ check, timeLimitMs }: { check: Check; timeLimitMs
   const passed = check.results.filter((item) => item.verdict === 'accepted').length
   const broken = check.verdict === 'compile_error'
   return (
-    <section className="block" aria-label="ผลตรวจ">
+    <section className="block results" aria-label="ผลตรวจ">
       {(check.results.length > 0 || broken) && (
         <h2 className="mb-3">{broken ? 'คอมไพล์ไม่ผ่าน' : `ผ่าน ${passed} จาก ${check.results.length} ชุด`}</h2>
       )}
@@ -53,6 +54,8 @@ export function CheckResults({ check, timeLimitMs }: { check: Check; timeLimitMs
 }
 
 function Result({ item, timeLimitMs }: { item: TestResult; timeLimitMs?: number }) {
+  const order = { '--i': Math.min(item.position - 1, 8) } as CSSProperties // ขึ้นไล่กันตามลำดับ แต่ไม่ให้ชุดท้าย ๆ รอนาน
+  const mark = item.verdict === 'accepted' ? 'case pass' : 'case fail'
   const head = (
     <>
       <h3>ชุดที่ {item.position}</h3>
@@ -64,9 +67,9 @@ function Result({ item, timeLimitMs }: { item: TestResult; timeLimitMs?: number 
       {item.memory_kb !== null && <span>{(item.memory_kb / 1024).toFixed(1)} MB</span>}
     </>
   )
-  if (item.output === null) return <div className="case"><div className="case-head">{head}</div></div>
+  if (item.output === null) return <div className={mark} style={order}><div className="case-head">{head}</div></div>
   return (
-    <details className="case" open={item.verdict !== 'accepted'}>
+    <details className={mark} style={order} open={item.verdict !== 'accepted'}>
       <summary className="case-head">{head}</summary>
       <div className="case-data three">
         <Output label="ข้อมูลเข้า" text={item.input_data} />

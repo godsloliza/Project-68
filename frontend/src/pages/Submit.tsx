@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { toast } from '../alerts'
 import { api, type Assignment, type Language, type Submission } from '../api'
 import { useUser } from '../auth'
 import { FormDialog } from '../components/FormDialog'
 import { PageHeader } from '../components/PageHeader'
 import { SourceInput } from '../components/SourceInput'
 import { EmptyState, ErrorState, Loading } from '../components/States'
+import { limits } from '../judging'
 import { fileSize, LANGUAGES } from '../languages'
 import { dateTime, timeLeft } from '../time'
-import { useToast } from '../toast'
 import { useApi } from '../useApi'
 import { useNow } from '../useNow'
 
@@ -32,7 +33,6 @@ export function Submit() {
 
 function SubmitForm({ assignment, crumbs }: { assignment: Assignment; crumbs: { to: string; label: string }[] }) {
   const user = useUser()
-  const toast = useToast()
   const navigate = useNavigate()
   const now = useNow()
   // ล้างเมื่อส่งหรือออกจากระบบ
@@ -56,13 +56,23 @@ function SubmitForm({ assignment, crumbs }: { assignment: Assignment; crumbs: { 
       {assignment.phase === 'late' && (
         <div className="note warn mb-4"><p>เลยกำหนดส่งแล้ว ส่งตอนนี้นับว่าช้าและหักคะแนน {assignment.late_penalty_percent}% รับถึง {dateTime(assignment.late_until!)}</p></div>
       )}
-      <div className="reading">
-        <SourceInput
+      <div className="split">
+        <section className="panel" data-aos="fade-up"><SourceInput
           languages={assignment.allowed_languages}
           draftKey={draftKey}
           submitLabel="ตรวจรายการก่อนส่ง"
           onReady={(language, files) => setReady({ language, files })}
-        />
+        /></section>
+        <section className="panel" data-aos="fade-up">
+          <h2>ก่อนส่ง</h2>
+          <dl className="facts">
+            <dt>กำหนดส่ง</dt><dd>{deadline ? dateTime(deadline) : 'ไม่มีกำหนด'}</dd>
+            <dt>ส่งไปแล้ว</dt><dd>{assignment.attempts}{assignment.max_attempts ? ` จาก ${assignment.max_attempts}` : ''} ครั้ง</dd>
+            <dt>คะแนนเต็ม</dt><dd>{assignment.max_score}</dd>
+            <dt>ขีดจำกัดการรัน</dt><dd>{limits(assignment)}</dd>
+          </dl>
+          <p className="mt-4 mb-0">ระบบนับคะแนนจากครั้งล่าสุด</p>
+        </section>
       </div>
       {ready && (
         <FormDialog title={`ส่งครั้งที่ ${assignment.attempts + 1}?`} submitLabel="ส่งโค้ด" onSubmit={() => send(ready)} onClose={() => setReady(null)}>

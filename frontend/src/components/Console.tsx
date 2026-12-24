@@ -1,0 +1,74 @@
+import type { CSSProperties, ReactNode } from 'react'
+import { Link } from 'react-router'
+import { Count } from './Motion'
+import { Crumbs } from './PageHeader'
+
+const LINES = Array.from({ length: 40 }, (_, line) => line + 1).join('\n')
+
+interface Props {
+  headline: ReactNode
+  detail?: ReactNode
+  action?: ReactNode
+  /** ภาพข้อมูลด้านขวา */
+  children?: ReactNode
+}
+
+/** แถบเปิดของหน้าภาพรวม บอกเรื่องสำคัญที่สุดตอนนี้หนึ่งเรื่อง */
+export function Console({ headline, detail, action, children }: Props) {
+  return (
+    <header className="console">
+      <Crumbs title="ภาพรวม" />
+      <pre className="console-lines" aria-hidden="true">{LINES}</pre>
+      <div className="console-text">
+        <h1>ภาพรวม</h1>
+        <p className="headline">{headline}</p>
+        {detail && <p>{detail}</p>}
+        {action && <div className="buttons">{action}</div>}
+      </div>
+      {children && <div className="console-side">{children}</div>}
+    </header>
+  )
+}
+
+export interface Tile {
+  label: string
+  value: number | string
+  icon: string
+  to?: string
+  /** ต้องสนใจเมื่อมากกว่าศูนย์ */
+  alert?: boolean
+}
+
+export function Tiles({ items }: { items: Tile[] }) {
+  return (
+    <dl className="tiles">
+      {items.map(({ label, value, icon, to, alert }) => {
+        const shown = typeof value === 'number' ? <Count value={value} /> : value
+        return (
+          <div key={label} className={alert && value ? 'tile alert-tile' : 'tile'}>
+            <dt><i className={`bi ${icon}`} aria-hidden="true" />{to ? <Link to={to}>{label}</Link> : label}</dt>
+            <dd>{shown}</dd>
+          </div>
+        )
+      })}
+    </dl>
+  )
+}
+
+/** แท่งต่อหนึ่งงาน ความสูงคือสัดส่วนคนที่ส่งแล้ว ตัวเลขจริงกำกับทุกแท่ง */
+export function Turnout({ items }: { items: { id: number; title: string; done: number; total: number }[] }) {
+  return (
+    <figure className="turnout">
+      <figcaption>คนที่ส่งแล้วในแต่ละงาน</figcaption>
+      <ul>
+        {items.map((item, index) => (
+          <li key={item.id}>
+            <b>{item.done}/{item.total}</b>
+            <span className="column" aria-hidden="true"><i style={{ '--v': item.total ? item.done / item.total : 0, '--i': index } as CSSProperties} /></span>
+            <span className="name" title={item.title}>{item.title}</span>
+          </li>
+        ))}
+      </ul>
+    </figure>
+  )
+}

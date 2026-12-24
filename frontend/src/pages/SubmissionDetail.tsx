@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
+import { confirm, toast } from '../alerts'
 import { api, ApiError, type Issue, type Page, type Submission, type SubmissionDetail as Detail } from '../api'
 import { useUser } from '../auth'
 import { Advice } from '../components/Advice'
@@ -7,14 +8,16 @@ import { LateBadge, ResultBadge } from '../components/Badge'
 import { CheckProgress, CheckResults } from '../components/CheckView'
 import { Area, Field } from '../components/Field'
 import { FormDialog } from '../components/FormDialog'
+import { Gauge } from '../components/Gauge'
 import { Code } from '../components/LazyCode'
+import { Count } from '../components/Motion'
 import { PageHeader } from '../components/PageHeader'
 import { ErrorState, Loading } from '../components/States'
 import { SubmissionLedger } from '../components/SubmissionLedger'
 import { isPending, points } from '../judging'
 import { extension, fileSize, LANGUAGES } from '../languages'
+import { celebrate } from '../motion'
 import { dateTimeSeconds } from '../time'
-import { useToast } from '../toast'
 import { useApi } from '../useApi'
 import { usePoll } from '../usePoll'
 
@@ -40,6 +43,11 @@ function View({ submission, reload }: { submission: Detail; reload: () => void }
   const base = `/api/submissions/${submission.id}`
   const waiting = submission.status === 'queued'
   const check = submission.check
+  const waited = useRef(false)
+  useEffect(() => {
+    if (student && waited.current && submission.status === 'accepted') celebrate(submission.id)
+    waited.current = submission.status === 'queued'
+  }, [student, submission.id, submission.status])
 
   return (
     <>
@@ -60,7 +68,7 @@ function View({ submission, reload }: { submission: Detail; reload: () => void }
       <div className="split score-first">
         <div>
           {check && (check.results.length > 0 || check.compile_output) && <CheckResults check={check} />}
-          <section className="block">
+          <section className="block" data-aos="fade-up">
             <h2 className="mb-3">โค้ดที่ส่ง</h2>
             {submission.files.length > 1 && (
               <div className="file-tabs" role="group" aria-label="ไฟล์ที่ส่ง">
@@ -89,7 +97,7 @@ function View({ submission, reload }: { submission: Detail; reload: () => void }
         </div>
         <div>
           <Score submission={submission} student={student} reload={reload} />
-          <section className="panel">
+          <section className="panel" data-aos="fade-up">
             <h2>ข้อมูลการส่ง</h2>
             <dl className="facts">
               <dt>เวลา</dt><dd>{dateTimeSeconds(submission.submitted_at)}</dd>
@@ -100,7 +108,7 @@ function View({ submission, reload }: { submission: Detail; reload: () => void }
               <dt>ไฟล์</dt><dd>{submission.files.length} ไฟล์ {fileSize(submission.files.reduce((sum, item) => sum + item.size, 0))}</dd>
             </dl>
           </section>
-          <section className="block">
+          <section className="block" data-aos="fade-up">
             <h2 className="mb-3">ส่งทั้งหมด{history.data && ` ${history.data.total} ครั้ง`}</h2>
             {history.error ? <ErrorState message={history.error} onRetry={history.retry} /> : !history.data ? <Loading lines={3} /> : <SubmissionLedger items={history.data.items} sameAssignment current={submission.id} />}
           </section>
@@ -111,8 +119,7 @@ function View({ submission, reload }: { submission: Detail; reload: () => void }
 }
 
 function Score({ submission, student, reload }: { submission: Detail; student: boolean; reload: () => void }) {
-  const toast = useToast()
-  const [dialog, setDialog] = useState<'grade' | 'recheck' | null>(null)
+  const [grading, setGrading] = useState(false)
   const { score, auto_score: auto, max_score: max, is_overridden: overridden } = submission
   const path = `/submissions/${submission.id}`
 
@@ -124,10 +131,25 @@ function Score({ submission, student, reload }: { submission: Detail; student: b
     reload()
   }
 
+  const recheck = () => confirm({
+    title: 'ตรวจการส่งนี้ซ้ำ?',
+    text: `ใช้ test case และขีดจำกัดปัจจุบัน${overridden ? ' คะแนนที่ผู้สอนแก้ไว้จะไม่เปลี่ยน' : ''}`,
+    action: 'ตรวจซ้ำ',
+    run: async () => {
+      await api(`${path}/recheck`, { method: 'POST' })
+      toast('ส่งเข้าคิวตรวจซ้ำแล้ว')
+      reload()
+    },
+  })
+
   return (
-    <section className="panel score-panel">
+    <section className="panel score-panel" data-aos="fade-up">
       <h2>คะแนน</h2>
-      {score === null ? <p className="mb-0">ยังไม่มีคะแนน</p> : <p className="score"><b>{points(score)}</b> จาก {max}</p>}
+      {score === null ? <p className="mb-0">ยังไม่มีคะแนน</p> : (
+        <Gauge part={max ? score / max : 0}>
+          <p className="score"><b><Count value={score} format={points} /></b> จาก {max}</p>
+        </Gauge>
+      )}
       {overridden && (
         <dl className="facts mt-3">
           <dt>คะแนนอัตโนมัติ</dt><dd>{auto === null ? 'ไม่มี' : points(auto)}</dd>
@@ -138,20 +160,15 @@ function Score({ submission, student, reload }: { submission: Detail; student: b
       {submission.feedback && <><h3 className="mt-4">ความเห็นจากผู้สอน</h3><p className="plain-text mb-0">{submission.feedback}</p></>}
       {!student && (
         <div className="buttons mt-4">
-          <button type="button" className="btn btn-quiet btn-sm" onClick={() => setDialog('grade')}>แก้คะแนนและความเห็น</button>
-          <button type="button" className="btn btn-quiet btn-sm" onClick={() => setDialog('recheck')}>ตรวจซ้ำ</button>
+          <button type="button" className="btn btn-quiet btn-sm" onClick={() => setGrading(true)}>แก้คะแนนและความเห็น</button>
+          <button type="button" className="btn btn-quiet btn-sm" onClick={recheck}>ตรวจซ้ำ</button>
         </div>
       )}
-      {dialog === 'grade' && (
-        <FormDialog title="แก้คะแนนและความเห็น" submitLabel="บันทึก" onSubmit={grade} onClose={() => setDialog(null)}>
+      {grading && (
+        <FormDialog title="แก้คะแนนและความเห็น" submitLabel="บันทึก" onSubmit={grade} onClose={() => setGrading(false)}>
           <Field label={`คะแนนที่ให้ (เต็ม ${max})`} help={`เว้นว่างเพื่อใช้คะแนนอัตโนมัติ${auto === null ? '' : ` ${points(auto)}`} คะแนนที่กรอกจะไม่ถูกหักส่งช้าอีก`} name="score" type="number" min={0} max={max} step={0.01} defaultValue={overridden ? score! : ''} />
           <Area label="เหตุผลที่แก้คะแนน" help="นักศึกษาเห็นข้อความนี้" name="reason" rows={2} maxLength={5000} defaultValue={submission.override_reason} />
           <Area label="ความเห็นถึงนักศึกษา" name="feedback" rows={4} maxLength={5000} defaultValue={submission.feedback} />
-        </FormDialog>
-      )}
-      {dialog === 'recheck' && (
-        <FormDialog title="ตรวจการส่งนี้ซ้ำ?" submitLabel="ตรวจซ้ำ" onSubmit={() => api(`${path}/recheck`, { method: 'POST' }).then(() => { toast('ส่งเข้าคิวตรวจซ้ำแล้ว'); reload() })} onClose={() => setDialog(null)}>
-          <p>ใช้ test case และขีดจำกัดปัจจุบัน {overridden && 'คะแนนที่ผู้สอนแก้ไว้จะไม่เปลี่ยน'}</p>
         </FormDialog>
       )}
     </section>
