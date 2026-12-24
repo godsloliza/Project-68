@@ -1,9 +1,9 @@
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { AuthProvider } from './components/AuthProvider'
 import { RequireRole, RequireUser } from './components/Guards'
+import { MotionRoot } from './components/Motion'
 import { Shell } from './components/Shell'
 import { NotFound } from './components/States'
-import { ToastProvider } from './components/Toasts'
 import { AssignmentDetail } from './pages/AssignmentDetail'
 import { AssignmentEdit } from './pages/AssignmentEdit'
 import { Assignments } from './pages/Assignments'
@@ -23,7 +23,7 @@ import { Users } from './pages/Users'
 export default function App() {
   return (
     <BrowserRouter>
-      <ToastProvider>
+      <MotionRoot>
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<Login />} />
@@ -55,7 +55,7 @@ export default function App() {
             </Route>
           </Routes>
         </AuthProvider>
-      </ToastProvider>
+      </MotionRoot>
     </BrowserRouter>
   )
 }

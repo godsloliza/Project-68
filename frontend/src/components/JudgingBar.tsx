@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { confirm, toast } from '../alerts'
 import { api, type Judging } from '../api'
-import { useToast } from '../toast'
 import { useApi } from '../useApi'
 import { usePoll } from '../usePoll'
 import { JudgeOffline } from './CheckView'
-import { FormDialog } from './FormDialog'
 
 interface Props {
   assignmentId: number
@@ -17,13 +16,12 @@ interface Props {
 
 /** สถานะการตรวจของการส่งครั้งล่าสุดทุกคน และปุ่มตรวจซ้ำทั้งหมด */
 export function JudgingBar({ assignmentId, editing, version, onRecheck }: Props) {
-  const toast = useToast()
-  const [asking, setAsking] = useState(false)
   const { data, reload } = useApi<Judging>(`/assignments/${assignmentId}/judging`)
   useEffect(reload, [version, reload])
   usePoll(!!data?.waiting, reload)
   if (!data?.latest) return null
 
+  const latest = data.latest
   async function recheck() {
     const { count } = await api<{ count: number }>(`/assignments/${assignmentId}/recheck`, { method: 'POST' })
     toast(`ส่งเข้าคิวตรวจซ้ำแล้ว ${count} คน`)
@@ -31,7 +29,14 @@ export function JudgingBar({ assignmentId, editing, version, onRecheck }: Props)
     onRecheck?.()
   }
 
-  const button = <button type="button" className="btn btn-quiet btn-sm" onClick={() => setAsking(true)}>ตรวจซ้ำทั้งหมด</button>
+  const ask = () => confirm({
+    title: 'ตรวจซ้ำทั้งหมด?',
+    text: `ตรวจการส่งครั้งล่าสุดของนักศึกษา ${latest} คนในกลุ่มที่คุณดูแลด้วย test case ปัจจุบัน คะแนนที่ผู้สอนแก้ไว้จะไม่เปลี่ยน`,
+    action: 'ตรวจซ้ำ',
+    run: recheck,
+  })
+
+  const button = <button type="button" className="btn btn-quiet btn-sm" onClick={ask}>ตรวจซ้ำทั้งหมด</button>
   return (
     <>
       {data.waiting > 0 && <JudgeOffline />}
@@ -47,11 +52,6 @@ export function JudgingBar({ assignmentId, editing, version, onRecheck }: Props)
           <p role="status">{summary(data)}</p>
           {button}
         </div>
-      )}
-      {asking && (
-        <FormDialog title="ตรวจซ้ำทั้งหมด?" submitLabel="ตรวจซ้ำ" onSubmit={recheck} onClose={() => setAsking(false)}>
-          <p>ตรวจการส่งครั้งล่าสุดของนักศึกษา {data.latest} คนในกลุ่มที่คุณดูแลด้วย test case ปัจจุบัน คะแนนที่ผู้สอนแก้ไว้จะไม่เปลี่ยน</p>
-        </FormDialog>
       )}
     </>
   )

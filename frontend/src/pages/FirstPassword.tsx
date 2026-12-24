@@ -1,14 +1,13 @@
+import { toast } from '../alerts'
 import { errorText } from '../api'
 import { useAuth, useUser } from '../auth'
 import { PasswordForm } from '../components/PasswordForm'
 import { useTitle } from '../page'
-import { useToast } from '../toast'
 
 /** ผู้ใช้ที่ได้รหัสผ่านชั่วคราวต้องผ่านหน้านี้ก่อน API ส่วนอื่นจะปฏิเสธจนกว่าจะตั้งรหัสใหม่ */
 export function FirstPassword() {
   const user = useUser()
   const { setUser, logout } = useAuth()
-  const toast = useToast()
   useTitle('ตั้งรหัสผ่านใหม่')
   return (
     <main className="full-page">
@@ -22,7 +21,7 @@ export function FirstPassword() {
             toast('ตั้งรหัสผ่านใหม่แล้ว')
           }}
         />
-        <button type="button" className="btn btn-link px-0 mt-3" onClick={() => logout().catch((problem) => toast(errorText(problem)))}>
+        <button type="button" className="btn btn-link px-0 mt-3" onClick={() => logout().catch((problem) => toast(errorText(problem), 'error'))}>
           ออกจากระบบ
         </button>
       </section>

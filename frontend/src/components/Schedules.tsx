@@ -1,7 +1,7 @@
 import { useState } from 'react'
+import { confirm, toast } from '../alerts'
 import { api, ApiError, type Schedule } from '../api'
 import { dateTime, fromInput, nowInput, toInput } from '../time'
-import { useToast } from '../toast'
 import { Badge, PhaseBadge } from './Badge'
 import { Field } from './Field'
 import { FormDialog } from './FormDialog'
@@ -17,9 +17,7 @@ interface Props {
 const time = (value: string | null, missing: string) => (value ? dateTime(value) : missing)
 
 export function Schedules({ assignmentId, schedules, onChanged }: Props) {
-  const toast = useToast()
   const [editing, setEditing] = useState<Schedule | null>(null)
-  const [removing, setRemoving] = useState<Schedule | null>(null)
   const path = `/assignments/${assignmentId}/schedules`
   const others = schedules.filter((item) => !item.opens_at && item.section_id !== editing?.section_id)
 
@@ -40,6 +38,18 @@ export function Schedules({ assignmentId, schedules, onChanged }: Props) {
       onChanged()
     }
   }
+
+  const remove = (item: Schedule) => confirm({
+    title: `ไม่มอบหมายให้กลุ่ม ${item.section_name}?`,
+    text: 'นักศึกษาในกลุ่มนี้จะไม่เห็นงานอีก ทำได้เฉพาะเมื่อยังไม่มีใครส่ง',
+    action: 'ไม่มอบหมาย',
+    danger: true,
+    run: async () => {
+      await api(`${path}/${item.section_id}`, { method: 'DELETE' })
+      toast('เอางานออกจากกลุ่มแล้ว')
+      onChanged()
+    },
+  })
 
   if (schedules.length === 0) {
     return <EmptyState title="ยังไม่มีกลุ่มเรียนที่คุณดูแลในวิชานี้">เพิ่มกลุ่มเรียนในหน้ารายวิชาก่อน แล้วกลับมากำหนดเวลา</EmptyState>
@@ -71,7 +81,7 @@ export function Schedules({ assignmentId, schedules, onChanged }: Props) {
                     <button type="button" className="btn btn-quiet btn-sm" aria-label={`กำหนดเวลากลุ่ม ${item.section_name}`} onClick={() => setEditing(item)}>กำหนดเวลา</button>
                     {item.opens_at && (
                       <RowMenu label={`คำสั่งอื่นของกลุ่ม ${item.section_name}`}>
-                        <button type="button" className="danger" onClick={() => setRemoving(item)}>ไม่มอบหมายให้กลุ่มนี้</button>
+                        <button type="button" className="danger" onClick={() => remove(item)}>ไม่มอบหมายให้กลุ่มนี้</button>
                       </RowMenu>
                     )}
                   </div>
@@ -92,17 +102,6 @@ export function Schedules({ assignmentId, schedules, onChanged }: Props) {
               <input type="checkbox" name="everyone" value="yes" /> ใช้เวลาเดียวกันกับอีก {others.length} กลุ่มที่ยังไม่กำหนดเวลา
             </label>
           )}
-        </FormDialog>
-      )}
-      {removing && (
-        <FormDialog
-          title={`ไม่มอบหมายให้กลุ่ม ${removing.section_name}?`}
-          submitLabel="ไม่มอบหมาย"
-          danger
-          onSubmit={() => api(`${path}/${removing.section_id}`, { method: 'DELETE' }).then(() => { toast('เอางานออกจากกลุ่มแล้ว'); onChanged() })}
-          onClose={() => setRemoving(null)}
-        >
-          <p>นักศึกษาในกลุ่มนี้จะไม่เห็นงานอีก ทำได้เฉพาะเมื่อยังไม่มีใครส่ง</p>
         </FormDialog>
       )}
     </>

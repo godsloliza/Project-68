@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { confirm, toast } from '../alerts'
 import { api, type Role, type TemporaryPassword, type User } from '../api'
 import { ROLE_NAMES, useAuth, useUser } from '../auth'
 import { Badge } from '../components/Badge'
@@ -11,9 +12,6 @@ import { PagedList } from '../components/PagedList'
 import { SearchBox } from '../components/SearchBox'
 import { SortHeader } from '../components/SortHeader'
 import { EmptyState } from '../components/States'
-import { useToast } from '../toast'
-
-type Action = 'edit' | 'status' | 'password'
 
 const ROLE_OPTIONS = Object.entries(ROLE_NAMES).map(([value, label]) => (
   <option key={value} value={value}>{label}</option>
@@ -22,14 +20,13 @@ const ROLE_OPTIONS = Object.entries(ROLE_NAMES).map(([value, label]) => (
 export function Users() {
   const me = useUser()
   const { setUser } = useAuth()
-  const toast = useToast()
   const [search, setSearch] = useState('')
   const [role, setRole] = useState('')
   const [status, setStatus] = useState('')
   const [sort, setSort] = useState('')
   const [version, setVersion] = useState(0)
   const [creating, setCreating] = useState(false)
-  const [selected, setSelected] = useState<{ user: User; action: Action } | null>(null)
+  const [editing, setEditing] = useState<User | null>(null)
   const [issued, setIssued] = useState<TemporaryPassword | null>(null)
 
   const query = new URLSearchParams()
@@ -39,7 +36,6 @@ export function Users() {
   if (status) query.set('status', status)
   const path = `/users?${query}`
 
-  const close = () => setSelected(null)
   const done = (text: string) => {
     toast(text)
     setVersion((n) => n + 1)
@@ -68,6 +64,21 @@ export function Users() {
     setIssued(await api<TemporaryPassword>(`/users/${user.id}/temporary-password`, { method: 'POST' }))
     done('ออกรหัสผ่านชั่วคราวแล้ว')
   }
+
+  const askToggle = (user: User) => confirm({
+    title: user.is_active ? 'ปิดใช้งานบัญชีนี้?' : 'เปิดใช้งานบัญชีนี้?',
+    text: `${user.full_name} (${user.email}) ${user.is_active ? 'จะถูกออกจากระบบทันทีและเข้าใช้งานไม่ได้ ข้อมูลและประวัติเดิมยังอยู่ครบ' : 'จะเข้าสู่ระบบได้อีกครั้งด้วยรหัสผ่านเดิม'}`,
+    action: user.is_active ? 'ปิดใช้งาน' : 'เปิดใช้งาน',
+    danger: user.is_active,
+    run: () => toggle(user),
+  })
+  const askPassword = (user: User) => confirm({
+    title: 'ออกรหัสผ่านชั่วคราวใหม่?',
+    text: `รหัสผ่านเดิมของ ${user.full_name} (${user.email}) จะใช้ไม่ได้ทันที`,
+    action: 'ออกรหัสผ่าน',
+    danger: true,
+    run: () => resetPassword(user),
+  })
 
   return (
     <>
@@ -117,11 +128,11 @@ export function Users() {
                     </td>
                     <td className="actions">
                       <div>
-                        <button type="button" className="btn btn-quiet btn-sm" onClick={() => setSelected({ user, action: 'edit' })}>แก้ไข</button>
+                        <button type="button" className="btn btn-quiet btn-sm" onClick={() => setEditing(user)}>แก้ไข</button>
                         {user.id !== me.id && (
                           <RowMenu label={`คำสั่งอื่นของ ${user.full_name}`}>
-                            <button type="button" onClick={() => setSelected({ user, action: 'password' })}>ออกรหัสผ่านใหม่</button>
-                            <button type="button" className={user.is_active ? 'danger' : ''} onClick={() => setSelected({ user, action: 'status' })}>
+                            <button type="button" onClick={() => askPassword(user)}>ออกรหัสผ่านใหม่</button>
+                            <button type="button" className={user.is_active ? 'danger' : ''} onClick={() => askToggle(user)}>
                               {user.is_active ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
                             </button>
                           </RowMenu>
@@ -140,30 +151,9 @@ export function Users() {
           <UserFields role="student" />
         </FormDialog>
       )}
-      {selected?.action === 'edit' && (
-        <FormDialog title="แก้ไขบัญชี" submitLabel="บันทึก" onSubmit={(values) => edit(selected.user, values)} onClose={close}>
-          <UserFields user={selected.user} role={selected.user.role} />
-        </FormDialog>
-      )}
-      {selected?.action === 'status' && (
-        <FormDialog
-          title={selected.user.is_active ? 'ปิดใช้งานบัญชีนี้?' : 'เปิดใช้งานบัญชีนี้?'}
-          submitLabel={selected.user.is_active ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
-          danger={selected.user.is_active}
-          onSubmit={() => toggle(selected.user)}
-          onClose={close}
-        >
-          <p>
-            {selected.user.full_name} ({selected.user.email}){' '}
-            {selected.user.is_active
-              ? 'จะถูกออกจากระบบทันทีและเข้าใช้งานไม่ได้ ข้อมูลและประวัติเดิมยังอยู่ครบ'
-              : 'จะเข้าสู่ระบบได้อีกครั้งด้วยรหัสผ่านเดิม'}
-          </p>
-        </FormDialog>
-      )}
-      {selected?.action === 'password' && (
-        <FormDialog title="ออกรหัสผ่านชั่วคราวใหม่?" submitLabel="ออกรหัสผ่าน" danger onSubmit={() => resetPassword(selected.user)} onClose={close}>
-          <p>รหัสผ่านเดิมของ {selected.user.full_name} ({selected.user.email}) จะใช้ไม่ได้ทันที</p>
+      {editing && (
+        <FormDialog title="แก้ไขบัญชี" submitLabel="บันทึก" onSubmit={(values) => edit(editing, values)} onClose={() => setEditing(null)}>
+          <UserFields user={editing} role={editing.role} />
         </FormDialog>
       )}
       {issued && <IssuedPassword issued={issued} onClose={() => setIssued(null)} />}
@@ -183,7 +173,6 @@ function UserFields({ user, role }: { user?: User; role: Role }) {
 }
 
 function IssuedPassword({ issued, onClose }: { issued: TemporaryPassword; onClose: () => void }) {
-  const toast = useToast()
   const copy = () => navigator.clipboard.writeText(issued.temporary_password).then(() => toast('คัดลอกรหัสผ่านแล้ว'))
   return (
     <FormDialog title="รหัสผ่านชั่วคราว" submitLabel="คัดลอกแล้วปิด" cancelLabel="ปิด" onSubmit={copy} onClose={onClose}>

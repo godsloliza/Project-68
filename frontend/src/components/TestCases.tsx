@@ -1,6 +1,7 @@
+import * as m from 'motion/react-m'
 import { useState } from 'react'
+import { confirm, toast } from '../alerts'
 import { api, ApiError, type TestCase } from '../api'
-import { useToast } from '../toast'
 import { Badge } from './Badge'
 import { Area, Field, Select } from './Field'
 import { FormDialog } from './FormDialog'
@@ -30,11 +31,10 @@ interface Props {
 }
 
 export function TestCases({ assignmentId, cases, canEdit, onChanged }: Props) {
-  const toast = useToast()
   const [editing, setEditing] = useState<TestCase | 'new' | null>(null)
-  const [deleting, setDeleting] = useState<TestCase | null>(null)
   const [moving, setMoving] = useState(false)
   const path = `/assignments/${assignmentId}/test-cases`
+  const order = cases.map((item) => item.id).join() // ขยับเฉพาะเมื่อลำดับเปลี่ยน
   const total = cases.reduce((sum, item) => sum + item.weight, 0)
 
   async function save(values: Record<string, string>) {
@@ -55,6 +55,18 @@ export function TestCases({ assignmentId, cases, canEdit, onChanged }: Props) {
     onChanged()
   }
 
+  const remove = (item: TestCase, position: number) => confirm({
+    title: `ลบ test case ชุดที่ ${position}?`,
+    text: 'ข้อมูลเข้าและผลลัพธ์ของชุดนี้จะหายไปถาวร',
+    action: 'ลบ',
+    danger: true,
+    run: async () => {
+      await api(`/test-cases/${item.id}`, { method: 'DELETE' })
+      toast('ลบ test case แล้ว')
+      onChanged()
+    },
+  })
+
   async function move(index: number, step: number) {
     const ids = cases.map((item) => item.id)
     ids.splice(index + step, 0, ...ids.splice(index, 1))
@@ -62,7 +74,7 @@ export function TestCases({ assignmentId, cases, canEdit, onChanged }: Props) {
     try {
       await api(`${path}/order`, { method: 'PUT', body: { ids } })
     } catch {
-      toast('เรียงลำดับไม่สำเร็จ โหลดรายการล่าสุดให้แล้ว')
+      toast('เรียงลำดับไม่สำเร็จ โหลดรายการล่าสุดให้แล้ว', 'error')
     } finally {
       setMoving(false)
       onChanged()
@@ -70,7 +82,7 @@ export function TestCases({ assignmentId, cases, canEdit, onChanged }: Props) {
   }
 
   return (
-    <section className="block">
+    <section className="block" data-aos="fade-up">
       <div className="section-head">
         <h2>Test case {cases.length > 0 && `${cases.length} ชุด`}</h2>
         {canEdit && <button type="button" className="btn btn-quiet btn-sm" onClick={() => setEditing('new')}>เพิ่ม test case</button>}
@@ -79,7 +91,7 @@ export function TestCases({ assignmentId, cases, canEdit, onChanged }: Props) {
         <EmptyState title="ยังไม่มี test case">เพิ่มชุดตัวอย่างให้นักศึกษาเห็นรูปแบบข้อมูล และชุดที่ซ่อนไว้สำหรับให้คะแนน</EmptyState>
       )}
       {cases.map((item, index) => (
-        <article className="case" key={item.id} aria-label={`Test case ${index + 1}`}>
+        <m.article className="case" key={item.id} layout="position" layoutDependency={order} aria-label={`Test case ${index + 1}`}>
           <div className="case-head">
             <h3>ชุดที่ {index + 1}</h3>
             {item.is_hidden ? <Badge icon="bi-eye-slash">ซ่อนจากนักศึกษา</Badge> : <Badge tone="wait" icon="bi-eye">ตัวอย่าง</Badge>}
@@ -91,28 +103,17 @@ export function TestCases({ assignmentId, cases, canEdit, onChanged }: Props) {
                 <RowMenu label={`คำสั่งอื่นของชุดที่ ${index + 1}`}>
                   {index > 0 && <button type="button" disabled={moving} onClick={() => move(index, -1)}>เลื่อนขึ้น</button>}
                   {index < cases.length - 1 && <button type="button" disabled={moving} onClick={() => move(index, 1)}>เลื่อนลง</button>}
-                  <button type="button" className="danger" onClick={() => setDeleting(item)}>ลบ</button>
+                  <button type="button" className="danger" onClick={() => remove(item, index + 1)}>ลบ</button>
                 </RowMenu>
               </div>
             )}
           </div>
           <CaseData input={item.input_data ?? ''} output={item.expected_output ?? ''} />
-        </article>
+        </m.article>
       ))}
       {editing && (
         <FormDialog wide title={editing === 'new' ? 'เพิ่ม test case' : 'แก้ไข test case'} submitLabel="บันทึก" onSubmit={save} onClose={() => setEditing(null)}>
           <CaseFields item={editing === 'new' ? undefined : editing} />
-        </FormDialog>
-      )}
-      {deleting && (
-        <FormDialog
-          title="ลบ test case นี้?"
-          submitLabel="ลบ"
-          danger
-          onSubmit={() => api(`/test-cases/${deleting.id}`, { method: 'DELETE' }).then(() => { toast('ลบ test case แล้ว'); onChanged() })}
-          onClose={() => setDeleting(null)}
-        >
-          <p>ข้อมูลเข้าและผลลัพธ์ของชุดนี้จะหายไปถาวร</p>
         </FormDialog>
       )}
     </section>

@@ -8,7 +8,7 @@ interface Props {
   children: ReactNode
 }
 
-/** ปุ่มที่เปิดรายการคำสั่ง ปิดเมื่อเลือก คลิกที่อื่น กด Esc หรือ focus ออกไป */
+/** ปุ่มที่เปิดรายการคำสั่ง ปิดเมื่อเลือก คลิกที่อื่น กด Esc หรือ focus ออกไป เลือกแล้ว focus กลับมาที่ปุ่ม หน้าต่างที่เปิดต่อจึงคืน focus ได้ถูกที่ */
 export function Menu({ label, className, button, children }: Props) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -39,7 +39,7 @@ export function Menu({ label, className, button, children }: Props) {
       <button ref={toggle} type="button" className={className} aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
         {button}
       </button>
-      {open && <div className="menu-list" onClick={() => setOpen(false)}>{children}</div>}
+      {open && <div className="menu-list" onClickCapture={() => toggle.current?.focus()} onClick={() => setOpen(false)}>{children}</div>}
     </div>
   )
 }

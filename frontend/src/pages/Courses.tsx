@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { toast } from '../alerts'
 import { api, type Course, type Section } from '../api'
 import { useUser } from '../auth'
 import { ClosedBadge } from '../components/Badge'
@@ -11,14 +12,12 @@ import { PagedList } from '../components/PagedList'
 import { SearchBox } from '../components/SearchBox'
 import { EmptyState } from '../components/States'
 import { courseBody } from '../courseBody'
-import { useToast } from '../toast'
 
 export function Courses() {
   return useUser().role === 'student' ? <MyCourses /> : <ManageCourses />
 }
 
 function MyCourses() {
-  const toast = useToast()
   const [version, setVersion] = useState(0)
   const [joining, setJoining] = useState(false)
 
@@ -62,7 +61,6 @@ function MyCourses() {
 
 function ManageCourses() {
   const user = useUser()
-  const toast = useToast()
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [creating, setCreating] = useState(false)

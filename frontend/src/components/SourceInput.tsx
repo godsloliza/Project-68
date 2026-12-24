@@ -1,9 +1,12 @@
+import { AnimatePresence } from 'motion/react'
+import * as m from 'motion/react-m'
 import { useState } from 'react'
 import type { Judge, Language } from '../api'
 import { extension, EXTRAS, fileSize, languageOf, LANGUAGES } from '../languages'
 import { useApi } from '../useApi'
 import { FileDrop } from './FileDrop'
 import { Code } from './LazyCode'
+import { TabLine } from './Motion'
 
 const MAX_UPLOAD = 10 * 1024 * 1024
 const MAX_FILES = 100
@@ -70,8 +73,8 @@ export function SourceInput({ languages, draftKey, submitLabel, busy, secondary,
         {info?.rule && <p className="form-text">{info.rule}</p>}
       </fieldset>
       <div className="tabs" role="group" aria-label="วิธีส่ง">
-        <button type="button" aria-pressed={!writing} onClick={() => { setWriting(false); setError(null) }}>อัปโหลดไฟล์</button>
-        <button type="button" aria-pressed={writing} onClick={() => { setWriting(true); setError(null) }}>เขียนหรือวางโค้ด</button>
+        <button type="button" aria-pressed={!writing} onClick={() => { setWriting(false); setError(null) }}>อัปโหลดไฟล์{!writing && <TabLine group="source" active="file" />}</button>
+        <button type="button" aria-pressed={writing} onClick={() => { setWriting(true); setError(null) }}>เขียนหรือวางโค้ด{writing && <TabLine group="source" active="code" />}</button>
       </div>
       {writing ? (
         <>
@@ -100,13 +103,15 @@ export function SourceInput({ languages, draftKey, submitLabel, busy, secondary,
           />
           {files.length > 0 && (
             <ul className="file-list" aria-label="ไฟล์ที่จะส่ง">
+              <AnimatePresence initial={false}>
               {files.map((file) => (
-                <li key={file.name}>
+                <m.li key={file.name} className="arrive" exit={{ opacity: 0, x: 12 }} transition={{ duration: 0.15 }}>
                   <span className="name">{file.name}</span>
                   <span className="size">{fileSize(file.size)}</span>
                   <button type="button" className="btn btn-quiet btn-sm" aria-label={`เอา ${file.name} ออก`} onClick={() => setFiles(files.filter((other) => other !== file))}>เอาออก</button>
-                </li>
+                </m.li>
               ))}
+              </AnimatePresence>
             </ul>
           )}
         </>

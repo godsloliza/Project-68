@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
+import { confirm, toast } from '../alerts'
 import { api, type Assignment, type Page, type RosterRow, type Schedule, type Submission, type TestCase } from '../api'
 import { useUser } from '../auth'
 import { Progress } from '../components/AssignmentTable'
 import { Badge, LateBadge, PhaseBadge, ResultBadge, StatusBadge } from '../components/Badge'
-import { FormDialog } from '../components/FormDialog'
 import { JudgingBar } from '../components/JudgingBar'
+import { TabLine } from '../components/Motion'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { Schedules } from '../components/Schedules'
@@ -17,7 +18,6 @@ import { TrialRun } from '../components/TrialRun'
 import { isPending, limits, points } from '../judging'
 import { LANGUAGES } from '../languages'
 import { dateTime, timeLeft } from '../time'
-import { useToast } from '../toast'
 import { useApi } from '../useApi'
 import { useNow } from '../useNow'
 import { usePoll } from '../usePoll'
@@ -75,8 +75,8 @@ function StudentView({ assignment }: { assignment: Assignment }) {
       />
       <div className="split">
         <div>
-          <section className="panel"><h2>โจทย์</h2><Problem text={assignment.description} /></section>
-          <section className="block">
+          <section className="panel" data-aos="fade-up"><h2>โจทย์</h2><Problem text={assignment.description} /></section>
+          <section className="block" data-aos="fade-up">
             <h2 className="mb-3">ตัวอย่างข้อมูล</h2>
             {cases.error ? <ErrorState message={cases.error} onRetry={cases.retry} /> : !cases.data ? <Loading lines={3} /> : (
               <>
@@ -93,7 +93,7 @@ function StudentView({ assignment }: { assignment: Assignment }) {
           </section>
         </div>
         <div>
-          <section className="panel">
+          <section className="panel" data-aos="fade-up">
             <h2>เงื่อนไข</h2>
             <dl className="facts">
               <dt>กำหนดส่ง</dt><dd>{assignment.due_at ? dateTime(assignment.due_at) : 'ไม่มีกำหนด'}</dd>
@@ -101,7 +101,7 @@ function StudentView({ assignment }: { assignment: Assignment }) {
               <Limits assignment={assignment} />
             </dl>
           </section>
-          <section className="block">
+          <section className="block" data-aos="fade-up">
             <h2 className="mb-3">การส่งของฉัน</h2>
             {latest && latest.score !== null && <p className="score"><b>{points(latest.score)}</b> จาก {assignment.max_score}</p>}
             {full && <p>ส่งครบ {assignment.max_attempts} ครั้งแล้ว</p>}
@@ -120,9 +120,7 @@ function StudentView({ assignment }: { assignment: Assignment }) {
 const TABS = [['', 'นักศึกษา'], ['problem', 'โจทย์และ test case'], ['schedule', 'กำหนดเวลา']]
 
 function StaffView({ assignment, reload }: { assignment: Assignment; reload: () => void }) {
-  const toast = useToast()
   const [params] = useSearchParams()
-  const [asking, setAsking] = useState(false)
   const [rechecked, setRechecked] = useState(0)
   const path = `/assignments/${assignment.id}`
   const draft = assignment.status === 'draft'
@@ -138,6 +136,14 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
     schedules.reload()
   }
 
+  const ask = () => confirm({
+    title: published ? 'ปิดงานนี้?' : 'เปิดงานนี้อีกครั้ง?',
+    text: published ? 'ทุกกลุ่มจะส่งเพิ่มไม่ได้ทันที แต่ยังเปิดดูโจทย์และโค้ดที่ส่งแล้วได้ และเปิดกลับได้ภายหลัง' : 'กลุ่มที่ยังไม่เลยกำหนดจะส่งได้อีกครั้ง',
+    action: published ? 'ปิดงาน' : 'เปิดงาน',
+    danger: published,
+    run: toggle,
+  })
+
   return (
     <>
       <PageHeader
@@ -147,7 +153,7 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
         actions={
           assignment.can_edit && (
             <>
-              {!draft && <button type="button" className="btn btn-quiet" onClick={() => setAsking(true)}>{published ? 'ปิดงาน' : 'เปิดงานอีกครั้ง'}</button>}
+              {!draft && <button type="button" className="btn btn-quiet" onClick={ask}>{published ? 'ปิดงาน' : 'เปิดงานอีกครั้ง'}</button>}
               <Link className={draft ? 'btn btn-primary' : 'btn btn-quiet'} to={`${path}/edit`}>{draft ? 'ทำต่อและเผยแพร่' : 'แก้ไขงาน'}</Link>
             </>
           )
@@ -155,7 +161,7 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
       />
       <nav className="tabs" aria-label="ส่วนของงาน">
         {TABS.map(([value, label]) => (
-          <Link key={value} to={`?tab=${value}`} replace aria-current={tab === value ? 'page' : undefined}>{label}</Link>
+          <Link key={value} to={`?tab=${value}`} replace aria-current={tab === value ? 'page' : undefined}>{label}{tab === value && <TabLine group="parts" active={value} />}</Link>
         ))}
       </nav>
       {!draft && <JudgingBar assignmentId={assignment.id} version={cases.data} onRecheck={() => setRechecked((n) => n + 1)} />}
@@ -163,13 +169,13 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
       {tab === 'problem' && (
         <div className="split">
           <div>
-            <section className="panel"><h2>โจทย์</h2><Problem text={assignment.description} /></section>
+            <section className="panel" data-aos="fade-up"><h2>โจทย์</h2><Problem text={assignment.description} /></section>
             {cases.error ? <ErrorState message={cases.error} onRetry={cases.retry} /> : !cases.data ? <Loading /> : (
               <TestCases assignmentId={assignment.id} cases={cases.data} canEdit={assignment.can_edit} onChanged={cases.reload} />
             )}
             {assignment.can_edit && cases.data && <TrialRun assignment={assignment} cases={cases.data} />}
           </div>
-          <section className="panel">
+          <section className="panel" data-aos="fade-up">
             <h2>เงื่อนไข</h2>
             <dl className="facts">
               <Limits assignment={assignment} />
@@ -181,11 +187,6 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
       {tab === 'schedule' && (schedules.error ? <ErrorState message={schedules.error} onRetry={schedules.retry} /> : !schedules.data ? <Loading /> : (
         <Schedules assignmentId={assignment.id} schedules={schedules.data} onChanged={() => { schedules.reload(); reload() }} />
       ))}
-      {asking && (
-        <FormDialog title={published ? 'ปิดงานนี้?' : 'เปิดงานนี้อีกครั้ง?'} submitLabel={published ? 'ปิดงาน' : 'เปิดงาน'} danger={published} onSubmit={toggle} onClose={() => setAsking(false)}>
-          <p>{published ? 'ทุกกลุ่มจะส่งเพิ่มไม่ได้ทันที แต่ยังเปิดดูโจทย์และโค้ดที่ส่งแล้วได้ และเปิดกลับได้ภายหลัง' : 'กลุ่มที่ยังไม่เลยกำหนดจะส่งได้อีกครั้ง'}</p>
-        </FormDialog>
-      )}
     </>
   )
 }
