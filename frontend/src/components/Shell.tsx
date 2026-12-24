@@ -42,7 +42,8 @@ export function Shell() {
   const content = useRef<HTMLElement>(null)
   const previous = useRef(pathname)
   const items = MENU.filter((item) => !item.roles || item.roles.includes(user.role))
-  const current = items.findIndex((item) => (item.to === '/' ? pathname === '/' : pathname === item.to || pathname.startsWith(`${item.to}/`)))
+  const place = pathname.startsWith('/similarity/') ? '/assignments' : pathname // หน้าความคล้ายเป็นส่วนหนึ่งของงาน
+  const current = items.findIndex((item) => (item.to === '/' ? place === '/' : place === item.to || place.startsWith(`${item.to}/`)))
   const open = openAt === pathname // เปลี่ยนหน้าแล้วเมนูบนมือถือปิดเอง
 
   useEffect(() => watchHeight(content.current!), [])
@@ -75,6 +76,7 @@ export function Shell() {
               key={item.to}
               to={item.to}
               end={item.to === '/'}
+              className={item === items[current] ? 'active' : undefined}
               onClick={(event) => {
                 // คลิกด้วยเมาส์ไม่ต้องคง focus ไว้ ไม่งั้นกรอบ focus จะขึ้นเมื่อกดแป้นใดก็ตาม
                 if (event.detail > 0) event.currentTarget.blur()

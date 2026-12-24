@@ -11,6 +11,7 @@ import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { Schedules } from '../components/Schedules'
 import { SearchBox } from '../components/SearchBox'
+import { Similarity } from '../components/Similarity'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { SubmissionLedger } from '../components/SubmissionLedger'
 import { CaseData, TestCases } from '../components/TestCases'
@@ -117,7 +118,7 @@ function StudentView({ assignment }: { assignment: Assignment }) {
 
 // ---------- ผู้สอน ----------
 
-const TABS = [['', 'นักศึกษา'], ['problem', 'โจทย์และ test case'], ['schedule', 'กำหนดเวลา']]
+const TABS = [['', 'นักศึกษา'], ['problem', 'โจทย์และ test case'], ['schedule', 'กำหนดเวลา'], ['similarity', 'ความคล้ายของโค้ด']]
 
 function StaffView({ assignment, reload }: { assignment: Assignment; reload: () => void }) {
   const [params] = useSearchParams()
@@ -164,7 +165,7 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
           <Link key={value} to={`?tab=${value}`} replace aria-current={tab === value ? 'page' : undefined}>{label}{tab === value && <TabLine group="parts" active={value} />}</Link>
         ))}
       </nav>
-      {!draft && <JudgingBar assignmentId={assignment.id} version={cases.data} onRecheck={() => setRechecked((n) => n + 1)} />}
+      {!draft && tab !== 'similarity' && <JudgingBar assignmentId={assignment.id} version={cases.data} onRecheck={() => setRechecked((n) => n + 1)} />}
       {tab === '' && <Roster assignment={assignment} schedules={schedules.data ?? []} version={rechecked} />}
       {tab === 'problem' && (
         <div className="split">
@@ -184,6 +185,7 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
           </section>
         </div>
       )}
+      {tab === 'similarity' && <Similarity assignmentId={assignment.id} />}
       {tab === 'schedule' && (schedules.error ? <ErrorState message={schedules.error} onRetry={schedules.retry} /> : !schedules.data ? <Loading /> : (
         <Schedules assignmentId={assignment.id} schedules={schedules.data} onChanged={() => { schedules.reload(); reload() }} />
       ))}

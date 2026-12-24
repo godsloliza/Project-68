@@ -21,6 +21,7 @@ os.environ["COOKIE_SECURE"] = "false"
 os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="judge-e2e-")
 
 import guard
+import similar_code
 import uvicorn
 from alembic import command
 from alembic.config import Config
@@ -31,7 +32,7 @@ from app.core import security
 from app.core.database import SessionLocal, engine
 from app.core.redis import redis_client
 from app.main import app
-from app.models import CodeAnalysis, Course, Section, Submission, User
+from app.models import CodeAnalysis, Course, Section, SimilarityRun, Submission, User
 from app.services.users import get_role
 
 guard.check(*(os.environ[name] for name in ("SECRET_KEY", "DATABASE_URL", "REDIS_URL")))
@@ -43,6 +44,11 @@ PASSWORD = "e2e only password"  # ตรงกับ frontend/e2e/helpers.ts
 STUDENTS = [
     ("mek", "ก้อนเมฆ ตัวอย่าง"), ("nam", "น้ำใส ตัวอย่าง"), ("din", "ดินสอ ตัวอย่าง"),
     ("fah", "ฟ้าใส ตัวอย่าง"), ("lom", "สายลม ตัวอย่าง"),
+]
+# วิชาสำหรับความคล้าย คนสุดท้ายอยู่อีกกลุ่มที่ผู้สอนคนอื่นดูแล
+CLASSMATES = [
+    ("one", "ใบเฟิร์น ตัวอย่าง"), ("two", "ภูผา ตัวอย่าง"), ("three", "ทะเล ตัวอย่าง"),
+    ("four", "ตะวัน ตัวอย่าง"), ("five", "จันทร์เจ้า ตัวอย่าง"), ("six", "ดาวเหนือ ตัวอย่าง"),
 ]
 ADD = """def main():
     # อ่านเลขสองจำนวน
@@ -122,6 +128,10 @@ def seed() -> None:
         for number, (name, full_name) in enumerate(STUDENTS, 1):
             student = add("student", f"{name}@example.com", student_code=f"99000{number}")
             student.full_name = full_name
+        add("teacher", "sim@example.com").full_name = "อาจารย์ต้นสน ตัวอย่าง"
+        for number, (name, full_name) in enumerate(CLASSMATES, 1):
+            student = add("student", f"{name}@example.com", student_code=f"99100{number}")
+            student.full_name = full_name
         db.commit()
 
 
@@ -147,17 +157,25 @@ def ok(response):
     return response.json()
 
 
+def login(name: str) -> TestClient:
+    c = TestClient(app, base_url="http://127.0.0.1:5174")
+    c.headers["Origin"] = "http://127.0.0.1:5174"
+    ok(c.post("/api/auth/login", json={"email": f"{name}@example.com", "password": PASSWORD}))
+    return c
+
+
+def at(hours: float) -> str:
+    return (datetime.now(UTC) + timedelta(hours=hours)).isoformat()
+
+
+def send(student: TestClient, work: int, *files, language: str = "python") -> None:
+    ok(student.post(
+        f"/api/assignments/{work}/submissions", data={"language": language},
+        files=[("files", file) for file in files or (("main.py", ADD),)]))
+
+
 def demo() -> None:
     """วิชาที่มีงานทุกสถานะ สร้างผ่าน API จริงเพื่อให้ข้อมูลและบันทึกการใช้งานสอดคล้องกัน"""
-    def login(name: str) -> TestClient:
-        c = TestClient(app, base_url="http://127.0.0.1:5174")
-        c.headers["Origin"] = "http://127.0.0.1:5174"
-        ok(c.post("/api/auth/login", json={"email": f"{name}@example.com", "password": PASSWORD}))
-        return c
-
-    def at(hours: float) -> str:
-        return (datetime.now(UTC) + timedelta(hours=hours)).isoformat()
-
     teacher = login("demo")
     course = ok(teacher.post(
         "/api/courses", json={"code": "DEMO101", "name": "การเขียนโปรแกรมเบื้องต้น"}))["id"]
@@ -185,11 +203,6 @@ def demo() -> None:
             ok(teacher.patch(f"/api/assignments/{work}/status", json={"status": "published"}))
         return work
 
-    def send(student: TestClient, work: int, *files, language: str = "python") -> None:
-        ok(student.post(
-            f"/api/assignments/{work}/submissions", data={"language": language},
-            files=[("files", file) for file in files or (("main.py", ADD),)]))
-
     package = io.BytesIO()
     with zipfile.ZipFile(package, "w") as archive:
         archive.writestr("src/main.py", ADD)
@@ -215,6 +228,50 @@ def demo() -> None:
     # แก้เกณฑ์หลังตรวจ เพื่อให้มีผลที่ไม่ล่าสุด
     ok(teacher.post(f"/api/assignments/{late}/test-cases", json={
         "input_data": "0 0", "expected_output": "0"}))
+
+
+def similar() -> None:
+    """งานที่ 7 ซึ่งมีทั้งคู่ที่คล้าย คู่ข้ามกลุ่ม โค้ดสั้น และไฟล์ที่อ่านได้ไม่ครบ"""
+    redis_client.flushdb()
+    teacher = login("sim")
+    course = ok(teacher.post(
+        "/api/courses", json={"code": "SIM101", "name": "โครงสร้างโปรแกรม"}))["id"]
+    sections = [ok(teacher.post(f"/api/courses/{course}/sections", json={
+        "name": name, "term": "1/2569"})) for name in ("A", "B")]
+    work = ok(teacher.post(f"/api/courses/{course}/assignments", json={
+        "title": "สถิติของคะแนนสอบ", "description": "อ่านคะแนน แล้วสรุปค่าเฉลี่ยและจำนวนในแต่ละช่วง",
+        "allowed_languages": ["python", "c"]}))["id"]
+    ok(teacher.post(f"/api/assignments/{work}/test-cases", json={
+        "input_data": "3 4", "expected_output": "7"}))
+    for section in sections:
+        ok(teacher.put(f"/api/assignments/{work}/schedules/{section['id']}", json={
+            "opens_at": at(-30), "due_at": at(30), "late_until": None}))
+    ok(teacher.patch(f"/api/assignments/{work}/status", json={"status": "published"}))
+    original = similar_code.original("python")
+    partial = similar_code.independent("python")[1] + (
+        "\nmatch len('x'):\n    case 1:\n        print(1)\ntype A = int\n")
+    programs = [original, similar_code.renamed("python"), similar_code.independent("python")[0],
+                partial, similar_code.SHORT["python"][0], original]
+    for number, ((name, _), program) in enumerate(zip(CLASSMATES, programs, strict=True)):
+        student = login(name)
+        section = sections[1 if number == 5 else 0]
+        ok(student.post("/api/sections/join", json={"join_code": section["join_code"]}))
+        files = [("main.py", program.encode())]
+        if number == 1:  # หลายไฟล์
+            files.append(("extra.py", similar_code.independent("python")[1].encode()))
+        send(student, work, *files)
+    with SessionLocal() as db:
+        other = db.scalar(select(User).where(User.email == "other@example.com"))
+        db.get(Section, sections[1]["id"]).teacher_id = other.id
+        db.commit()
+    ok(teacher.post(f"/api/assignments/{work}/similarity", json={"language": "python"}))
+    deadline = time.monotonic() + 60
+    while True:
+        with SessionLocal() as db:
+            if db.scalar(select(SimilarityRun.status)) == "done":
+                break
+        assert time.monotonic() < deadline, "worker ไม่ได้วิเคราะห์ความคล้าย"
+        time.sleep(0.3)
     redis_client.flushdb()
 
 
@@ -222,4 +279,5 @@ if __name__ == "__main__":
     prepare()
     seed()
     demo()
+    similar()
     uvicorn.run(app, host="127.0.0.1", port=8100, log_level="warning")

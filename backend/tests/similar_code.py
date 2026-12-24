@@ -38,8 +38,7 @@ def renamed(language: str) -> str:
     text = re.sub(r'"[^"]*"|\w+', lambda word: NAMES.get(word[0], word[0]), original(language))
     mark = "#" if language == "python" else "//"
     lines = [f"{line}  {mark} note {number}" if line.strip() and number % 3 == 0 else line
-             for number, line in enumerate(text.split("\n"))
-             if not line.startswith("#include") or True]
+             for number, line in enumerate(text.split("\n"))]
     return "\n".join(lines).replace("\n\n", f"\n\n{mark} a comment\n\n")
 
 

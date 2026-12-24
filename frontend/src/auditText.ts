@@ -1,5 +1,6 @@
-import type { AuditLog, Role } from './api'
+import type { AuditLog, Language, Role } from './api'
 import { ROLE_NAMES } from './auth'
+import { LANGUAGES } from './languages'
 
 export const ACTIONS: Record<string, string> = {
   login_success: 'เข้าสู่ระบบสำเร็จ',
@@ -40,6 +41,9 @@ export const ACTIONS: Record<string, string> = {
   assignment_rechecked: 'สั่งตรวจซ้ำทั้งงาน',
   grade_updated: 'แก้คะแนนหรือความเห็น',
   trial_started: 'ทดลองรันด้วยเฉลย',
+  similarity_started: 'เริ่มวิเคราะห์ความคล้าย',
+  similarity_reviewed: 'พิจารณาคู่ที่คล้ายกัน',
+  base_code_updated: 'เปลี่ยนโค้ดตั้งต้น',
 }
 
 const REASONS: Record<string, string> = {
@@ -65,20 +69,25 @@ const FIELDS: Record<string, string> = {
 }
 const ASSIGNMENT_STATUS: Record<string, string> = { draft: 'ฉบับร่าง', published: 'เผยแพร่', closed: 'ปิด' }
 
-export function describe({ detail }: AuditLog): string {
+const REVIEWS: Record<string, string> = { new: 'ยังไม่พิจารณา', cleared: 'ไม่มีข้อสังเกต', suspected: 'ควรคุยเพิ่มเติม' }
+
+export function describe({ action, detail }: AuditLog): string {
   const parts: string[] = []
   if (typeof detail.reason === 'string' && detail.reason) parts.push(REASONS[detail.reason] ?? detail.reason)
   if ('to' in detail) parts.push(`${ROLE_NAMES[detail.from as Role]} เป็น ${ROLE_NAMES[detail.to as Role]}`)
   if ('role' in detail) parts.push(ROLE_NAMES[detail.role as Role])
   if ('is_active' in detail) parts.push(detail.is_active ? 'เปิดใช้งาน' : 'ปิดใช้งาน')
   if (Array.isArray(detail.fields)) parts.push(`แก้ ${detail.fields.map((field) => FIELDS[field] ?? field).join(', ')}`)
-  if ('count' in detail) parts.push(`${detail.count} คน`)
+  if ('count' in detail) parts.push(action === 'base_code_updated' ? (detail.count ? `${detail.count} ไฟล์` : 'ลบออก') : `${detail.count} คน`)
   if ('course' in detail) parts.push(String(detail.course))
   if ('section' in detail) parts.push(`กลุ่ม ${detail.section}`)
   if ('assignment' in detail) parts.push(String(detail.assignment))
   if ('attempt' in detail) parts.push(`ครั้งที่ ${detail.attempt}`)
   if ('status_to' in detail) parts.push(`เป็น${ASSIGNMENT_STATUS[String(detail.status_to)] ?? ''}`)
   if ('score_to' in detail && detail.score_from !== detail.score_to) parts.push(`คะแนน ${detail.score_from ?? 'ว่าง'} เป็น ${detail.score_to ?? 'ว่าง'}`)
+  if ('language' in detail) parts.push(LANGUAGES[detail.language as Language].name)
+  if (Array.isArray(detail.submissions)) parts.push(`การส่งเลขที่ ${detail.submissions.join(' กับ ')}`)
+  if ('review_to' in detail) parts.push(`เป็น${REVIEWS[String(detail.review_to)] ?? ''}`)
   if ('is_closed' in detail) parts.push(detail.is_closed ? 'ปิด' : 'เปิด')
   return parts.join(' ')
 }

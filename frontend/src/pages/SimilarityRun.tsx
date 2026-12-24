@@ -1,0 +1,196 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { Badge } from '../components/Badge'
+import { PageHeader } from '../components/PageHeader'
+import { PagedList } from '../components/PagedList'
+import { RunBadge, SignalNote } from '../components/Similarity'
+import { EmptyState, ErrorState, Loading } from '../components/States'
+import { LANGUAGES } from '../languages'
+import { nameOf, RUN_ERRORS, similar, type Member, type Pair, type Review, type RunDetail } from '../similarity'
+import { dateTime } from '../time'
+import { useApi } from '../useApi'
+
+const REVIEWS: Record<Review, [string, 'plain' | 'good' | 'warn', string]> = {
+  new: ['ยังไม่พิจารณา', 'plain', 'bi-circle'],
+  cleared: ['ดูแล้ว ไม่มีข้อสังเกต', 'good', 'bi-check-circle'],
+  suspected: ['ควรคุยเพิ่มเติม', 'warn', 'bi-chat-left-text'],
+}
+const PROBLEMS = {
+  unparsable: 'วิเคราะห์ไม่ได้ ตัววิเคราะห์อ่านโค้ดนี้ไม่ออก',
+  too_large: 'วิเคราะห์ไม่ได้ โค้ดใหญ่เกิน 256 KB',
+  partial: 'ตรวจได้ไม่ครบ มีไวยากรณ์ที่ตัววิเคราะห์ไม่รู้จัก ความคล้ายจริงอาจสูงกว่าที่แสดง',
+  short: 'โค้ดสั้น เทียบแล้วไม่มีความหมาย',
+}
+
+/** ต่ำกว่านี้พบได้ทั่วไปในโค้ดที่เขียนแยกกัน เลือกดูทุกค่าได้ */
+const START = 30
+
+export function SimilarityRun() {
+  const { id } = useParams()
+  const { data, error, status, retry } = useApi<RunDetail>(`/similarity/runs/${id}`)
+  if (error) return <ErrorState message={error} status={status} onRetry={retry} />
+  if (!data) return <Loading lines={8} />
+  return <View key={data.id} run={data} />
+}
+
+const Who = ({ member }: { member: Member }) => (
+  <>{nameOf(member)}<small>{[member.student?.student_code ?? member.student?.email, member.section_name && `กลุ่ม ${member.section_name}`].filter(Boolean).join(' ')}</small></>
+)
+
+function View({ run }: { run: RunDetail }) {
+  const [group, setGroup] = useState<'similar' | 'identical' | 'short'>(run.groups.similar || !run.groups.short ? 'similar' : 'short')
+  const [minimum, setMinimum] = useState(START)
+  const [section, setSection] = useState('')
+  const [review, setReview] = useState('')
+  const [sort, setSort] = useState('average')
+  const query = new URLSearchParams({ group, sort })
+  if (group === 'similar' && minimum) query.set('minimum', String(minimum))
+  if (section) query.set('section', section)
+  if (review) query.set('review', review)
+  const path = `/similarity/runs/${run.id}/pairs?${query}`
+  const language = LANGUAGES[run.language].name
+
+  return (
+    <>
+      <PageHeader
+        title={`ความคล้ายของโค้ด ${language}`}
+        badge={<RunBadge run={run} />}
+        description={`${run.finished_at ? `วิเคราะห์เมื่อ ${dateTime(run.finished_at)} ` : ''}จากการส่งครั้งล่าสุดของ ${run.submissions} คน`}
+        crumbs={[{ to: '/assignments', label: 'งาน' }, { to: `/assignments/${run.assignment_id}?tab=similarity`, label: run.assignment_title }]}
+      />
+      {run.error && <div className="note warn mb-4"><p>{RUN_ERRORS[run.error] ?? RUN_ERRORS.system}</p></div>}
+      {run.outdated && <div className="note warn mb-4"><p><b>ผลนี้ไม่ล่าสุด</b> มีการส่งใหม่หรือเปลี่ยนโค้ดตั้งต้นหลังจากวิเคราะห์ <Link to={`/assignments/${run.assignment_id}?tab=similarity`}>กลับไปวิเคราะห์ใหม่</Link></p></div>}
+      <SignalNote />
+      <div className="split">
+        <div>
+          <section className="panel">
+            <h2>คู่ทั้งหมดกระจายอย่างไร</h2>
+            {run.groups.similar === 0 ? <p className="mb-0">ไม่มีคู่ที่ยาวพอจะเทียบ</p> : <Distribution counts={run.distribution} minimum={group === 'similar' ? minimum : 0} onPick={(value) => { setGroup('similar'); setMinimum(value) }} />}
+          </section>
+          <section className="block">
+            <h2 className="mb-3">คู่ที่คล้ายที่สุด</h2>
+            <div className="filter">
+              <select className="form-select" aria-label="ชนิดของคู่" value={group} onChange={(event) => setGroup(event.target.value as typeof group)}>
+                <option value="similar">จัดอันดับได้ {run.groups.similar} คู่</option>
+                <option value="identical">ไฟล์เหมือนกันทุกตัวอักษร {run.groups.identical} คู่</option>
+                <option value="short">โค้ดสั้น {run.groups.short} คู่</option>
+              </select>
+              {group === 'similar' && (
+                <select className="form-select" aria-label="ความคล้ายขั้นต่ำ" value={minimum} onChange={(event) => setMinimum(Number(event.target.value))}>
+                  {Array.from({ length: 10 }, (_, step) => step * 10).map((value) => <option key={value} value={value}>{value ? `ตั้งแต่ ${value}%` : 'ทุกค่า'}</option>)}
+                </select>
+              )}
+              {run.sections.length > 1 && (
+                <select className="form-select" aria-label="กลุ่มเรียน" value={section} onChange={(event) => setSection(event.target.value)}>
+                  <option value="">ทุกกลุ่ม</option>
+                  {run.sections.map((name) => <option key={name} value={name}>กลุ่ม {name}</option>)}
+                </select>
+              )}
+              <select className="form-select" aria-label="ผลการพิจารณา" value={review} onChange={(event) => setReview(event.target.value)}>
+                <option value="">พิจารณาแล้วและยัง</option>
+                {Object.entries(REVIEWS).map(([value, [label]]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+              <select className="form-select" aria-label="เรียงตาม" value={sort} onChange={(event) => setSort(event.target.value)}>
+                <option value="average">เรียงตามค่าเฉลี่ย</option>
+                <option value="maximum">เรียงตามค่าสูงสุด</option>
+              </select>
+            </div>
+            {group === 'short' && <div className="note warn mb-4"><p>โค้ดที่เขียนเองสั้นกว่า {run.short_tokens} หน่วยมักเหมือนกันเพราะเขียนได้แบบเดียว จึงไม่จัดอันดับรวมกับคู่อื่น</p></div>}
+            <PagedList<Pair> key={path} path={path} empty={group === 'similar' && minimum && run.groups.similar
+              ? <EmptyState title={`ไม่มีคู่ที่คล้ายกันตั้งแต่ ${minimum}% ตามตัวกรองนี้`} action={<button type="button" className="btn btn-quiet" onClick={() => setMinimum(0)}>ดูทุกค่า</button>} />
+              : <EmptyState title="ไม่มีคู่ที่ตรงกับตัวกรองนี้" />}>
+              {(pairs) => <Pairs items={pairs} />}
+            </PagedList>
+          </section>
+        </div>
+        <div>
+          {run.clusters.length > 0 && (
+            <section className="panel">
+              <h2>กลุ่มที่คล้ายกันหลายคน</h2>
+              <ul className="clusters">
+                {run.clusters.map((cluster, index) => (
+                  <li key={index}>
+                    <b>{cluster.members.length} คน เฉลี่ย {Math.round(cluster.average)}%</b>
+                    <span>{cluster.members.map((member) => `${nameOf(member)}${member.student ? '' : ` ${member.section_name ?? ''}`}`).join(', ')}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {run.problems.length > 0 && (
+            <section className="panel">
+              <h2>อ่านได้ไม่เต็มที่ {run.problems.length} คน</h2>
+              <ul className="clusters">
+                {run.problems.map((item, index) => (
+                  <li key={index}>{item.submission_id ? <Link to={`/submissions/${item.submission_id}`}>{nameOf(item)}</Link> : <b>{nameOf(item)}</b>}<span>{PROBLEMS[item.state]}</span></li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <section className="panel">
+            <h2>วิธีวิเคราะห์</h2>
+            <dl className="facts">
+              <dt>เครื่องมือ</dt><dd>JPlag {run.tool_version}</dd>
+              <dt>ช่วงที่นับ</dt><dd>ตรงกันติดต่อกันอย่างน้อย {run.min_tokens} หน่วย</dd>
+              <dt>โค้ดตั้งต้น</dt><dd>{run.has_base_code ? 'ตัดออกแล้ว' : 'ไม่มี'}</dd>
+            </dl>
+            <p className="form-text mb-0">หนึ่งหน่วยคือหนึ่งโครงสร้างของโปรแกรม เช่นการกำหนดค่า เงื่อนไข หรือการเรียกฟังก์ชัน จึงไม่นับชื่อตัวแปร คอมเมนต์ และช่องว่าง ค่าเฉลี่ยเทียบกับโค้ดทั้งสองฝั่ง ค่าสูงสุดเทียบกับฝั่งที่สั้นกว่า</p>
+          </section>
+        </div>
+      </div>
+    </>
+  )
+}
+
+/** กดแท่งเพื่อดูคู่ตั้งแต่ช่วงนั้นขึ้นไป */
+function Distribution({ counts, minimum, onPick }: { counts: number[]; minimum: number; onPick: (minimum: number) => void }) {
+  const most = Math.max(...counts, 1)
+  return (
+    <figure className="spread">
+      <div role="group" aria-label="จำนวนคู่ในแต่ละช่วงความคล้าย">
+        {counts.map((count, step) => (
+          <button key={step} type="button" aria-pressed={minimum === step * 10 && minimum > 0} className={step * 10 >= minimum ? 'in' : undefined} onClick={() => onPick(minimum === step * 10 ? 0 : step * 10)}>
+            <b>{count || ''}<span className="visually-hidden">{count ? ' คู่ ' : 'ไม่มีคู่ '}ตั้งแต่ </span></b>
+            <i style={{ height: `${count ? Math.max((count / most) * 100, 2) : 0}%` }} />
+            <span className="tick">{step * 10}<span className="visually-hidden">%</span></span>
+          </button>
+        ))}
+      </div>
+      <figcaption>ความคล้ายเฉลี่ย (%) ตัวเลขบนแท่งคือจำนวนคู่ กดแท่งเพื่อกรองตั้งแต่ค่านั้นขึ้นไป</figcaption>
+    </figure>
+  )
+}
+
+function Pairs({ items }: { items: Pair[] }) {
+  return (
+    <div className="sheet">
+      <table className="rows">
+        <thead>
+          <tr>
+            <th scope="col">คู่</th>
+            <th scope="col"><span className="visually-hidden">อีกคนหนึ่ง</span></th>
+            <th scope="col">เฉลี่ย</th>
+            <th scope="col">สูงสุด</th>
+            <th scope="col">การพิจารณา</th>
+            <th scope="col"><span className="visually-hidden">เปิดดู</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((pair) => {
+            const [label, tone, icon] = REVIEWS[pair.review]
+            return (
+              <tr key={pair.id}>
+                <td data-label="คนแรก"><Who member={pair.first} /></td>
+                <td data-label="อีกคน"><Who member={pair.second} /></td>
+                <td data-label="เฉลี่ย"><b>{similar(pair, 'average')}</b>{pair.is_partial && pair.average! >= 1 && <small>ตรวจได้ไม่ครบ</small>}{pair.is_identical && <small>ไฟล์เหมือนกัน</small>}</td>
+                <td data-label="สูงสุด">{similar(pair, 'maximum')}</td>
+                <td data-label="การพิจารณา"><Badge tone={tone} icon={icon}>{label}</Badge></td>
+                <td className="actions"><div><Link className="btn btn-quiet btn-sm" to={`/similarity/pairs/${pair.id}`}>เทียบโค้ด<span className="visually-hidden">ของ {nameOf(pair.first)} กับ {nameOf(pair.second)}</span></Link></div></td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}

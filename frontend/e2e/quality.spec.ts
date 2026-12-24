@@ -8,6 +8,7 @@ const PAGES: Record<string, string[]> = {
     '/assignments/3/edit', '/assignments/3/edit?step=schedule', '/assignments/3/edit?step=cases', '/assignments/6/edit?step=review', '/submissions', '/submissions/4', '/submissions/5', '/submissions/6', '/submissions/7'],
   lom: ['/', '/assignments/2', '/submissions/5', '/submissions/6'],
   nam: ['/', '/courses', '/assignments', '/assignments/2', '/assignments/3', '/assignments/2/submit', '/assignments/3/submit', '/submissions', '/submissions/4', '/submissions/7', '/users'],
+  sim: ['/assignments/7?tab=similarity', '/similarity/1', '/similarity/pairs/1'],
   student: ['/', '/courses', '/assignments', '/submissions'], // ยังไม่มีข้อมูล
 }
 

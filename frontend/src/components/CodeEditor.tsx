@@ -5,10 +5,11 @@ import { python } from '@codemirror/lang-python'
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language'
 import { csharp } from '@codemirror/legacy-modes/mode/clike'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
-import { Decoration, drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view'
+import { Decoration, drawSelection, EditorView, gutter, GutterMarker, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { useEffect, useRef } from 'react'
 import type { Language } from '../api'
+import type { Block } from '../similarity'
 
 const LANGUAGE: Record<Language, () => Extension> = {
   python,
@@ -49,20 +50,70 @@ interface Props {
   onChange?: (value: string) => void
   /** บรรทัดที่ให้เลื่อนไปและเน้น ส่ง object ใหม่ทุกครั้งที่กด */
   target?: { line: number } | null
+  /** ส่วนที่ตรงกับโค้ดของอีกคน กดเพื่อไปยังส่วนเดียวกัน */
+  blocks?: Block[]
+  current?: number
+  onBlock?: (id: number, line: number) => void
+  /** บรรทัดบนสุดที่ผู้ใช้เลื่อนไป และบรรทัดที่ให้เลื่อนตาม */
+  onScrollLine?: (line: number) => void
+  follow?: { line: number }
+}
+
+class BlockLabel extends GutterMarker {
+  readonly id: number
+  constructor(id: number) {
+    super()
+    this.id = id
+  }
+  eq(other: BlockLabel) {
+    return other.id === this.id
+  }
+  toDOM() {
+    return document.createTextNode(String(this.id))
+  }
+}
+
+const TONES = 6
+const blockAt = (blocks: Block[], line: number) => blocks.find((block) => block.start <= line && line <= block.end)
+
+function paint(blocks: Block[], current?: number): Extension {
+  return [
+    EditorView.decorations.of((view) => {
+      const { doc } = view.state
+      const lines = []
+      for (let number = 1; number <= doc.lines; number++) {
+        const block = blockAt(blocks, number)
+        if (block) lines.push(Decoration.line({ class: `cm-match tone-${block.id % TONES}${block.id === current ? ' current' : ''}` }).range(doc.line(number).from))
+      }
+      return Decoration.set(lines)
+    }),
+    gutter({
+      class: 'cm-blocks',
+      lineMarker: (view, line) => {
+        const block = blocks.find((item) => item.start === view.state.doc.lineAt(line.from).number)
+        return block ? new BlockLabel(block.id) : null
+      },
+      initialSpacer: () => new BlockLabel(blocks.length),
+    }),
+  ]
 }
 
 const marks = new Compartment()
+const matches = new Compartment()
+const NONE: Block[] = []
 
-export default function CodeEditor({ label, value, language, onChange, target }: Props) {
+export default function CodeEditor({ label, value, language, onChange, target, blocks = NONE, current, onBlock, onScrollLine, follow }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const editor = useRef<EditorView>(null)
   const change = useRef(onChange)
   const text = useRef(value)
+  const compare = useRef({ blocks, onBlock, onScrollLine })
   const readOnly = !onChange
 
   useEffect(() => {
     change.current = onChange
     text.current = value
+    compare.current = { blocks, onBlock, onScrollLine }
   })
 
   useEffect(() => {
@@ -75,6 +126,7 @@ export default function CodeEditor({ label, value, language, onChange, target }:
         syntaxHighlighting(colours),
         theme,
         marks.of([]),
+        matches.of([]),
         language ? LANGUAGE[language]() : [],
         readOnly
           ? [
@@ -97,6 +149,29 @@ export default function CodeEditor({ label, value, language, onChange, target }:
       ],
     })
     editor.current = view
+    // เฉพาะการเลื่อนของผู้ใช้ในฝั่งนี้ ไม่รวมการเลื่อนตามอีกฝั่ง
+    let own = -Infinity
+    const mine = () => { own = performance.now() }
+    const scroll = () => {
+      if (performance.now() - own > 600) return
+      mine()
+      const top = view.scrollDOM.getBoundingClientRect().top - view.documentTop
+      compare.current.onScrollLine?.(view.state.doc.lineAt(view.lineBlockAtHeight(top).from).number)
+    }
+    const press = (event: MouseEvent) => {
+      const at = view.posAtCoords({ x: event.clientX, y: event.clientY })
+      if (at === null || !view.state.selection.main.empty) return
+      const line = view.state.doc.lineAt(at).number
+      const block = blockAt(compare.current.blocks, line)
+      if (!block) return
+      own = -Infinity // การเลื่อนที่ค้างอยู่ต้องไม่พาอีกฝั่งออกจากส่วนที่เพิ่งเปิด
+      compare.current.onBlock?.(block.id, line)
+    }
+    if (compare.current.onBlock) {
+      for (const name of ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const) view.scrollDOM.addEventListener(name, mine, { passive: true })
+      view.scrollDOM.addEventListener('scroll', scroll, { passive: true })
+      view.contentDOM.addEventListener('click', press)
+    }
     return () => view.destroy()
   }, [label, language, readOnly])
 
@@ -111,6 +186,17 @@ export default function CodeEditor({ label, value, language, onChange, target }:
     })
     view.contentDOM.focus({ preventScroll: true })
   }, [target])
+
+  useEffect(() => {
+    editor.current?.dispatch({ effects: matches.reconfigure(blocks.length ? paint(blocks, current) : []) })
+  }, [blocks, current, label, language, readOnly])
+
+  useEffect(() => {
+    const view = editor.current
+    if (!view || !follow) return
+    const line = view.state.doc.line(Math.min(Math.max(follow.line, 1), view.state.doc.lines))
+    view.dispatch({ effects: EditorView.scrollIntoView(line.from, { y: 'start' }) })
+  }, [follow])
 
   return <div ref={host} className="code-host" />
 }
