@@ -5,13 +5,12 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from part import DATABASE, LABEL, PART, REDIS_URL, SERVER
+
 os.environ["SECRET_KEY"] = secrets.token_urlsafe(48)  # ค่าใหม่ทุกครั้งที่รัน
-# TEST_PART=2 หรือ 3 ให้รันพร้อมชุดหลักได้ เพราะใช้ฐานข้อมูลและ Redis คนละตัว
-PART = os.environ.get("TEST_PART", "1")
-DATABASE = "judge_test" if PART == "1" else f"judge_test_{PART}"
-SERVER = "postgresql+psycopg://judge:judge@127.0.0.1:55432/"
 os.environ["DATABASE_URL"] = SERVER + DATABASE
-os.environ["REDIS_URL"] = f"redis://127.0.0.1:56379/{PART if PART != '1' else 0}"
+os.environ["REDIS_URL"] = REDIS_URL
+os.environ["SANDBOX_LABEL"] = LABEL
 os.environ["ALLOWED_ORIGINS"] = '["http://testserver"]'
 os.environ["COOKIE_SECURE"] = "false"
 os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="judge-test-")
@@ -47,7 +46,7 @@ def alembic(connection, action, revision: str) -> None:
 
 @pytest.fixture(scope="session", autouse=True)
 def schema():
-    if PART != "1":
+    if PART != 1:
         admin = create_engine(SERVER + "judge_test", isolation_level="AUTOCOMMIT")
         with admin.connect() as connection:
             connection.execute(text(f"DROP DATABASE IF EXISTS {DATABASE} WITH (FORCE)"))

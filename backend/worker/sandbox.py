@@ -6,6 +6,7 @@
 """
 import contextlib
 import io
+import os
 import re
 import subprocess
 import tarfile
@@ -15,7 +16,8 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
-LABEL = "online-judge.sandbox=1"
+# แต่ละระบบในเครื่องเดียวกันลบ container ค้างของตัวเองเท่านั้น
+LABEL = os.environ.get("SANDBOX_LABEL", "online-judge.sandbox=1")
 MB = 1024 * 1024
 OUTPUT_LIMIT = MB
 EXIT_GRACE = 1.0  # โปรแกรมจบแล้วแต่ container ยังปิดไม่เสร็จ ไม่นับเป็นเวลาของโปรแกรม

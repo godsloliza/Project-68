@@ -106,7 +106,7 @@ def test_dashboard_totals_equal_the_reports(world, db):
         assert board["work"] == own["totals"]
         assert board["work"]["expected"] == board["stats"]["assignments"] == len(own["items"])
         assert board["work"]["submitted"] == board["stats"]["submitted"]
-        assert board["similarity"] is None
+        assert "similarity" not in board
     days = get(world.admin, "dashboard")["trend"]
     assert len(days) == 14 and days[-1]["submissions"] == 5
     assert get(world.sa, "dashboard")["trend"][-1]["submissions"] == 3

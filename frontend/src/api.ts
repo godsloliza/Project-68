@@ -60,7 +60,7 @@ export interface Dashboard {
   sections: Section[]
   work: Work
   trend: { day: string; submissions: number }[]
-  similarity: SimilarityTotals | null
+  similarity?: SimilarityTotals
 }
 
 export type Language = 'python' | 'c' | 'cpp' | 'java' | 'csharp'

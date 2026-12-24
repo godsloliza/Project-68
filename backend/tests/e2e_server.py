@@ -18,6 +18,7 @@ os.environ["DATABASE_URL"] = SERVER + "judge_e2e"
 os.environ["REDIS_URL"] = "redis://127.0.0.1:56379/1"
 os.environ["ALLOWED_ORIGINS"] = '["http://127.0.0.1:5174"]'
 os.environ["COOKIE_SECURE"] = "false"
+os.environ["SANDBOX_LABEL"] = "online-judge.test=e2e"
 os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="judge-e2e-")
 
 import guard

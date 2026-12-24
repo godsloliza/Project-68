@@ -6,7 +6,7 @@ from sqlalchemy.engine import make_url
 
 ENV_FILES = (Path(__file__).resolve().parents[1] / ".env",)
 SCRATCH_PORTS = {"postgresql": 55432, "redis": 56379}
-SCRATCH_DATABASES = {"judge_test", "judge_test_2", "judge_test_3", "judge_e2e"}
+SCRATCH_DATABASES = {"judge_test", "judge_test_2", "judge_test_3", "judge_test_4", "judge_e2e"}
 
 
 def check(secret_key: str, database_url: str, redis_url: str, env_files=ENV_FILES) -> None:
