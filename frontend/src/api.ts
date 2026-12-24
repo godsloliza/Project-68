@@ -1,3 +1,5 @@
+import type { SimilarityTotals, Work } from './report'
+
 export type Role = 'student' | 'teacher' | 'admin'
 
 export interface User {
@@ -56,6 +58,9 @@ export type Student = Pick<User, 'id' | 'email' | 'full_name' | 'student_code' |
 export interface Dashboard {
   stats: Record<string, number>
   sections: Section[]
+  work: Work
+  trend: { day: string; submissions: number }[]
+  similarity: SimilarityTotals | null
 }
 
 export type Language = 'python' | 'c' | 'cpp' | 'java' | 'csharp'

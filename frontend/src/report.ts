@@ -1,0 +1,99 @@
+import type { Language, Page, RosterRow } from './api'
+
+export type State = 'on_time' | 'late' | 'missing' | 'not_yet'
+
+/** นับหนึ่งต่อผู้เรียนหนึ่งคนในหนึ่งงาน */
+export interface Work {
+  expected: number
+  submitted: number
+  late: number
+  missing: number
+  not_yet: number
+  passed: number
+  failed: number
+  waiting: number
+}
+
+export interface SimilarityTotals {
+  runs: number
+  pairs: number
+  high_percent: number
+  identical: number
+  unreviewed: number
+  suspected: number
+}
+
+export interface Report {
+  assignment_id: number
+  assignment_title: string
+  course_code: string
+  course_name: string
+  max_score: number
+  status: string
+  sections: { id: number; name: string; term: string }[]
+  totals: Work
+  average: number | null
+  highest: number | null
+  lowest: number | null
+  distribution: number[]
+  cases: { position: number; is_hidden: boolean; weight: number; passed: number; total: number }[]
+  similarity: SimilarityTotals
+}
+
+export interface ReportRow extends RosterRow {
+  state: State
+}
+
+export interface MyReport {
+  totals: Work
+  items: {
+    assignment_id: number
+    course_code: string
+    course_name: string
+    title: string
+    max_score: number
+    due_at: string | null
+    state: State
+    submission_id: number | null
+    attempts: number
+    submitted_at: string | null
+    status: string | null
+    score: number | null
+  }[]
+}
+
+export interface ExportFile {
+  id: number
+  format: 'xlsx' | 'pdf'
+  status: 'queued' | 'running' | 'done' | 'failed' | 'expired'
+  title: string
+  section_name: string | null
+  created_at: string
+  expires_at: string | null
+  size: number | null
+}
+
+export interface Settings {
+  submit_limit: number
+  reminder_hours: number
+  auto_similarity: boolean
+  export_days: number
+}
+
+// ---------- การแจ้งเตือน ----------
+
+export interface Notice {
+  id: number
+  kind: string
+  target_id: number
+  data: { assignment: string; course: string; attempt?: number; due_at?: string | null; language?: Language; failed?: boolean }
+  created_at: string
+  read_at: string | null
+}
+
+export interface Notices extends Page<Notice> {
+  unread: number
+}
+
+/** กระดิ่งกับหน้ารวมใช้ event นี้บอกกันว่ามีรายการที่อ่านแล้ว */
+export const NOTICES_READ = 'oj:notices-read'

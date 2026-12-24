@@ -5,6 +5,7 @@ import { useUser } from '../auth'
 import { Agenda } from '../components/Agenda'
 import { AssignmentTable } from '../components/AssignmentTable'
 import { JudgeOffline } from '../components/CheckView'
+import { Bars, WorkShare } from '../components/Charts'
 import { Console, Tiles, Turnout } from '../components/Console'
 import { Gauge } from '../components/Gauge'
 import { PageHeader } from '../components/PageHeader'
@@ -14,8 +15,27 @@ import { isPending } from '../judging'
 import { LANGUAGES } from '../languages'
 import { clock, dayMonth, timeLeft } from '../time'
 import { useApi } from '../useApi'
+import { SimilarityPanel } from './Reports'
 import { useNow } from '../useNow'
 import { usePoll } from '../usePoll'
+
+const DAY = new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+
+/** ยอดเดียวกับหน้ารายงาน */
+function Overview({ work, trend, unit }: Pick<Data, 'work' | 'trend'> & { unit: string }) {
+  return (
+    <div className="columns overview">
+      <section className="panel" data-aos="fade-up">
+        <div className="section-head"><h2>งานทั้งหมดที่เปิดแล้ว</h2><Link to="/reports">ดูรายงาน</Link></div>
+        <WorkShare work={work} unit={unit} />
+      </section>
+      <section className="panel" data-aos="fade-up">
+        <h2>การส่ง 14 วันล่าสุด</h2>
+        <Bars unit="ครั้ง" caption="จำนวนครั้งที่ส่งในแต่ละวันตามเวลาไทย นับทุกครั้ง" items={trend.map((item) => ({ label: String(Number(item.day.slice(8))), full: DAY.format(new Date(item.day)), value: item.submissions }))} />
+      </section>
+    </div>
+  )
+}
 
 const VIEWS = { student: StudentHome, teacher: TeacherHome, admin: AdminHome }
 
@@ -32,7 +52,7 @@ export function Dashboard() {
   )
 }
 
-function StudentHome({ stats, sections }: Data) {
+function StudentHome({ stats, sections, work, trend }: Data) {
   const todo = useApi<Page<Assignment>>('/assignments?state=todo&limit=6')
   const sent = useApi<Page<Submission>>('/submissions?limit=4')
   usePoll(!!sent.data?.items.some(isPending), sent.reload)
@@ -55,6 +75,7 @@ function StudentHome({ stats, sections }: Data) {
         { label: 'คะแนนเฉลี่ยของงานที่ตรวจแล้ว', value: stats.average_percent === undefined ? 'ยังไม่มี' : `${stats.average_percent}%`, icon: 'bi-bullseye' },
         { label: 'วิชาที่เรียน', value: stats.courses, icon: 'bi-journals', to: '/courses' },
       ]} />
+      {stats.assignments > 0 && <Overview work={work} trend={trend} unit="งาน" />}
       <div className="split">
         <section className="block" data-aos="fade-up">
           <div className="section-head">
@@ -93,7 +114,7 @@ function StudentHome({ stats, sections }: Data) {
   )
 }
 
-function TeacherHome({ stats, sections }: Data) {
+function TeacherHome({ stats, sections, work, trend, similarity }: Data) {
   const open = useApi<Page<Assignment>>('/assignments?state=published&limit=6')
   const drafts = useApi<Page<Assignment>>('/assignments?state=draft&limit=5')
   const now = useNow()
@@ -121,6 +142,7 @@ function TeacherHome({ stats, sections }: Data) {
         ]} />
       )}
       {stats.waiting > 0 && <JudgeOffline />}
+      {stats.assignments > 0 && <Overview work={work} trend={trend} unit="รายการ" />}
       <div className="split">
         <section className="block" data-aos="fade-up">
           <div className="section-head">
@@ -157,6 +179,7 @@ function TeacherHome({ stats, sections }: Data) {
               </ul>
             </section>
           )}
+          {similarity && similarity.runs > 0 && <SimilarityPanel totals={similarity} />}
           <section className="block" data-aos="fade-up">
             <h2 className="mb-3">กลุ่มที่สอน</h2>
             {sections.length > 0 ? <Sections items={sections} /> : <EmptyState title="ยังไม่มีกลุ่มเรียนที่สอน" />}
@@ -167,7 +190,7 @@ function TeacherHome({ stats, sections }: Data) {
   )
 }
 
-function AdminHome({ stats, sections }: Data) {
+function AdminHome({ stats, sections, work, trend, similarity }: Data) {
   const logs = useApi<Page<AuditLog>>('/audit-logs?limit=7')
   const judge = useApi<Judge>('/judge').data
   return (
@@ -194,6 +217,7 @@ function AdminHome({ stats, sections }: Data) {
         { label: 'ตรวจไม่สำเร็จ', value: stats.failed ?? 0, icon: 'bi-tools', alert: true },
       ]} />
       {stats.waiting > 0 && <JudgeOffline />}
+      {stats.assignments > 0 && <Overview work={work} trend={trend} unit="รายการ" />}
       <div className="split">
         <section className="block" data-aos="fade-up">
           <div className="section-head">
@@ -211,12 +235,15 @@ function AdminHome({ stats, sections }: Data) {
             </ul>
           )}
         </section>
+        <div>
+          {similarity && similarity.runs > 0 && <SimilarityPanel totals={similarity} />}
         <section className="block" data-aos="fade-up">
           <h2 className="mb-3">กลุ่มเรียนล่าสุด</h2>
           {sections.length > 0 ? <Sections items={sections} /> : (
             <EmptyState title="ยังไม่มีกลุ่มเรียน" action={<Link className="btn btn-primary" to="/courses">ไปหน้ารายวิชา</Link>}>สร้างวิชาแล้วเพิ่มกลุ่มเรียนให้อาจารย์</EmptyState>
           )}
         </section>
+        </div>
       </div>
     </>
   )

@@ -91,24 +91,18 @@ def test_similarity_goes_to_teachers_only(world, db):
 
 # ---------- ค่าของระบบ ----------
 
-def test_settings_take_effect(world, client, db):
+def test_settings_take_effect(world, db):
     path = "/api/settings"
     assert world.owner.get(path).status_code == world.sa.put(path, json={}).status_code == 403
     values = world.admin.get(path).json()
-    assert values == {"allow_registration": True, "submit_limit": 30, "reminder_hours": 24,
-                      "auto_similarity": True, "export_days": 7}
+    assert values == {"submit_limit": 30, "reminder_hours": 24, "auto_similarity": True,
+                      "export_days": 7}
     for bad in ({"submit_limit": 0}, {"export_days": 61}, {"reminder_hours": "x"}, {"other": 1}):
         assert world.admin.put(path, json=values | bad).status_code == 422
-    assert client.get("/api/auth/options").json() == {"allow_registration": True}
-    changed = values | {
-        "allow_registration": False, "submit_limit": 5, "auto_similarity": False}
+    changed = values | {"submit_limit": 5, "auto_similarity": False}
     assert world.admin.put(path, json=changed).json() == changed
     logs = db.scalars(select(AuditLog).where(AuditLog.action == "setting_changed")).all()
-    assert sorted(log.detail["setting"] for log in logs) == [
-        "allow_registration", "auto_similarity", "submit_limit"]
-    assert client.get("/api/auth/options").json() == {"allow_registration": False}
-    new = {"email": "new@example.com", "password": "long enough password", "full_name": "n"}
-    assert client.post("/api/auth/register", json=new).status_code == 403
+    assert sorted(log.detail["setting"] for log in logs) == ["auto_similarity", "submit_limit"]
     work = world.assignment()
     codes = [send(world.sa, work).status_code for _ in range(6)]
     assert codes == [201] * 5 + [429]

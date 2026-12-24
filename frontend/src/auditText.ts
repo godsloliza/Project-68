@@ -44,6 +44,8 @@ export const ACTIONS: Record<string, string> = {
   similarity_started: 'เริ่มวิเคราะห์ความคล้าย',
   similarity_reviewed: 'พิจารณาคู่ที่คล้ายกัน',
   base_code_updated: 'เปลี่ยนโค้ดตั้งต้น',
+  report_exported: 'สร้างไฟล์รายงาน',
+  setting_changed: 'เปลี่ยนการตั้งค่าระบบ',
 }
 
 const REASONS: Record<string, string> = {
@@ -67,6 +69,14 @@ const FIELDS: Record<string, string> = {
   time_limit_ms: 'เวลารัน',
   memory_limit_mb: 'หน่วยความจำ',
 }
+const SETTINGS: Record<string, string> = {
+  submit_limit: 'จำนวนครั้งที่ส่งได้ใน 15 นาที',
+  reminder_hours: 'ชั่วโมงที่เตือนก่อนกำหนดส่ง',
+  export_days: 'จำนวนวันที่เก็บไฟล์รายงาน',
+  auto_similarity: 'วิเคราะห์ความคล้ายเองหลังปิดรับ',
+}
+const value = (item: unknown) => (typeof item === 'boolean' ? (item ? 'เปิด' : 'ปิด') : String(item))
+
 const ASSIGNMENT_STATUS: Record<string, string> = { draft: 'ฉบับร่าง', published: 'เผยแพร่', closed: 'ปิด' }
 
 const REVIEWS: Record<string, string> = { new: 'ยังไม่พิจารณา', cleared: 'ไม่มีข้อสังเกต', suspected: 'ควรคุยเพิ่มเติม' }
@@ -88,6 +98,8 @@ export function describe({ action, detail }: AuditLog): string {
   if ('language' in detail) parts.push(LANGUAGES[detail.language as Language].name)
   if (Array.isArray(detail.submissions)) parts.push(`การส่งเลขที่ ${detail.submissions.join(' กับ ')}`)
   if ('review_to' in detail) parts.push(`เป็น${REVIEWS[String(detail.review_to)] ?? ''}`)
+  if (typeof detail.format === 'string') parts.push(detail.format === 'xlsx' ? 'Excel' : 'PDF')
+  if (typeof detail.setting === 'string') parts.push(`${SETTINGS[detail.setting] ?? detail.setting} จาก ${value(detail.value_from)} เป็น ${value(detail.value_to)}`)
   if ('is_closed' in detail) parts.push(detail.is_closed ? 'ปิด' : 'เปิด')
   return parts.join(' ')
 }

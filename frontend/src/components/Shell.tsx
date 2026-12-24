@@ -6,6 +6,7 @@ import { ROLE_NAMES, useAuth, useUser } from '../auth'
 import { watchHeight } from '../motion'
 import { CrumbHost } from '../page'
 import { useApi } from '../useApi'
+import { Bell } from './Bell'
 import { Menu } from './Menu'
 
 const MENU: { to: string; label: string; icon: string; roles?: Role[] }[] = [
@@ -13,8 +14,10 @@ const MENU: { to: string; label: string; icon: string; roles?: Role[] }[] = [
   { to: '/assignments', label: 'งาน', icon: 'bi-file-earmark-code' },
   { to: '/submissions', label: 'การส่ง', icon: 'bi-send' },
   { to: '/courses', label: 'รายวิชา', icon: 'bi-journals' },
+  { to: '/reports', label: 'รายงาน', icon: 'bi-bar-chart' },
   { to: '/users', label: 'ผู้ใช้', icon: 'bi-people', roles: ['admin'] },
   { to: '/audit-logs', label: 'บันทึกการใช้งาน', icon: 'bi-clock-history', roles: ['admin'] },
+  { to: '/settings', label: 'ตั้งค่าระบบ', icon: 'bi-sliders', roles: ['admin'] },
 ]
 
 /** ตัวอักษรแรกที่ไม่ใช่สระหน้า เช่น "เมฆ" ได้ "ม" */
@@ -105,6 +108,7 @@ export function Shell() {
           </button>
           <nav className="crumbs" aria-label="ตำแหน่งปัจจุบัน" ref={setCrumbHost} />
           <JudgeLight />
+          <Bell />
           <Menu
             className="user-button"
             button={

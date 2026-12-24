@@ -6,8 +6,12 @@ import tempfile
 from pathlib import Path
 
 os.environ["SECRET_KEY"] = secrets.token_urlsafe(48)  # ค่าใหม่ทุกครั้งที่รัน
-os.environ["DATABASE_URL"] = "postgresql+psycopg://judge:judge@127.0.0.1:55432/judge_test"
-os.environ["REDIS_URL"] = "redis://127.0.0.1:56379/0"
+# TEST_PART=2 หรือ 3 ให้รันพร้อมชุดหลักได้ เพราะใช้ฐานข้อมูลและ Redis คนละตัว
+PART = os.environ.get("TEST_PART", "1")
+DATABASE = "judge_test" if PART == "1" else f"judge_test_{PART}"
+SERVER = "postgresql+psycopg://judge:judge@127.0.0.1:55432/"
+os.environ["DATABASE_URL"] = SERVER + DATABASE
+os.environ["REDIS_URL"] = f"redis://127.0.0.1:56379/{PART if PART != '1' else 0}"
 os.environ["ALLOWED_ORIGINS"] = '["http://testserver"]'
 os.environ["COOKIE_SECURE"] = "false"
 os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="judge-test-")
@@ -43,6 +47,12 @@ def alembic(connection, action, revision: str) -> None:
 
 @pytest.fixture(scope="session", autouse=True)
 def schema():
+    if PART != "1":
+        admin = create_engine(SERVER + "judge_test", isolation_level="AUTOCOMMIT")
+        with admin.connect() as connection:
+            connection.execute(text(f"DROP DATABASE IF EXISTS {DATABASE} WITH (FORCE)"))
+            connection.execute(text(f"CREATE DATABASE {DATABASE}"))
+        admin.dispose()
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
         alembic(connection, command.upgrade, "head")
@@ -93,11 +103,11 @@ def scratch_engine():
     """ฐานข้อมูลเปล่าแยกต่างหากสำหรับทดสอบ migration"""
     admin = create_engine(settings.database_url.get_secret_value(), isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:
-        connection.execute(text("DROP DATABASE IF EXISTS judge_test_migration WITH (FORCE)"))
-        connection.execute(text("CREATE DATABASE judge_test_migration"))
-    scratch = create_engine(admin.url.set(database="judge_test_migration"))
+        connection.execute(text(f"DROP DATABASE IF EXISTS {DATABASE}_migration WITH (FORCE)"))
+        connection.execute(text(f"CREATE DATABASE {DATABASE}_migration"))
+    scratch = create_engine(admin.url.set(database=f"{DATABASE}_migration"))
     yield scratch
     scratch.dispose()
     with admin.connect() as connection:
-        connection.execute(text("DROP DATABASE judge_test_migration WITH (FORCE)"))
+        connection.execute(text(f"DROP DATABASE {DATABASE}_migration WITH (FORCE)"))
     admin.dispose()

@@ -1,0 +1,73 @@
+import type { CSSProperties } from 'react'
+import type { Work } from '../report'
+
+export type Pick = 'submitted' | 'late' | 'missing' | 'not_yet'
+
+interface Part {
+  key: string
+  label: string
+  value: number
+}
+
+/** แท่งเดียวแบ่งส่วน ตัวเลขและชื่ออยู่ใต้แท่งเสมอ จึงไม่ต้องอ่านจากสี */
+function Split({ title, parts, unit }: { title: string; parts: Part[]; unit: string }) {
+  return (
+    <figure className="share">
+      <figcaption>{title}</figcaption>
+      <div className="share-bar" aria-hidden="true">
+        {parts.filter((part) => part.value > 0).map((part) => <i key={part.key} className={`c-${part.key}`} style={{ flexGrow: part.value }} title={`${part.label} ${part.value} ${unit}`} />)}
+      </div>
+      <dl>
+        {parts.map((part) => <div key={part.key}><dt><i className={`c-${part.key}`} aria-hidden="true" />{part.label}</dt><dd>{part.value.toLocaleString('th-TH')}</dd></div>)}
+      </dl>
+    </figure>
+  )
+}
+
+/** unit คือสิ่งที่นับ เช่น "คน" ในรายงานของงานเดียว หรือ "งาน" ของนักศึกษา */
+export function WorkShare({ work, unit }: { work: Work; unit: string }) {
+  if (work.expected === 0) return <p className="mb-0">ยังไม่มีงานที่เปิดให้ผู้เรียน</p>
+  return (
+    <>
+      <Split title={`การส่ง จาก ${work.expected.toLocaleString('th-TH')} ${unit}`} unit={unit} parts={[
+        { key: 'on_time', label: 'ส่งตามเวลา', value: work.submitted - work.late },
+        { key: 'late', label: 'ส่งช้า', value: work.late },
+        { key: 'missing', label: 'ไม่ได้ส่ง', value: work.missing },
+        { key: 'not_yet', label: 'ยังไม่ส่ง', value: work.not_yet },
+      ]} />
+      {work.submitted > 0 && (
+        <Split title={`ผลตรวจครั้งล่าสุด จาก ${work.submitted.toLocaleString('th-TH')} ${unit}ที่ส่งแล้ว`} unit={unit} parts={[
+          { key: 'passed', label: 'ผ่านทุกชุด', value: work.passed },
+          { key: 'failed', label: 'ยังไม่ผ่าน', value: work.failed },
+          { key: 'waiting', label: 'รอตรวจ', value: work.waiting },
+        ]} />
+      )}
+    </>
+  )
+}
+
+/** แท่งแนวตั้งชุดเดียว ค่าอยู่บนแท่ง ชี้หรือแตะเพื่อดูชื่อเต็ม */
+export function Bars({ items, caption, unit }: { items: { label: string; full: string; value: number }[]; caption: string; unit: string }) {
+  const most = Math.max(...items.map((item) => item.value), 1)
+  return (
+    <figure className="bars">
+      <ul style={{ '--n': items.length } as CSSProperties}>
+        {items.map((item) => (
+          <li key={item.full} title={`${item.full}: ${item.value} ${unit}`}>
+            <b aria-hidden="true">{item.value || ''}</b>
+            <i style={{ height: `${item.value ? Math.max((item.value / most) * 100, 2) : 0}%` }} aria-hidden="true" />
+            <span className="tick" aria-hidden="true">{item.label}</span>
+            <span className="visually-hidden">{item.full} {item.value} {unit}</span>
+          </li>
+        ))}
+      </ul>
+      <figcaption>{caption}</figcaption>
+    </figure>
+  )
+}
+
+const RANGES = Array.from({ length: 10 }, (_, step) => ({ label: String(step * 10), full: step === 9 ? '90 ถึง 100%' : `${step * 10} ถึงน้อยกว่า ${step * 10 + 10}%` }))
+
+export const ScoreBars = ({ counts }: { counts: number[] }) => (
+  <Bars items={RANGES.map((range, step) => ({ ...range, value: counts[step] }))} unit="คน" caption="ร้อยละของคะแนนเต็ม แต่ละแท่งกว้าง 10% ตัวเลขบนแท่งคือจำนวนคน" />
+)

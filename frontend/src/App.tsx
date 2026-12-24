@@ -13,13 +13,16 @@ import { Courses } from './pages/Courses'
 import { Dashboard } from './pages/Dashboard'
 import { ImportUsers } from './pages/ImportUsers'
 import { Login } from './pages/Login'
+import { Notifications } from './pages/Notifications'
 import { Profile } from './pages/Profile'
+import { Reports } from './pages/Reports'
 import { SectionDetail } from './pages/SectionDetail'
 import { SimilarityPair } from './pages/SimilarityPair'
 import { SimilarityRun } from './pages/SimilarityRun'
 import { SubmissionDetail } from './pages/SubmissionDetail'
 import { Submissions } from './pages/Submissions'
 import { Submit } from './pages/Submit'
+import { SystemSettings } from './pages/SystemSettings'
 import { Users } from './pages/Users'
 
 export default function App() {
@@ -33,6 +36,8 @@ export default function App() {
               <Route element={<Shell />}>
                 <Route index element={<Dashboard />} />
                 <Route path="/profile" element={<Profile />} />
+                <Route path="/notifications" element={<Notifications />} />
+                <Route path="/reports" element={<Reports />} />
                 <Route path="/courses" element={<Courses />} />
                 <Route path="/assignments" element={<Assignments />} />
                 <Route path="/assignments/:id" element={<AssignmentDetail />} />
@@ -53,6 +58,7 @@ export default function App() {
                   <Route path="/users" element={<Users />} />
                   <Route path="/users/import" element={<ImportUsers />} />
                   <Route path="/audit-logs" element={<AuditLogs />} />
+                  <Route path="/settings" element={<SystemSettings />} />
                 </Route>
                 <Route path="*" element={<NotFound />} />
               </Route>

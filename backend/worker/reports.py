@@ -120,7 +120,7 @@ def _similarity(item: SimilarityTotals) -> Table:
         [f"คล้ายกันตั้งแต่ {item.high_percent}%", item.pairs],
         ["ในจำนวนนี้ยังไม่ได้พิจารณา", item.unreviewed],
         ["ไฟล์ตรงกันทั้งหมด", item.identical],
-        ["ผู้สอนระบุว่าควรตรวจสอบเพิ่ม", item.suspected],
+        ["ผู้สอนเห็นว่าควรคุยเพิ่มเติม", item.suspected],
     ])
 
 

@@ -121,14 +121,9 @@ class NotificationPage(Page[NotificationOut]):
     unread: int
 
 
-class AuthOptions(BaseModel):
-    allow_registration: bool
-
-
 class SystemSettings(InputModel):
     """ทุกค่ามีผลทันทีโดยไม่ต้องเปิดระบบใหม่"""
 
-    allow_registration: bool = True
     submit_limit: int = Field(default=30, ge=5, le=300)  # ครั้งต่อคนใน 15 นาที
     reminder_hours: int = Field(default=24, ge=1, le=168)
     auto_similarity: bool = True
