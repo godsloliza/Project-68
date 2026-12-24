@@ -6,10 +6,11 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-# nginx-unprivileged:stable-alpine
-FROM nginxinc/nginx-unprivileged@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
-USER root
-RUN apk upgrade --no-cache
-USER 101
+# alpine:3.24 ใช้ nginx ของ Alpine โดยตรง เพราะ image ของ nginx ล็อกรุ่นไว้ จึงไม่ได้รับแพตช์จาก apk upgrade
+FROM alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+RUN apk upgrade --no-cache && apk add --no-cache "nginx>=1.30.7" && rm -rf /etc/nginx/http.d
+COPY deploy/nginx-main.conf /etc/nginx/nginx.conf
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/dist /usr/share/nginx/html
+USER nginx
+CMD ["nginx", "-e", "/dev/stderr", "-g", "daemon off;"]

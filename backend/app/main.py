@@ -39,16 +39,7 @@ for module in (
     app.include_router(module.router)
 
 
-@app.middleware("http")
-async def check_origin(request: Request, call_next):
-    """กัน CSRF: คำขอที่เปลี่ยนข้อมูลต้องมาจากหน้าเว็บของเราเท่านั้น"""
-    if request.method not in ("GET", "HEAD", "OPTIONS"):
-        if request.headers.get("origin") not in settings.allowed_origins:
-            return JSONResponse({"detail": "คำขอมาจากเว็บไซต์ที่ไม่ได้รับอนุญาต"}, 403)
-    return await call_next(request)
-
-
-app.add_middleware(GuardMiddleware)  # เพิ่มหลังสุดจึงอยู่ชั้นนอกสุด
+app.add_middleware(GuardMiddleware)
 
 
 @app.exception_handler(RequestValidationError)

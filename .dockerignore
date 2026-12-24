@@ -13,5 +13,6 @@ frontend/node_modules
 frontend/dist
 frontend/e2e
 !deploy/nginx.conf
+!deploy/nginx-main.conf
 **/__pycache__
 **/.env*

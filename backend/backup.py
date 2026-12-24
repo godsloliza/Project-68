@@ -40,6 +40,8 @@ def run(command: list[str], *, stdin=None, stdout=subprocess.PIPE) -> bytes:
 class Stack:
     """ที่อยู่ของฐานข้อมูลและไฟล์ในแต่ละชุด"""
 
+    database = "judge"
+
     def __init__(self, prod: bool, compose: str | None = None):
         self.prod = prod
         env = ["--env-file", "deploy/.env"] if prod else []
@@ -49,9 +51,9 @@ class Stack:
     def db(self, *command: str, **options) -> bytes:
         return run([*self.compose, "exec", "-T", "db", *command], **options)
 
-    def sql(self, statement: str, database: str = "judge") -> str:
-        return self.db("psql", "-qAtX", "-v", "ON_ERROR_STOP=1", "-U", "judge", "-d", database,
-                       "-c", statement).decode().strip()
+    def sql(self, statement: str, database: str | None = None) -> str:
+        return self.db("psql", "-qAtX", "-v", "ON_ERROR_STOP=1", "-U", "judge",
+                       "-d", database or self.database, "-c", statement).decode().strip()
 
     def files(self, *command: str, **options) -> bytes:
         """คำสั่งใน container ที่เห็นไฟล์ของชุดใช้งานจริง"""
@@ -74,7 +76,7 @@ def save(stack: Stack, to: Path, storage: Path, keep: int | None) -> Path:
     (part / "storage").mkdir(parents=True)
     # ฐานข้อมูลก่อนไฟล์เสมอ: ไฟล์ถูกเขียนก่อนบันทึก ทุกไฟล์ที่ฐานข้อมูลอ้างถึงจึงมีอยู่แล้ว
     with (part / "database.dump").open("wb") as file:
-        stack.db("pg_dump", "-Fc", "-U", "judge", "judge", stdout=file)
+        stack.db("pg_dump", "-Fc", "-U", "judge", stack.database, stdout=file)
     if stack.prod:
         with tempfile.TemporaryFile() as archive:
             stack.files("tar", "-C", "/data", "-cf", "-", ".", stdout=archive)

@@ -1,10 +1,17 @@
-"""ชั้นนอกสุดของ API: จำกัดขนาดคำขอและใส่ header ความปลอดภัยทุกคำตอบ"""
+"""ชั้นนอกสุดของ API: กัน CSRF จำกัดขนาดคำขอ และใส่ header ความปลอดภัยทุกคำตอบ
+
+เขียนเป็น ASGI ตรง ๆ เพราะ @app.middleware("http") ห่อข้อผิดพลาดระหว่างอ่านคำขอ จน 413 กลายเป็น 500
+"""
+from fastapi import HTTPException
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core.config import settings
+
 # ไฟล์ที่ส่งจำกัดที่ 10 MB อยู่แล้ว ส่วนเกินคือหัวของ multipart
 MAX_BODY_BYTES = 11 * 1024 * 1024
+TOO_LARGE = "คำขอมีขนาดใหญ่เกินไป"
 
 HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -15,10 +22,6 @@ HEADERS = {
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
     "Cache-Control": "no-store",
 }
-
-
-class TooLarge(Exception):
-    pass
 
 
 class GuardMiddleware:
@@ -39,9 +42,16 @@ class GuardMiddleware:
                     del headers["Content-Security-Policy"]
             await send(message)
 
-        length = Headers(scope=scope).get("content-length", "0")
+        request = Headers(scope=scope)
+        # กัน CSRF: คำขอที่เปลี่ยนข้อมูลต้องมาจากหน้าเว็บของเราเท่านั้น
+        if (scope["method"] not in ("GET", "HEAD", "OPTIONS")
+                and request.get("origin") not in settings.allowed_origins):
+            refused = JSONResponse({"detail": "คำขอมาจากเว็บไซต์ที่ไม่ได้รับอนุญาต"}, 403)
+            await refused(scope, receive, guarded_send)
+            return
+        length = request.get("content-length", "0")
         if not length.isdecimal() or int(length) > MAX_BODY_BYTES:
-            refused = JSONResponse({"detail": "คำขอมีขนาดใหญ่เกินไป"}, 413)
+            refused = JSONResponse({"detail": TOO_LARGE}, 413)
             await refused(scope, receive, guarded_send)
             return
 
@@ -53,7 +63,8 @@ class GuardMiddleware:
             message = await receive()
             received += len(message.get("body", b""))
             if received > MAX_BODY_BYTES:
-                raise TooLarge
+                # HTTPException: ตัวอ่าน JSON, multipart และ stream ปล่อยผ่านจนกลายเป็น 413
+                raise HTTPException(413, TOO_LARGE)
             return message
 
         await self.app(scope, guarded_receive, guarded_send)
