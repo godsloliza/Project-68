@@ -1,0 +1,295 @@
+[
+  {
+    "lang": "python",
+    "file": "python/accepted.py",
+    "verdict": "ACCEPTED",
+    "tests": [
+      {
+        "input": "3\n1 2 3\n",
+        "expected": "6\n"
+      },
+      {
+        "input": "1\n-5\n",
+        "expected": "-5\n"
+      },
+      {
+        "input": "5\n1000000 2000000 3000000 4 5\n",
+        "expected": "6000009\n"
+      }
+    ]
+  },
+  {
+    "lang": "python",
+    "file": "python/wrong_answer.py",
+    "verdict": "WRONG_ANSWER",
+    "tests": [
+      {
+        "input": "3\n1 2 3\n",
+        "expected": "6\n"
+      },
+      {
+        "input": "1\n-5\n",
+        "expected": "-5\n"
+      },
+      {
+        "input": "5\n1000000 2000000 3000000 4 5\n",
+        "expected": "6000009\n"
+      }
+    ]
+  },
+  {
+    "lang": "python",
+    "file": "python/compile_error.py",
+    "verdict": "COMPILE_ERROR",
+    "tests": [
+      {
+        "input": "",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "lang": "python",
+    "file": "python/runtime_error.py",
+    "verdict": "RUNTIME_ERROR",
+    "tests": [
+      {
+        "input": "",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "lang": "python",
+    "file": "python/infinite_loop.py",
+    "verdict": "TIME_LIMIT",
+    "tests": [
+      {
+        "input": "",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "lang": "python",
+    "file": "python/memory_hog.py",
+    "verdict": "MEMORY_LIMIT",
+    "tests": [
+      {
+        "input": "",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "lang": "python",
+    "file": "python/fork_bomb.py",
+    "verdict": "TIME_LIMIT",
+    "tests": [
+      {
+        "input": "",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "lang": "python",
+    "file": "python/endless_output.py",
+    "verdict": "OUTPUT_LIMIT",
+    "tests": [
+      {
+        "input": "",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "lang": "python",
+    "file": "python/network.py",
+    "verdict": "ACCEPTED",
+    "tests": [
+      {
+        "input": "",
+        "expected": "blocked\nblocked\n"
+      }
+    ]
+  },
+  {
+    "lang": "python",
+    "file": "python/write_root.py",
+    "verdict": "ACCEPTED",
+    "tests": [
+      {
+        "input": "",
+        "expected": "/home/runner/x EROFS\n/etc/x EROFS\n/usr/bin/x EROFS\n/dev/shm/x ENOENT\n"
+      }
+    ]
+  },
+  {
+    "lang": "c",
+    "file": "c/accepted.c",
+    "verdict": "ACCEPTED",
+    "tests": [
+      {
+        "input": "3\n1 2 3\n",
+        "expected": "6\n"
+      },
+      {
+        "input": "1\n-5\n",
+        "expected": "-5\n"
+      },
+      {
+        "input": "5\n1000000 2000000 3000000 4 5\n",
+        "expected": "6000009\n"
+      }
+    ]
+  },
+  {
+    "lang": "c",
+    "file": "c/wrong_answer.c",
+    "verdict": "WRONG_ANSWER",
+    "tests": [
+      {
+        "input": "3\n1 2 3\n",
+        "expected": "6\n"
+      },
+      {
+        "input": "1\n-5\n",
+        "expected": "-5\n"
+      },
+      {
+        "input": "5\n1000000 2000000 3000000 4 5\n",
+        "expected": "6000009\n"
+      }
+    ]
+  },
+  {
+    "lang": "c",
+    "file": "c/compile_error.c",
+    "verdict": "COMPILE_ERROR",
+    "tests": [
+      {
+        "input": "",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "lang": "c",
+    "file": "c/runtime_error.c",
+    "verdict": "RUNTIME_ERROR",
+    "tests": [
+      {
+        "input": "",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "lang": "c",
+    "file": "c/infinite_loop.c",
+    "verdict": "TIME_LIMIT",
+    "tests": [
+      {
+        "input": "",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "lang": "c",
+    "file": "c/memory_hog.c",
+    "verdict": "MEMORY_LIMIT",
+    "tests": [
+      {
+        "input": "",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "lang": "c",
+    "file": "c/fork_bomb.c",
+    "verdict": "TIME_LIMIT",
+    "tests": [
+      {
+        "input": "",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "lang": "c",
+    "file": "c/endless_output.c",
+    "verdict": "OUTPUT_LIMIT",
+    "tests": [
+      {
+        "input": "",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "lang": "c",
+    "file": "c/network.c",
+    "verdict": "ACCEPTED",
+    "tests": [
+      {
+        "input": "",
+        "expected": "blocked\n"
+      }
+    ]
+  },
+  {
+    "lang": "c",
+    "file": "c/write_root.c",
+    "verdict": "ACCEPTED",
+    "tests": [
+      {
+        "input": "",
+        "expected": "/home/runner/x EROFS\n/etc/x EROFS\n/usr/bin/x EROFS\n/dev/shm/x ENOENT\n"
+      }
+    ]
+  },
+  {
+    "name": "python/slow_tests.py (8 s total)",
+    "lang": "python",
+    "file": "python/slow_tests.py",
+    "verdict": "TOTAL_TIMEOUT",
+    "total_timeout": 8,
+    "tests": [
+      {
+        "input": "",
+        "expected": ""
+      },
+      {
+        "input": "",
+        "expected": ""
+      },
+      {
+        "input": "",
+        "expected": ""
+      },
+      {
+        "input": "",
+        "expected": ""
+      },
+      {
+        "input": "",
+        "expected": ""
+      },
+      {
+        "input": "",
+        "expected": ""
+      },
+      {
+        "input": "",
+        "expected": ""
+      },
+      {
+        "input": "",
+        "expected": ""
+      }
+    ]
+  }
+]

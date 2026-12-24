@@ -1,0 +1,502 @@
+[
+  {
+    "set": "java",
+    "language": "java",
+    "exit_code": 0,
+    "seconds": 4.8,
+    "submissions": {
+      "independent": {
+        "status": "PARSED",
+        "tokens": 34,
+        "syntax_errors": 0,
+        "first_error": null
+      },
+      "original": {
+        "status": "PARSED",
+        "tokens": 72,
+        "syntax_errors": 0,
+        "first_error": null
+      },
+      "renamed": {
+        "status": "PARSED",
+        "tokens": 72,
+        "syntax_errors": 0,
+        "first_error": null
+      }
+    },
+    "pairs": [
+      {
+        "first": "independent",
+        "second": "original",
+        "avg": 0.0,
+        "max": 0.0,
+        "matches": []
+      },
+      {
+        "first": "independent",
+        "second": "renamed",
+        "avg": 0.0,
+        "max": 0.0,
+        "matches": []
+      },
+      {
+        "first": "original",
+        "second": "renamed",
+        "avg": 1.0,
+        "max": 1.0,
+        "matches": [
+          {
+            "first": {
+              "file": "original/Main.java",
+              "lines": [
+                1,
+                49
+              ]
+            },
+            "second": {
+              "file": "renamed/Main.java",
+              "lines": [
+                1,
+                49
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "set": "cpp",
+    "language": "cpp",
+    "exit_code": 0,
+    "seconds": 5.2,
+    "submissions": {
+      "independent": {
+        "status": "PARSED",
+        "tokens": 24,
+        "syntax_errors": 0,
+        "first_error": null
+      },
+      "original": {
+        "status": "PARSED",
+        "tokens": 71,
+        "syntax_errors": 0,
+        "first_error": null
+      },
+      "renamed": {
+        "status": "PARSED",
+        "tokens": 71,
+        "syntax_errors": 0,
+        "first_error": null
+      }
+    },
+    "pairs": [
+      {
+        "first": "independent",
+        "second": "original",
+        "avg": 0.0,
+        "max": 0.0,
+        "matches": []
+      },
+      {
+        "first": "independent",
+        "second": "renamed",
+        "avg": 0.0,
+        "max": 0.0,
+        "matches": []
+      },
+      {
+        "first": "original",
+        "second": "renamed",
+        "avg": 1.0,
+        "max": 1.0,
+        "matches": [
+          {
+            "first": {
+              "file": "original/main.cpp",
+              "lines": [
+                5,
+                48
+              ]
+            },
+            "second": {
+              "file": "renamed/main.cpp",
+              "lines": [
+                5,
+                48
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "set": "c",
+    "language": "c",
+    "exit_code": 0,
+    "seconds": 5.1,
+    "submissions": {
+      "independent": {
+        "status": "PARSED",
+        "tokens": 38,
+        "syntax_errors": 0,
+        "first_error": null
+      },
+      "original": {
+        "status": "PARSED",
+        "tokens": 79,
+        "syntax_errors": 0,
+        "first_error": null
+      },
+      "renamed": {
+        "status": "PARSED",
+        "tokens": 79,
+        "syntax_errors": 0,
+        "first_error": null
+      }
+    },
+    "pairs": [
+      {
+        "first": "independent",
+        "second": "original",
+        "avg": 0.0,
+        "max": 0.0,
+        "matches": []
+      },
+      {
+        "first": "independent",
+        "second": "renamed",
+        "avg": 0.0,
+        "max": 0.0,
+        "matches": []
+      },
+      {
+        "first": "original",
+        "second": "renamed",
+        "avg": 1.0,
+        "max": 1.0,
+        "matches": [
+          {
+            "first": {
+              "file": "original/main.c",
+              "lines": [
+                3,
+                46
+              ]
+            },
+            "second": {
+              "file": "renamed/main.c",
+              "lines": [
+                3,
+                46
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "set": "csharp",
+    "language": "csharp",
+    "exit_code": 0,
+    "seconds": 4.9,
+    "submissions": {
+      "independent": {
+        "status": "PARSED",
+        "tokens": 26,
+        "syntax_errors": 0,
+        "first_error": null
+      },
+      "original": {
+        "status": "PARSED",
+        "tokens": 69,
+        "syntax_errors": 0,
+        "first_error": null
+      },
+      "renamed": {
+        "status": "PARSED",
+        "tokens": 69,
+        "syntax_errors": 0,
+        "first_error": null
+      }
+    },
+    "pairs": [
+      {
+        "first": "independent",
+        "second": "original",
+        "avg": 0.0,
+        "max": 0.0,
+        "matches": []
+      },
+      {
+        "first": "independent",
+        "second": "renamed",
+        "avg": 0.0,
+        "max": 0.0,
+        "matches": []
+      },
+      {
+        "first": "original",
+        "second": "renamed",
+        "avg": 1.0,
+        "max": 1.0,
+        "matches": [
+          {
+            "first": {
+              "file": "original/Program.cs",
+              "lines": [
+                1,
+                48
+              ]
+            },
+            "second": {
+              "file": "renamed/Program.cs",
+              "lines": [
+                1,
+                48
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "set": "python3",
+    "language": "python3",
+    "exit_code": 0,
+    "seconds": 4.0,
+    "submissions": {
+      "independent": {
+        "status": "PARSED",
+        "tokens": 18,
+        "syntax_errors": 0,
+        "first_error": null
+      },
+      "original": {
+        "status": "PARSED",
+        "tokens": 68,
+        "syntax_errors": 0,
+        "first_error": null
+      },
+      "renamed": {
+        "status": "PARSED",
+        "tokens": 68,
+        "syntax_errors": 0,
+        "first_error": null
+      }
+    },
+    "pairs": [
+      {
+        "first": "independent",
+        "second": "original",
+        "avg": 0.0,
+        "max": 0.0,
+        "matches": []
+      },
+      {
+        "first": "independent",
+        "second": "renamed",
+        "avg": 0.0,
+        "max": 0.0,
+        "matches": []
+      },
+      {
+        "first": "original",
+        "second": "renamed",
+        "avg": 1.0,
+        "max": 1.0,
+        "matches": [
+          {
+            "first": {
+              "file": "original/main.py",
+              "lines": [
+                1,
+                41
+              ]
+            },
+            "second": {
+              "file": "renamed/main.py",
+              "lines": [
+                1,
+                41
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "set": "newer-csharp",
+    "language": "csharp",
+    "exit_code": 0,
+    "seconds": 4.5,
+    "submissions": {
+      "new_syntax": {
+        "status": "CANNOT_PARSE",
+        "tokens": null,
+        "syntax_errors": 6,
+        "first_error": "line 4:20 mismatched input '(' expecting {'where', '{', ':', '<'}"
+      },
+      "old_renamed": {
+        "status": "PARSED",
+        "tokens": 69,
+        "syntax_errors": 0,
+        "first_error": null
+      },
+      "old_syntax": {
+        "status": "PARSED",
+        "tokens": 69,
+        "syntax_errors": 0,
+        "first_error": null
+      }
+    },
+    "pairs": [
+      {
+        "first": "old_renamed",
+        "second": "old_syntax",
+        "avg": 1.0,
+        "max": 1.0,
+        "matches": [
+          {
+            "first": {
+              "file": "old_renamed/Program.cs",
+              "lines": [
+                1,
+                48
+              ]
+            },
+            "second": {
+              "file": "old_syntax/Program.cs",
+              "lines": [
+                1,
+                48
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "set": "newer-cpp",
+    "language": "cpp",
+    "exit_code": 0,
+    "seconds": 4.4,
+    "submissions": {
+      "new_syntax": {
+        "status": "CANNOT_PARSE",
+        "tokens": null,
+        "syntax_errors": 8,
+        "first_error": "line 12:19 no viable alternative at input 'structPoint{intx,y;autooperator<=>'"
+      },
+      "old_renamed": {
+        "status": "PARSED",
+        "tokens": 71,
+        "syntax_errors": 0,
+        "first_error": null
+      },
+      "old_syntax": {
+        "status": "PARSED",
+        "tokens": 71,
+        "syntax_errors": 0,
+        "first_error": null
+      }
+    },
+    "pairs": [
+      {
+        "first": "old_renamed",
+        "second": "old_syntax",
+        "avg": 1.0,
+        "max": 1.0,
+        "matches": [
+          {
+            "first": {
+              "file": "old_renamed/main.cpp",
+              "lines": [
+                5,
+                48
+              ]
+            },
+            "second": {
+              "file": "old_syntax/main.cpp",
+              "lines": [
+                5,
+                48
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "set": "newer-python3",
+    "language": "python3",
+    "exit_code": 0,
+    "seconds": 4.1,
+    "submissions": {
+      "new_syntax": {
+        "status": "PARSED_WITH_ERRORS",
+        "tokens": 25,
+        "syntax_errors": 22,
+        "first_error": "line 3:5 no viable alternative at input 'Number'"
+      },
+      "old_renamed": {
+        "status": "PARSED",
+        "tokens": 68,
+        "syntax_errors": 0,
+        "first_error": null
+      },
+      "old_syntax": {
+        "status": "PARSED",
+        "tokens": 68,
+        "syntax_errors": 0,
+        "first_error": null
+      }
+    },
+    "pairs": [
+      {
+        "first": "new_syntax",
+        "second": "old_renamed",
+        "avg": 0.0,
+        "max": 0.0,
+        "matches": []
+      },
+      {
+        "first": "new_syntax",
+        "second": "old_syntax",
+        "avg": 0.0,
+        "max": 0.0,
+        "matches": []
+      },
+      {
+        "first": "old_renamed",
+        "second": "old_syntax",
+        "avg": 1.0,
+        "max": 1.0,
+        "matches": [
+          {
+            "first": {
+              "file": "old_renamed/main.py",
+              "lines": [
+                1,
+                41
+              ]
+            },
+            "second": {
+              "file": "old_syntax/main.py",
+              "lines": [
+                1,
+                41
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

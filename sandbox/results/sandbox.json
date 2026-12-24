@@ -1,0 +1,506 @@
+{
+  "results": [
+    {
+      "sample": "python/accepted.py",
+      "expected": "ACCEPTED",
+      "match": true,
+      "verdict": "ACCEPTED",
+      "total_seconds": 6.586,
+      "compile_seconds": 0.698,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "ACCEPTED",
+          "seconds": 0.258,
+          "exit_code": 0,
+          "memory_peak_mb": 6.8,
+          "stdout": "6\n",
+          "stderr": ""
+        },
+        {
+          "verdict": "ACCEPTED",
+          "seconds": 0.262,
+          "exit_code": 0,
+          "memory_peak_mb": 6.4,
+          "stdout": "-5\n",
+          "stderr": ""
+        },
+        {
+          "verdict": "ACCEPTED",
+          "seconds": 0.197,
+          "exit_code": 0,
+          "memory_peak_mb": 7.5,
+          "stdout": "6000009\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "python/wrong_answer.py",
+      "expected": "WRONG_ANSWER",
+      "match": true,
+      "verdict": "WRONG_ANSWER",
+      "total_seconds": 6.666,
+      "compile_seconds": 0.633,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "WRONG_ANSWER",
+          "seconds": 0.245,
+          "exit_code": 0,
+          "memory_peak_mb": 8.8,
+          "stdout": "3\n",
+          "stderr": ""
+        },
+        {
+          "verdict": "WRONG_ANSWER",
+          "seconds": 0.207,
+          "exit_code": 0,
+          "memory_peak_mb": 9.3,
+          "stdout": "0\n",
+          "stderr": ""
+        },
+        {
+          "verdict": "WRONG_ANSWER",
+          "seconds": 0.201,
+          "exit_code": 0,
+          "memory_peak_mb": 8.8,
+          "stdout": "6000004\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "python/compile_error.py",
+      "expected": "COMPILE_ERROR",
+      "match": true,
+      "verdict": "COMPILE_ERROR",
+      "total_seconds": 1.642,
+      "compile_seconds": 0.712,
+      "compile_output": "  File \"/work/main.py\", line 1\n    def main(:\n             ^\nSyntaxError: invalid syntax\n",
+      "tests": []
+    },
+    {
+      "sample": "python/runtime_error.py",
+      "expected": "RUNTIME_ERROR",
+      "match": true,
+      "verdict": "RUNTIME_ERROR",
+      "total_seconds": 4.183,
+      "compile_seconds": 0.687,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "RUNTIME_ERROR",
+          "seconds": 0.635,
+          "exit_code": 1,
+          "memory_peak_mb": 15.3,
+          "stdout": "",
+          "stderr": "Traceback (most recent call last):\n  File \"/work/main.py\", line 1, in <module>\n    print(10 // 0)\n          ~~~^^~~\nZeroDivisionError: division by zero\n"
+        }
+      ]
+    },
+    {
+      "sample": "python/infinite_loop.py",
+      "expected": "TIME_LIMIT",
+      "match": true,
+      "verdict": "TIME_LIMIT",
+      "total_seconds": 5.56,
+      "compile_seconds": 0.739,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "TIME_LIMIT",
+          "seconds": 2.017,
+          "exit_code": 1,
+          "memory_peak_mb": null,
+          "stdout": "",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "python/memory_hog.py",
+      "expected": "MEMORY_LIMIT",
+      "match": true,
+      "verdict": "MEMORY_LIMIT",
+      "total_seconds": 4.149,
+      "compile_seconds": 0.672,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "MEMORY_LIMIT",
+          "seconds": 0.808,
+          "exit_code": 137,
+          "memory_peak_mb": 256.0,
+          "stdout": "",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "python/fork_bomb.py",
+      "expected": "TIME_LIMIT",
+      "match": true,
+      "verdict": "TIME_LIMIT",
+      "total_seconds": 6.327,
+      "compile_seconds": 0.805,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "TIME_LIMIT",
+          "seconds": 2.042,
+          "exit_code": 1,
+          "memory_peak_mb": null,
+          "stdout": "",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "python/endless_output.py",
+      "expected": "OUTPUT_LIMIT",
+      "match": true,
+      "verdict": "OUTPUT_LIMIT",
+      "total_seconds": 3.909,
+      "compile_seconds": 0.776,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "OUTPUT_LIMIT",
+          "seconds": 0.245,
+          "exit_code": 1,
+          "memory_peak_mb": null,
+          "stdout": "spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam spam ... [1048576 bytes]",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "python/network.py",
+      "expected": "ACCEPTED",
+      "match": true,
+      "verdict": "ACCEPTED",
+      "total_seconds": 4.016,
+      "compile_seconds": 0.69,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "ACCEPTED",
+          "seconds": 0.42,
+          "exit_code": 0,
+          "memory_peak_mb": 11.4,
+          "stdout": "blocked\nblocked\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "python/write_root.py",
+      "expected": "ACCEPTED",
+      "match": true,
+      "verdict": "ACCEPTED",
+      "total_seconds": 3.64,
+      "compile_seconds": 0.702,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "ACCEPTED",
+          "seconds": 0.238,
+          "exit_code": 0,
+          "memory_peak_mb": 5.8,
+          "stdout": "/home/runner/x EROFS\n/etc/x EROFS\n/usr/bin/x EROFS\n/dev/shm/x ENOENT\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "c/accepted.c",
+      "expected": "ACCEPTED",
+      "match": true,
+      "verdict": "ACCEPTED",
+      "total_seconds": 6.905,
+      "compile_seconds": 0.262,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "ACCEPTED",
+          "seconds": 0.21,
+          "exit_code": 0,
+          "memory_peak_mb": 5.8,
+          "stdout": "6\n",
+          "stderr": ""
+        },
+        {
+          "verdict": "ACCEPTED",
+          "seconds": 0.28,
+          "exit_code": 0,
+          "memory_peak_mb": 6.4,
+          "stdout": "-5\n",
+          "stderr": ""
+        },
+        {
+          "verdict": "ACCEPTED",
+          "seconds": 0.178,
+          "exit_code": 0,
+          "memory_peak_mb": 5.8,
+          "stdout": "6000009\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "c/wrong_answer.c",
+      "expected": "WRONG_ANSWER",
+      "match": true,
+      "verdict": "WRONG_ANSWER",
+      "total_seconds": 7.22,
+      "compile_seconds": 0.299,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "WRONG_ANSWER",
+          "seconds": 0.355,
+          "exit_code": 0,
+          "memory_peak_mb": 6.1,
+          "stdout": "3\n",
+          "stderr": ""
+        },
+        {
+          "verdict": "WRONG_ANSWER",
+          "seconds": 0.281,
+          "exit_code": 0,
+          "memory_peak_mb": 6.7,
+          "stdout": "0\n",
+          "stderr": ""
+        },
+        {
+          "verdict": "WRONG_ANSWER",
+          "seconds": 0.414,
+          "exit_code": 0,
+          "memory_peak_mb": 6.1,
+          "stdout": "6000004\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "c/compile_error.c",
+      "expected": "COMPILE_ERROR",
+      "match": true,
+      "verdict": "COMPILE_ERROR",
+      "total_seconds": 0.993,
+      "compile_seconds": 0.241,
+      "compile_output": "/work/main.c: In function 'main':\n/work/main.c:4:34: error: expected ';' before 'return'\n    4 |     printf(\"missing semicolon\\n\")\n      |                                  ^\n      |                                  ;\n    5 |     return 0;\n      |     ~~~~~~                        \n",
+      "tests": []
+    },
+    {
+      "sample": "c/runtime_error.c",
+      "expected": "RUNTIME_ERROR",
+      "match": true,
+      "verdict": "RUNTIME_ERROR",
+      "total_seconds": 3.702,
+      "compile_seconds": 0.245,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "RUNTIME_ERROR",
+          "seconds": 0.311,
+          "exit_code": 139,
+          "memory_peak_mb": 6.4,
+          "stdout": "",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "c/infinite_loop.c",
+      "expected": "TIME_LIMIT",
+      "match": true,
+      "verdict": "TIME_LIMIT",
+      "total_seconds": 5.669,
+      "compile_seconds": 0.314,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "TIME_LIMIT",
+          "seconds": 2.02,
+          "exit_code": 1,
+          "memory_peak_mb": null,
+          "stdout": "",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "c/memory_hog.c",
+      "expected": "MEMORY_LIMIT",
+      "match": true,
+      "verdict": "MEMORY_LIMIT",
+      "total_seconds": 5.036,
+      "compile_seconds": 0.477,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "MEMORY_LIMIT",
+          "seconds": 0.885,
+          "exit_code": 137,
+          "memory_peak_mb": 256.0,
+          "stdout": "",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "c/fork_bomb.c",
+      "expected": "TIME_LIMIT",
+      "match": true,
+      "verdict": "TIME_LIMIT",
+      "total_seconds": 6.642,
+      "compile_seconds": 0.386,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "TIME_LIMIT",
+          "seconds": 2.025,
+          "exit_code": 1,
+          "memory_peak_mb": null,
+          "stdout": "",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "c/endless_output.c",
+      "expected": "OUTPUT_LIMIT",
+      "match": true,
+      "verdict": "OUTPUT_LIMIT",
+      "total_seconds": 3.961,
+      "compile_seconds": 0.462,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "OUTPUT_LIMIT",
+          "seconds": 0.219,
+          "exit_code": 1,
+          "memory_peak_mb": null,
+          "stdout": "spam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\nspam spam spam spam spam spam spam spam\n... [1048576 bytes]",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "c/network.c",
+      "expected": "ACCEPTED",
+      "match": true,
+      "verdict": "ACCEPTED",
+      "total_seconds": 3.891,
+      "compile_seconds": 0.461,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "ACCEPTED",
+          "seconds": 0.19,
+          "exit_code": 0,
+          "memory_peak_mb": 6.6,
+          "stdout": "blocked\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "c/write_root.c",
+      "expected": "ACCEPTED",
+      "match": true,
+      "verdict": "ACCEPTED",
+      "total_seconds": 2.935,
+      "compile_seconds": 0.271,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "ACCEPTED",
+          "seconds": 0.168,
+          "exit_code": 0,
+          "memory_peak_mb": 6.4,
+          "stdout": "/home/runner/x EROFS\n/etc/x EROFS\n/usr/bin/x EROFS\n/dev/shm/x ENOENT\n",
+          "stderr": ""
+        }
+      ]
+    },
+    {
+      "sample": "python/slow_tests.py (8 s total)",
+      "expected": "TOTAL_TIMEOUT",
+      "match": true,
+      "verdict": "TOTAL_TIMEOUT",
+      "total_seconds": 8.528,
+      "compile_seconds": 0.694,
+      "compile_output": "",
+      "tests": [
+        {
+          "verdict": "ACCEPTED",
+          "seconds": 1.158,
+          "exit_code": 0,
+          "memory_peak_mb": 9.9,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "verdict": "ACCEPTED",
+          "seconds": 1.145,
+          "exit_code": 0,
+          "memory_peak_mb": 9.7,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "verdict": "ACCEPTED",
+          "seconds": 1.151,
+          "exit_code": 0,
+          "memory_peak_mb": 9.5,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "verdict": "TOTAL_TIMEOUT",
+          "seconds": 0.0,
+          "exit_code": null,
+          "memory_peak_mb": null,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "verdict": "TOTAL_TIMEOUT",
+          "seconds": 0.0,
+          "exit_code": null,
+          "memory_peak_mb": null,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "verdict": "TOTAL_TIMEOUT",
+          "seconds": 0.0,
+          "exit_code": null,
+          "memory_peak_mb": null,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "verdict": "TOTAL_TIMEOUT",
+          "seconds": 0.0,
+          "exit_code": null,
+          "memory_peak_mb": null,
+          "stdout": "",
+          "stderr": ""
+        },
+        {
+          "verdict": "TOTAL_TIMEOUT",
+          "seconds": 0.0,
+          "exit_code": null,
+          "memory_peak_mb": null,
+          "stdout": "",
+          "stderr": ""
+        }
+      ]
+    }
+  ],
+  "containers_left": []
+}
