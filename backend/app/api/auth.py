@@ -1,67 +1,83 @@
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, HTTPException, Response
 
-from database import get_db
-from models import User
-from schemas import RegisterIn, RoleIn, TokenOut, UserOut
-from security import (
-    create_token,
-    get_current_user,
-    hash_password,
-    require_role,
-    verify_password,
-)
+from app.api.deps import SESSION_COOKIE, CurrentUser, Db, Ip, MaybeSession
+from app.core.config import settings
+from app.core.security import revoke_token
+from app.models import User
+from app.schemas.user import LoginIn, PasswordIn, ProfileIn, RegisterIn, UserOut
+from app.services import audit
+from app.services import auth as auth_service
+from app.services import users as user_service
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-@router.post("/auth/register", response_model=UserOut, status_code=201)
-def register(data: RegisterIn, db: Session = Depends(get_db)):
-    email = data.email.lower()
-    if db.scalar(select(User).where(User.email == email)):
-        raise HTTPException(status_code=409, detail="Email already registered")
-    # สมัครเองได้เฉพาะ student เท่านั้น (teacher/admin ต้องให้แอดมินเปลี่ยนให้)
-    user = User(
-        email=email,
-        password_hash=hash_password(data.password),
-        full_name=data.full_name,
-        role="student",
+def set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=settings.session_minutes * 60,
+        path="/api",
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="strict",
     )
-    db.add(user)
+
+
+@router.post("/register", response_model=UserOut, status_code=201)
+def register(data: RegisterIn, db: Db):
+    # สมัครเองได้เฉพาะ student ส่วน teacher และ admin ต้องให้ admin เปลี่ยนให้
+    try:
+        return user_service.create_user(db, data, role="student")
+    except user_service.EmailTaken:
+        raise HTTPException(409, "อีเมลนี้มีบัญชีอยู่แล้ว") from None
+
+
+@router.post("/login", response_model=UserOut)
+def login(data: LoginIn, response: Response, db: Db, ip: Ip):
+    try:
+        user, token = auth_service.login(db, data.email, data.password, ip)
+    except auth_service.BadCredentials:
+        raise HTTPException(401, "อีเมลหรือรหัสผ่านไม่ถูกต้อง") from None
+    except auth_service.AccountDisabled:
+        raise HTTPException(403, "บัญชีนี้ถูกปิดใช้งาน กรุณาติดต่อผู้ดูแลระบบ") from None
+    set_session_cookie(response, token)
+    return user
+
+
+@router.post("/logout", status_code=204)
+def logout(response: Response, session: MaybeSession, db: Db, ip: Ip) -> None:
+    if session:
+        revoke_token(session)
+        if db.get(User, session.user_id):
+            audit.record(db, audit.Action.LOGOUT, ip=ip, actor_id=session.user_id)
+            db.commit()
+    response.delete_cookie(
+        SESSION_COOKIE, path="/api", httponly=True,
+        secure=settings.cookie_secure, samesite="strict",
+    )
+
+
+@router.get("/me", response_model=UserOut)
+def me(user: CurrentUser):
+    return user
+
+
+@router.patch("/me", response_model=UserOut)
+def update_profile(data: ProfileIn, user: CurrentUser, db: Db):
+    user.full_name = data.full_name
     db.commit()
-    db.refresh(user)
     return user
 
 
-@router.post("/auth/login", response_model=TokenOut)
-def login(
-    form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
-):
-    # ช่อง username ในฟอร์มคืออีเมล
-    user = db.scalar(select(User).where(User.email == form.username.lower()))
-    if user is None or not verify_password(form.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Incorrect email or password")
-    return TokenOut(access_token=create_token(user))
-
-
-@router.get("/auth/me", response_model=UserOut)
-def me(user: User = Depends(get_current_user)):
-    return user
-
-
-@router.patch("/users/{user_id}/role", response_model=UserOut)
-def set_role(
-    user_id: int,
-    data: RoleIn,
-    db: Session = Depends(get_db),
-    _admin: User = Depends(require_role("admin")),
-):
-    user = db.get(User, user_id)
-    if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
-    user.role = data.role
-    db.commit()
-    db.refresh(user)
-    return user
+@router.post("/password", status_code=204)
+def change_password(
+    data: PasswordIn, response: Response, user: CurrentUser, db: Db, ip: Ip
+) -> None:
+    try:
+        token = auth_service.change_password(
+            db, user, data.current_password, data.new_password, ip
+        )
+    except auth_service.BadCredentials:
+        raise HTTPException(400, "รหัสผ่านปัจจุบันไม่ถูกต้อง") from None
+    set_session_cookie(response, token)

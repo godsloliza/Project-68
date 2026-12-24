@@ -1,0 +1,34 @@
+from pathlib import Path
+
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    # hide_input_in_errors: ถ้าค่าผิด ข้อความ error ต้องไม่พิมพ์ค่าลับออกมา
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
+
+    secret_key: SecretStr
+    database_url: SecretStr
+    redis_url: SecretStr
+    allowed_origins: list[str]
+    cookie_secure: bool = False
+    session_minutes: int = 60 * 8
+
+    @field_validator("secret_key")
+    @classmethod
+    def secret_key_is_strong(cls, value: SecretStr) -> SecretStr:
+        key = value.get_secret_value()
+        if len(key) < 32 or len(set(key)) < 12:
+            raise ValueError("SECRET_KEY must be a random value of at least 32 characters")
+        return value
+
+
+settings = Settings()

@@ -1,0 +1,66 @@
+"""จำกัดจำนวนครั้งที่ลองผิดด้วยตัวนับใน Redis
+
+นับก่อนตรวจรหัสผ่านเสมอ คำขอที่ส่งมาพร้อมกันจำนวนมากจึงหลบตัวนับไม่ได้
+"""
+import hashlib
+from dataclasses import dataclass
+
+from app.core.redis import redis_client
+
+WINDOW_SECONDS = 15 * 60
+
+_count = redis_client.register_script("""
+local n = redis.call('INCR', KEYS[1])
+if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+return {n, redis.call('TTL', KEYS[1])}
+""")
+_uncount = redis_client.register_script("""
+if redis.call('EXISTS', KEYS[1]) == 1 then return redis.call('DECR', KEYS[1]) end
+return 0
+""")
+
+
+class TooManyAttempts(Exception):
+    def __init__(self, retry_after: int, first: bool):
+        self.retry_after = max(retry_after, 1)
+        self.first = first  # ครั้งแรกที่เกิน ใช้เพื่อบันทึก audit เพียงครั้งเดียว
+
+
+@dataclass(frozen=True)
+class Limit:
+    key: str
+    maximum: int
+    reset_on_success: bool = True
+
+
+def attempt(limits: list[Limit]) -> None:
+    for limit in limits:
+        count, ttl = _count(keys=[limit.key], args=[WINDOW_SECONDS])
+        if count > limit.maximum:
+            raise TooManyAttempts(ttl, first=count == limit.maximum + 1)
+
+
+def succeeded(limits: list[Limit]) -> None:
+    for limit in limits:
+        if limit.reset_on_success:
+            redis_client.delete(limit.key)
+        else:
+            _uncount(keys=[limit.key])
+
+
+def login_limits(email: str, ip: str) -> list[Limit]:
+    account = hashlib.sha256(email.encode()).hexdigest()
+    return [
+        Limit(f"limit:login:{account}:{ip}", 5),
+        Limit(f"limit:login-account:{account}", 30),
+        # ห้องเรียนมักใช้ IP เดียวกัน จึงตั้งไว้สูงกว่า
+        Limit(f"limit:login-ip:{ip}", 100, reset_on_success=False),
+    ]
+
+
+def password_limits(user_id: int) -> list[Limit]:
+    return [Limit(f"limit:password:{user_id}", 5)]
+
+
+def join_limits(user_id: int) -> list[Limit]:
+    return [Limit(f"limit:join:{user_id}", 10)]

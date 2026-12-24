@@ -1,17 +1,9 @@
 from datetime import datetime
-from sqlalchemy import ForeignKey, String, Text, Boolean, Integer, DateTime, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from database import Base
 
+from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy.orm import Mapped, mapped_column
 
-class User(Base):
-    __tablename__ = "users"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    email: Mapped[str] = mapped_column(String(255), unique=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
-    full_name: Mapped[str] = mapped_column(String(255))
-    role: Mapped[str] = mapped_column(String(20), default="student")  # student / teacher / admin
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+from app.core.database import Base
 
 
 class Course(Base):
@@ -19,8 +11,8 @@ class Course(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(20))
     name: Mapped[str] = mapped_column(String(255))
-    teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    problems: Mapped[list["Problem"]] = relationship(back_populates="course")
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    join_code: Mapped[str] = mapped_column(String(16), unique=True)
 
 
 class Enrollment(Base):
@@ -28,40 +20,41 @@ class Enrollment(Base):
     __table_args__ = (UniqueConstraint("course_id", "user_id"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"))
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
 
 
-class Problem(Base):
-    __tablename__ = "problems"
+class Assignment(Base):
+    __tablename__ = "assignments"
     id: Mapped[int] = mapped_column(primary_key=True)
-    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"))
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), index=True)
     title: Mapped[str] = mapped_column(String(255))
     description: Mapped[str] = mapped_column(Text)
-    allowed_languages: Mapped[str] = mapped_column(String(100), default="python,cpp,java")
-    time_limit_ms: Mapped[int] = mapped_column(Integer, default=1000)
-    memory_limit_mb: Mapped[int] = mapped_column(Integer, default=256)
-    deadline: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    course: Mapped["Course"] = relationship(back_populates="problems")
-    test_cases: Mapped[list["TestCase"]] = relationship(back_populates="problem")
+    allowed_languages: Mapped[str] = mapped_column(String(100))  # คั่นด้วย , เช่น python,cpp
+    time_limit_ms: Mapped[int] = mapped_column(default=1000)
+    memory_limit_mb: Mapped[int] = mapped_column(default=256)
+    deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class TestCase(Base):
     __tablename__ = "test_cases"
+    __test__ = False  # ไม่ใช่คลาสทดสอบของ pytest
     id: Mapped[int] = mapped_column(primary_key=True)
-    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"))
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("assignments.id"), index=True)
     input_data: Mapped[str] = mapped_column(Text)
     expected_output: Mapped[str] = mapped_column(Text)
-    is_hidden: Mapped[bool] = mapped_column(Boolean, default=False)
-    problem: Mapped["Problem"] = relationship(back_populates="test_cases")
+    is_hidden: Mapped[bool] = mapped_column(default=False)
 
 
 class Submission(Base):
     __tablename__ = "submissions"
     id: Mapped[int] = mapped_column(primary_key=True)
-    problem_id: Mapped[int] = mapped_column(ForeignKey("problems.id"))
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("assignments.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     language: Mapped[str] = mapped_column(String(20))
     code: Mapped[str] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(String(30), default="pending")  # pending / accepted / wrong_answer / time_limit / compile_error
-    score: Mapped[int] = mapped_column(Integer, default=0)
-    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # pending / accepted / wrong_answer / time_limit / compile_error
+    status: Mapped[str] = mapped_column(String(30), default="pending")
+    score: Mapped[int] = mapped_column(default=0)
+    submitted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

@@ -1,188 +1,93 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 
-from course_schemas import (
-    CourseIn, CourseOut, ProblemIn, ProblemOut, TestCaseIn, TestCaseOut,
+from app.api.deps import CurrentUser, Db, Paging, Student, Teacher
+from app.models import Assignment, TestCase
+from app.schemas.common import Page
+from app.schemas.course import (
+    AssignmentIn,
+    AssignmentOut,
+    CourseIn,
+    CourseOut,
+    JoinIn,
+    TestCaseIn,
+    TestCaseOut,
 )
-from database import get_db
-from models import Course, Enrollment, Problem, TestCase, User
-from security import get_current_user, require_role
+from app.services import courses as service
+from app.services import rate_limit
+from app.services.pagination import paginate
 
-router = APIRouter(prefix="/api")
-
-
-def get_course_or_404(db: Session, course_id: int) -> Course:
-    course = db.get(Course, course_id)
-    if course is None:
-        raise HTTPException(status_code=404, detail="Course not found")
-    return course
-
-
-def can_manage(user: User, course: Course) -> bool:
-    return user.role == "admin" or course.teacher_id == user.id
-
-
-def can_view(db: Session, user: User, course: Course) -> bool:
-    if can_manage(user, course):
-        return True
-    enrolled = db.scalar(
-        select(Enrollment).where(
-            Enrollment.course_id == course.id, Enrollment.user_id == user.id
-        )
-    )
-    return enrolled is not None
-
-
-def get_problem_or_404(db: Session, problem_id: int) -> Problem:
-    problem = db.get(Problem, problem_id)
-    if problem is None:
-        raise HTTPException(status_code=404, detail="Problem not found")
-    return problem
+router = APIRouter(prefix="/api", tags=["courses"])
 
 
 # ---------- รายวิชา ----------
 
 @router.post("/courses", response_model=CourseOut, status_code=201)
-def create_course(
-    data: CourseIn,
-    db: Session = Depends(get_db),
-    user: User = Depends(require_role("teacher", "admin")),
-):
-    course = Course(code=data.code, name=data.name, teacher_id=user.id)
-    db.add(course)
-    db.commit()
-    db.refresh(course)
-    return course
+def create_course(data: CourseIn, user: Teacher, db: Db):
+    return service.course_out(user, service.create_course(db, user, data))
 
 
-@router.get("/courses", response_model=list[CourseOut])
-def list_courses(
-    db: Session = Depends(get_db), user: User = Depends(get_current_user)
-):
-    if user.role == "admin":
-        stmt = select(Course)
-    elif user.role == "teacher":
-        stmt = select(Course).where(Course.teacher_id == user.id)
-    else:
-        stmt = (
-            select(Course)
-            .join(Enrollment, Enrollment.course_id == Course.id)
-            .where(Enrollment.user_id == user.id)
-        )
-    return list(db.scalars(stmt))
+@router.get("/courses", response_model=Page[CourseOut])
+def list_courses(user: CurrentUser, db: Db, page: Paging):
+    items, total = paginate(db, service.visible_courses(user), page)
+    return {
+        "items": [service.course_out(user, course) for course in items],
+        "total": total, **page.model_dump(),
+    }
 
 
-
-@router.post("/courses/{course_id}/enroll", status_code=201)
-def enroll(
-    course_id: int,
-    db: Session = Depends(get_db),
-    user: User = Depends(require_role("student")),
-):
-    course = get_course_or_404(db, course_id)
-    exists = db.scalar(
-        select(Enrollment).where(
-            Enrollment.course_id == course.id, Enrollment.user_id == user.id
-        )
-    )
-    if exists:
-        raise HTTPException(status_code=409, detail="Already enrolled")
-    db.add(Enrollment(course_id=course.id, user_id=user.id))
-    db.commit()
-    return {"detail": "Enrolled"}
+@router.post("/courses/join", response_model=CourseOut, status_code=201)
+def join_course(data: JoinIn, user: Student, db: Db):
+    limits = rate_limit.join_limits(user.id)
+    rate_limit.attempt(limits)
+    try:
+        course = service.join_course(db, user, data.join_code)
+    except service.NotFound:
+        raise HTTPException(404, "ไม่พบรหัสเข้าร่วมวิชานี้") from None
+    except service.AlreadyEnrolled:
+        raise HTTPException(409, "คุณอยู่ในวิชานี้แล้ว") from None
+    rate_limit.succeeded(limits)
+    return service.course_out(user, course)
 
 
-# ---------- โจทย์ ----------
+# ---------- งาน ----------
 
-@router.post(
-    "/courses/{course_id}/problems", response_model=ProblemOut, status_code=201
-)
-def create_problem(
-    course_id: int,
-    data: ProblemIn,
-    db: Session = Depends(get_db),
-    user: User = Depends(require_role("teacher", "admin")),
-):
-    course = get_course_or_404(db, course_id)
-    if not can_manage(user, course):
-        raise HTTPException(status_code=403, detail="Not your course")
-    problem = Problem(course_id=course.id, **data.model_dump())
-    db.add(problem)
-    db.commit()
-    db.refresh(problem)
-    return problem
+@router.post("/courses/{course_id}/assignments", response_model=AssignmentOut, status_code=201)
+def create_assignment(course_id: int, data: AssignmentIn, user: Teacher, db: Db):
+    course = service.get_course(db, user, course_id, manage=True)
+    return service.create_assignment(db, course, data)
 
 
-@router.get("/courses/{course_id}/problems", response_model=list[ProblemOut])
-def list_problems(
-    course_id: int,
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    course = get_course_or_404(db, course_id)
-    if not can_view(db, user, course):
-        raise HTTPException(status_code=403, detail="Permission denied")
-    return list(db.scalars(select(Problem).where(Problem.course_id == course.id)))
+@router.get("/courses/{course_id}/assignments", response_model=Page[AssignmentOut])
+def list_assignments(course_id: int, user: CurrentUser, db: Db, page: Paging):
+    course = service.get_course(db, user, course_id)
+    stmt = select(Assignment).where(Assignment.course_id == course.id).order_by(Assignment.id)
+    items, total = paginate(db, stmt, page)
+    return {"items": items, "total": total, **page.model_dump()}
 
 
-@router.get("/problems/{problem_id}", response_model=ProblemOut)
-def get_problem(
-    problem_id: int,
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    problem = get_problem_or_404(db, problem_id)
-    if not can_view(db, user, get_course_or_404(db, problem.course_id)):
-        raise HTTPException(status_code=403, detail="Permission denied")
-    return problem
+@router.get("/assignments/{assignment_id}", response_model=AssignmentOut)
+def get_assignment(assignment_id: int, user: CurrentUser, db: Db):
+    return service.get_assignment(db, user, assignment_id)[0]
 
 
 # ---------- test case ----------
 
 @router.post(
-    "/problems/{problem_id}/test-cases", response_model=TestCaseOut, status_code=201
+    "/assignments/{assignment_id}/test-cases", response_model=TestCaseOut, status_code=201
 )
-def create_test_case(
-    problem_id: int,
-    data: TestCaseIn,
-    db: Session = Depends(get_db),
-    user: User = Depends(require_role("teacher", "admin")),
-):
-    problem = get_problem_or_404(db, problem_id)
-    if not can_manage(user, get_course_or_404(db, problem.course_id)):
-        raise HTTPException(status_code=403, detail="Not your course")
-    tc = TestCase(problem_id=problem.id, **data.model_dump())
-    db.add(tc)
-    db.commit()
-    db.refresh(tc)
-    return tc
+def create_test_case(assignment_id: int, data: TestCaseIn, user: Teacher, db: Db):
+    assignment, _ = service.get_assignment(db, user, assignment_id, manage=True)
+    return service.create_test_case(db, assignment, data)
 
 
-@router.get("/problems/{problem_id}/test-cases", response_model=list[TestCaseOut])
-def list_test_cases(
-    problem_id: int,
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    problem = get_problem_or_404(db, problem_id)
-    course = get_course_or_404(db, problem.course_id)
-    if not can_view(db, user, course):
-        raise HTTPException(status_code=403, detail="Permission denied")
-
-    cases = list(
-        db.scalars(select(TestCase).where(TestCase.problem_id == problem.id))
-    )
-    if can_manage(user, course):
-        return cases
-    # นักศึกษา: เห็นรายละเอียดเฉพาะแบบเปิดเผย ส่วนแบบซ่อนไม่ส่งข้อมูลเลย
-    return [
-        TestCaseOut(
-            id=c.id,
-            problem_id=c.problem_id,
-            input_data=None if c.is_hidden else c.input_data,
-            expected_output=None if c.is_hidden else c.expected_output,
-            is_hidden=c.is_hidden,
-        )
-        for c in cases
-    ]
+@router.get("/assignments/{assignment_id}/test-cases", response_model=Page[TestCaseOut])
+def list_test_cases(assignment_id: int, user: CurrentUser, db: Db, page: Paging):
+    assignment, course = service.get_assignment(db, user, assignment_id)
+    stmt = select(TestCase).where(TestCase.assignment_id == assignment.id).order_by(TestCase.id)
+    items, total = paginate(db, stmt, page)
+    reveal = service.can_manage(user, course)
+    return {
+        "items": [service.test_case_out(case, reveal=reveal) for case in items],
+        "total": total, **page.model_dump(),
+    }

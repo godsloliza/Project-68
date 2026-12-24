@@ -1,63 +1,81 @@
-import os
-from datetime import datetime, timedelta, timezone
+"""รหัสผ่านและ session token"""
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.orm import Session
 
-from database import get_db
-from models import User
+from app.core.config import settings
+from app.core.redis import redis_client
 
-# ตอนใช้งานจริงต้องตั้ง SECRET_KEY เป็นค่าสุ่มยาว ๆ ผ่าน environment variable
-SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-change-me")
 ALGORITHM = "HS256"
-EXPIRE_MINUTES = 60 * 8
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+BCRYPT_ROUNDS = 12
+MAX_PASSWORD_BYTES = 72  # bcrypt รับได้ไม่เกินนี้
 
 
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(BCRYPT_ROUNDS)).decode()
 
 
-def verify_password(password: str, hashed: str) -> bool:
-    return bcrypt.checkpw(password.encode(), hashed.encode())
+# ใช้เทียบเมื่อไม่พบบัญชี เวลาตอบจะได้ไม่บอกว่าอีเมลใดมีอยู่ในระบบ
+_DUMMY_HASH = hash_password(uuid.uuid4().hex)
 
 
-def create_token(user: User) -> str:
+def verify_password(password: str, hashed: str | None) -> bool:
+    raw = password.encode()
+    too_long = len(raw) > MAX_PASSWORD_BYTES
+    matches = bcrypt.checkpw(raw[:MAX_PASSWORD_BYTES], (hashed or _DUMMY_HASH).encode())
+    return matches and hashed is not None and not too_long
+
+
+@dataclass(frozen=True)
+class SessionToken:
+    user_id: int
+    version: int
+    token_id: str
+    expires_at: datetime
+
+
+def create_token(user_id: int, version: int) -> str:
+    now = datetime.now(UTC)
     payload = {
-        "sub": str(user.id),
-        "role": user.role,
-        "exp": datetime.now(timezone.utc) + timedelta(minutes=EXPIRE_MINUTES),
+        "sub": str(user_id),
+        "ver": version,
+        "jti": uuid.uuid4().hex,
+        "iat": now,
+        "exp": now + timedelta(minutes=settings.session_minutes),
     }
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+    return jwt.encode(payload, settings.secret_key.get_secret_value(), algorithm=ALGORITHM)
 
 
-def get_current_user(
-    token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
-) -> User:
-    unauthorized = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Invalid or expired token",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+def read_token(token: str) -> SessionToken | None:
+    """คืน None ถ้า token ปลอม หมดอายุ หรือถูกออกจากระบบไปแล้ว"""
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id = int(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
-        raise unauthorized
-    user = db.get(User, user_id)
-    if user is None:
-        raise unauthorized
-    return user
+        payload = jwt.decode(
+            token,
+            settings.secret_key.get_secret_value(),
+            algorithms=[ALGORITHM],
+            options={"require": ["sub", "jti", "exp"]},
+        )
+        session = SessionToken(
+            user_id=int(payload["sub"]),
+            version=int(payload["ver"]),
+            token_id=payload["jti"],
+            expires_at=datetime.fromtimestamp(payload["exp"], UTC),
+        )
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+        return None
+    if redis_client.exists(_revoked_key(session.token_id)):
+        return None
+    return session
 
 
-def require_role(*roles: str):
-    def checker(user: User = Depends(get_current_user)) -> User:
-        if user.role not in roles:
-            raise HTTPException(status_code=403, detail="Permission denied")
-        return user
+def revoke_token(session: SessionToken) -> None:
+    seconds = int((session.expires_at - datetime.now(UTC)).total_seconds()) + 1
+    if seconds > 0:
+        redis_client.set(_revoked_key(session.token_id), "1", ex=seconds)
 
-    return checker
+
+def _revoked_key(token_id: str) -> str:
+    return f"session:revoked:{token_id}"
