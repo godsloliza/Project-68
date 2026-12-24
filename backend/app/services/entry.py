@@ -2,11 +2,14 @@
 from collections.abc import Iterable
 from pathlib import PurePosixPath
 
-COMPILED = {"c": {".c"}, "cpp": {".cpp", ".cc", ".cxx"}}
+COMPILED = {"c": {".c"}, "cpp": {".cpp", ".cc", ".cxx"}, "java": {".java"}, "csharp": {".cs"}}
 RULES = {
     "python": "ไฟล์เดียวใช้ชื่อใดก็ได้ หลายไฟล์ต้องมี main.py เป็นไฟล์เริ่ม",
     "c": "คอมไพล์ไฟล์ .c ทุกไฟล์รวมกัน และต้องมีฟังก์ชัน main เพียงที่เดียว",
     "cpp": "คอมไพล์ไฟล์ .cpp .cc .cxx ทุกไฟล์รวมกัน และต้องมีฟังก์ชัน main เพียงที่เดียว",
+    "java": "ต้องมีคลาสที่มี main เพียงคลาสเดียว หรือตั้งชื่อคลาสเริ่มว่า Main ใช้ package ได้ "
+            "และคลาสที่เป็น public ต้องชื่อตรงกับชื่อไฟล์",
+    "csharp": "เขียนคำสั่งไว้นอกคลาสได้หนึ่งไฟล์ หรือมีเมธอด Main เพียงที่เดียว",
 }
 
 
@@ -25,7 +28,7 @@ def _suffix(path: str) -> str:
 
 
 def sources(language: str, paths: list[str]) -> list[str]:
-    """Python คืนไฟล์เริ่มเพียงไฟล์เดียว C และ C++ คืนทุกไฟล์ที่ต้องคอมไพล์"""
+    """Python คืนไฟล์เริ่มเพียงไฟล์เดียว ภาษาอื่นคืนทุกไฟล์ที่ต้องคอมไพล์"""
     if language == "python":
         scripts = [path for path in paths if _suffix(path) == ".py"]
         if len(scripts) == 1:

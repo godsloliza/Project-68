@@ -22,6 +22,18 @@ if images.missing():
     pytest.skip("ยังไม่มี image ของ sandbox: python -m worker.images", allow_module_level=True)
 
 ANSWER = b"print(3 if input() == '1 2' else 'hidden-out')"
+C = b"""#include <stdio.h>
+int main(void) { int a, b; if (scanf("%d %d", &a, &b) == 2) puts("3"); else puts("hidden-out"); }"""
+ANSWERS = {
+    "python": ("a.py", ANSWER),
+    "c": ("a.c", C),
+    "cpp": ("a.cpp", C.replace(b"stdio.h", b"cstdio")),
+    "java": ("Main.java", b"""import java.util.Scanner;
+public class Main { public static void main(String[] args) {
+  System.out.println(new Scanner(System.in).nextLine().equals("1 2") ? "3" : "hidden-out"); } }"""),
+    "csharp": ("Program.cs",
+               b'Console.WriteLine(Console.ReadLine() == "1 2" ? "3" : "hidden-out");'),
+}
 SLOW = b"import time; time.sleep(0.9); print(3 if input() == '1 2' else 'hidden-out')"
 
 PROBE = "oj-test-memory"
@@ -111,14 +123,15 @@ def test_a_killed_worker_loses_no_job(world, db, start):
 
 def test_fifty_submissions_at_once(world, login_as, db, start):
     """จำลองทั้งห้องส่งพร้อมกัน พิมพ์เวลาและหน่วยความจำด้วย pytest -s"""
-    work = world.assignment(sections=[world.a])
+    work = world.assignment(sections=[world.a], allowed_languages=list(ANSWERS), time_limit_ms=3000)
     students = [World.student(login_as, f"s{i}", world.a) for i in range(50)]
     start()
     with lowest_memory() as free:
         began = time.monotonic()
         with ThreadPoolExecutor(25) as pool:
             codes = list(pool.map(
-                lambda c: send(c, work, ("a.py", ANSWER)).status_code, students))
+                lambda c, language: send(c, work, ANSWERS[language], language=language).status_code,
+                students, list(ANSWERS) * 10))
         sent = time.monotonic() - began
         assert codes == [201] * 50
         wait(lambda: "queued" not in statuses(db), 170)
@@ -130,6 +143,14 @@ def test_fifty_submissions_at_once(world, login_as, db, start):
     assert db.scalar(select(func.count()).where(Grade.auto_score == 100)) == 50
     assert set(db.scalars(select(ExecutionJob.tries))) == {1}
     assert students[0].get("/api/dashboard").json()["stats"]["average_percent"] == 100
+    for language, compiling, running in db.execute(text(
+        "SELECT s.language, round(avg(extract(epoch FROM j.finished_at - s.submitted_at))), "
+        "round(avg(r.time_ms)) FROM submissions s JOIN execution_jobs j ON j.submission_id = s.id "
+        "JOIN test_results r ON r.job_id = j.id GROUP BY 1 ORDER BY 1")):
+        print(f"  {language}: program {running} ms, finished after {compiling} s on average")
+    advice = "SELECT status, count(*) FROM code_analysis GROUP BY 1"
+    wait(lambda: (db.rollback() or db.execute(text(advice)).all()) == [("done", 50)], 240)
+    print(f"all advice done after {time.monotonic() - began:.1f}s")
 
 
 @contextmanager

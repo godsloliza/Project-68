@@ -13,10 +13,17 @@ from worker.sandbox import START_TIMEOUT, Cancelled, Ran, Sandbox, SandboxError,
 
 COMPILE_SECONDS = 30.0
 COMPILE_MEMORY_MB = 512
+CORE_DUMPED = b"timeout: the monitored command dumped core\n"  # ข้อความของ shell ที่ครอบอยู่
 SHOWN = 10_000  # ตัวอักษรที่เก็บไว้แสดงต่อช่อง
 
-FOLDERS = {"python": "python", "c": "c-cpp", "cpp": "c-cpp"}
-COMPILERS = {"c": ["gcc", "-std=gnu23"], "cpp": ["g++", "-std=gnu++23"]}
+FOLDERS = {"python": "python", "c": "c-cpp", "cpp": "c-cpp", "java": "java", "csharp": "csharp"}
+JVM = ["java", "-XX:+UseSerialGC", "-XX:-UsePerfData", "-Xlog:disable", "-Dstdin.encoding=UTF-8",
+       "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"]
+CSC = ["dotnet", "/opt/oj/csc/csc.dll", "-noconfig", "-nostdlib+", "@/opt/oj/refs.rsp", "-nologo",
+       "-utf8output", "-langversion:14", "-nullable:annotations", "-optimize+", "-debug-",
+       "/opt/oj/Usings.cs"]
+# ตัวรันของ Java และ .NET ใช้หน่วยความจำของตัวเองด้วย จึงได้อย่างน้อยเท่านี้
+RUNTIME_MEMORY_MB = {"java": 512, "csharp": 512}
 
 
 @dataclass
@@ -75,7 +82,9 @@ def judge(
     if program is None:
         return Result("compile_error", built)
     result = Result("accepted", built)
-    packed, command = program
+    memory_mb = max(memory_mb, RUNTIME_MEMORY_MB.get(language, 0))
+    packed, path = program
+    command = run_command(language, path, memory_mb)
 
     def prepare() -> Sandbox:
         return Sandbox(
@@ -97,7 +106,7 @@ def judge(
                 box.close()
             if not ran.reported:
                 ran = _again(prepare, case, stopped)
-            result.cases.append(_case_result(case, ran))
+            result.cases.append(_case_result(language, case, ran))
             progress(index + 1)
     finally:
         for box in boxes:
@@ -116,20 +125,47 @@ def _again(prepare: Callable[[], Sandbox], case: Case, stopped: Callable[[], boo
         box.close()
 
 
+def build_command(language: str, paths: list[str], output: str) -> list[str]:
+    """paths เป็นเส้นทางเต็ม ชื่อไฟล์จึงไม่ถูกอ่านเป็นตัวเลือกของตัวแปลภาษา"""
+    if language == "python":
+        return ["python", "-I", "-c", CHECK_SYNTAX, *paths]
+    if language == "java":
+        return [*JVM, "-XX:TieredStopAtLevel=1", "-Xmx320m", "-cp", "/opt/oj", "Build", output,
+                *paths]
+    if language == "csharp":
+        return [*CSC, f"-out:{output}", *paths]
+    compiler = {"c": ["gcc", "-std=gnu23"], "cpp": ["g++", "-std=gnu++23"]}[language]
+    return [*compiler, "-O2", "-Wall", "-I", "/work", "-o", output, *paths, "-lm"]
+
+
+def run_command(language: str, path: str, memory_mb: int) -> list[str]:
+    if language == "python":
+        return ["python", path]
+    if language == "java":  # เหลือหนึ่งในสี่ไว้ให้ส่วนอื่นของ JVM
+        return [*JVM, f"-Xmx{memory_mb * 3 // 4}m", "-Xss8m", "-XX:+ExitOnOutOfMemoryError",
+                "-jar", path]
+    if language == "csharp":
+        return ["env", f"DOTNET_GCHeapHardLimit={memory_mb * 3 // 4 << 20:#x}", "dotnet", "exec",
+                "--runtimeconfig", "/opt/oj/runtimeconfig.json", path]
+    return [path]
+
+
 def _compile(
     language: str, files: dict[str, bytes], sources: list[str], labels: tuple[str, ...],
     stopped: Callable[[], bool],
-) -> tuple[str, tuple[bytes, list[str]] | None]:
+) -> tuple[str, tuple[bytes, str] | None]:
+    """คืนข้อความจากตัวแปลภาษา กับไฟล์และเส้นทางของโปรแกรม"""
     if language == "python":
-        command = ["python", "-I", "-c", CHECK_SYNTAX, *_scripts(files)]
-        result = ""
+        checked = [path for path in files if path.lower().endswith(".py")]
+        name = ""
     else:
-        command = [*COMPILERS[language], "-O2", "-Wall", "-I", "/work", "-o", "/work/.program",
-                   *(f"/work/{path}" for path in sources), "-lm"]
-        result = "/work/.program"
+        checked = sources
+        name = ".program.dll" if language == "csharp" else ".program"
+    output = f"/work/{name}" if name else ""
     box = Sandbox(
-        image(FOLDERS[language]), command, pack(files), seconds=COMPILE_SECONDS,
-        memory_mb=COMPILE_MEMORY_MB, result=result, labels=labels)
+        image(FOLDERS[language]),
+        build_command(language, [f"/work/{path}" for path in checked], output), pack(files),
+        seconds=COMPILE_SECONDS, memory_mb=COMPILE_MEMORY_MB, result=output, labels=labels)
     try:
         ran = box.run(cancelled=stopped)
     finally:
@@ -139,23 +175,28 @@ def _compile(
         return f"คอมไพล์นานเกิน {COMPILE_SECONDS:.0f} วินาที\n{text}", None
     if ran.output_exceeded:
         return f"ข้อความหรือไฟล์จากการคอมไพล์ใหญ่เกินกำหนด\n{text}", None
-    if ran.out_of_memory:
+    if ran.out_of_memory or (ran.exit_code and _runtime_out_of_memory(language, ran)):
         return f"คอมไพล์ใช้หน่วยความจำเกิน {COMPILE_MEMORY_MB} MB\n{text}", None
     if not ran.reported:
         raise SandboxError("compiler container ended without a report")
     if ran.exit_code:
-        return text, None
+        hints = [hint for code, hint in CSHARP_HINTS.items() if f"error {code}:" in text]
+        return "\n".join([*hints[:1], text]), None
     if language == "python":
-        return text, (pack(files), ["python", f"/work/{sources[0]}"])
+        return text, (pack(files), f"/work/{sources[0]}")
     if not ran.stdout:
         raise SandboxError("compiled program is missing")
     data = {path: content for path, content in files.items() if path not in sources}
     # โฟลเดอร์ทำงานต้องมีอยู่ แม้ไม่มีไฟล์ประกอบ
-    root = entry.root_folder(files)
-    program = f"{root}.program"
-    return text, (pack({**data, program: ran.stdout}, executable=program), [f"/work/{program}"])
+    program = entry.root_folder(files) + name
+    return text, (pack({**data, program: ran.stdout}, executable=program), f"/work/{program}")
 
 
+CSHARP_HINTS = {
+    "CS5001": "ไม่พบจุดเริ่มโปรแกรม เขียนคำสั่งไว้นอกคลาส หรือเพิ่มเมธอด static void Main()",
+    "CS0017": "มีเมธอด Main หลายที่ ให้เหลือเพียงที่เดียว",
+    "CS8802": "มีคำสั่งนอกคลาสหลายไฟล์ ให้เหลือเพียงไฟล์เดียว",
+}
 CHECK_SYNTAX = """
 import sys, traceback
 bad = False
@@ -170,16 +211,22 @@ sys.exit(bad)
 """
 
 
-def _scripts(files: dict[str, bytes]) -> list[str]:
-    return [f"/work/{path}" for path in files if path.lower().endswith(".py")]
+def _runtime_out_of_memory(language: str, ran: Ran) -> bool:
+    """JVM และ .NET หยุดเองก่อนถึงเพดานของ container จึงต้องดูจากข้อความของตัวรัน"""
+    if ran.processes_full:
+        return False  # สร้าง thread ไม่ได้ ทั้งสองตัวรันก็รายงานว่าหน่วยความจำหมด
+    if language == "java":
+        return b"java.lang.OutOfMemoryError" in ran.stderr + ran.stdout[-200:]
+    return language == "csharp" and (
+        b"System.OutOfMemoryException" in ran.stderr or b"Out of memory." in ran.stderr)
 
 
-def _case_result(case: Case, ran: Ran) -> CaseResult:
+def _case_result(language: str, case: Case, ran: Ran) -> CaseResult:
     if ran.output_exceeded:
         verdict = "output_limit"
     elif ran.timed_out:
         verdict = "time_limit"
-    elif ran.out_of_memory:
+    elif ran.out_of_memory or (ran.exit_code and _runtime_out_of_memory(language, ran)):
         verdict = "memory_limit"
     elif ran.exit_code != 0:
         verdict = "runtime_error"
@@ -188,7 +235,8 @@ def _case_result(case: Case, ran: Ran) -> CaseResult:
     else:
         verdict = "wrong_answer"
     return CaseResult(case, verdict, round(ran.seconds * 1000), ran.peak_kb,
-                      shorten(ran.stdout), shorten(ran.stderr))
+                      shorten(ran.stdout),
+                      shorten(ran.stderr.replace(CORE_DUMPED, b"")))
 
 
 def matches(case: Case, output: bytes) -> bool:

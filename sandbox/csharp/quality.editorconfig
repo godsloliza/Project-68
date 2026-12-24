@@ -1,0 +1,13 @@
+root = true
+
+[*.cs]
+# โค้ดที่ติดป้าย auto-generated ก็ต้องตรวจ
+generated_code = false
+dotnet_analyzer_diagnostic.severity = none
+dotnet_diagnostic.CA1502.severity = warning
+dotnet_diagnostic.CA1827.severity = warning
+dotnet_diagnostic.CA1829.severity = warning
+dotnet_diagnostic.CA2200.severity = warning
+dotnet_diagnostic.CA2241.severity = warning
+dotnet_diagnostic.CA2242.severity = warning
+dotnet_diagnostic.CA2245.severity = warning

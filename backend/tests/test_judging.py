@@ -178,7 +178,7 @@ def test_changing_the_tests_marks_results_as_outdated(world):
     for _ in ids:
         finish()
     path = f"/api/assignments/{work}"
-    state = {"latest": 1, "waiting": 0, "unsupported": 0, "failed": 0, "outdated": 0}
+    state = {"latest": 1, "waiting": 0, "failed": 0, "outdated": 0}
     assert world.owner.get(f"{path}/judging").json() == state
     case = world.owner.get(f"{path}/test-cases").json()[0]
     world.owner.put(f"/api/test-cases/{case['id']}", json=CASE)  # ไม่ได้เปลี่ยนอะไร
@@ -274,16 +274,69 @@ def test_a_job_that_keeps_killing_its_worker_is_given_up(world, db):
     assert detail(world.sa, sent)["status"] == "system_error"
 
 
-def test_languages_without_a_checker_stay_queued(world):
-    work = world.assignment(allowed_languages=["java", "python"])
+def test_every_language_is_judged(world, db):
+    names = ["python", "c", "cpp", "java", "csharp"]
+    work = world.assignment(allowed_languages=names)
     sent = send(world.sa, work, ("Main.java", b"class Main {}"), language="java").json()["id"]
-    assert store.claim() is None and not redis_client.exists(judging.QUEUE)
-    assert detail(world.sa, sent)["status"] == "queued"
-    assert world.owner.post(f"/api/submissions/{sent}/recheck").status_code == 409
-    counts = world.owner.get(f"/api/assignments/{work}/judging").json()
-    assert (counts["waiting"], counts["unsupported"]) == (0, 1)
-    judge = {x["language"]: x["available"] for x in world.sa.get("/api/judge").json()["languages"]}
-    assert judge == {"python": True, "c": True, "cpp": True, "java": False, "csharp": False}
+    # งานที่ค้างจากเวอร์ชันก่อนไม่เคยอยู่ใน Redis ก็ต้องถูกหยิบ
+    redis_client.delete(judging.QUEUE)
+    job = store.claim()
+    assert job.language == "java"
+    finish(job=job)
+    assert detail(world.sa, sent)["score"] == 50
+    listed = world.sa.get("/api/judge").json()["languages"]
+    assert [item["language"] for item in listed] == names and all(item["rule"] for item in listed)
+
+
+# ---------- คุณภาพโค้ด ----------
+
+ISSUE = {"path": "main.py", "line": 1, "rule": "F401", "message": "unused"}
+
+
+def test_advice_follows_the_score_and_never_changes_it(world, db):
+    work = world.assignment()
+    sent = send(world.sa, work).json()["id"]
+    assert store.claim_analysis() is None  # ยังไม่ตรวจ
+    finish()
+    before = detail(world.sa, sent)
+    assert before["score"] == 50 and before["analysis"] == {
+        "status": "queued", "tool": "", "version": "", "issues": []}
+    item = store.claim_analysis()
+    assert item.read_files() and store.claim_analysis() is None
+    assert detail(world.sa, sent)["analysis"]["status"] == "running"
+    assert store.finish_analysis(item, status="done", tool="Ruff", version="1.2", issues=[ISSUE])
+    assert not store.finish_analysis(item, status="failed", tool="Ruff")  # token ใช้ได้ครั้งเดียว
+    for client in (world.sa, world.owner):
+        after = detail(client, sent)
+        assert after["analysis"] == {
+            "status": "done", "tool": "Ruff", "version": "1.2", "issues": [ISSUE]}
+        assert (after["score"], after["status"]) == (before["score"], before["status"])
+    assert world.sb.get(f"/api/submissions/{sent}").status_code == 403
+    world.owner.post(f"/api/submissions/{sent}/recheck")
+    finish()
+    assert store.claim_analysis() is None  # โค้ดเดิม ไม่ต้องวิเคราะห์ซ้ำ
+
+
+def test_code_that_does_not_compile_gets_no_advice(world):
+    sent = send(world.sa, world.assignment()).json()["id"]
+    job = store.claim()
+    assert store.finish(job, Result("compile_error", "error"))
+    assert store.claim_analysis() is None and detail(world.sa, sent)["analysis"] is None
+
+
+def test_failed_advice_is_retried_then_given_up(world, db):
+    sent = send(world.sa, world.assignment()).json()["id"]
+    finish()
+    for _ in range(store.ANALYSIS_TRIES):
+        assert store.claim_analysis()
+        db.execute(text("UPDATE code_analysis SET lease_until = now() - interval '1 second'"))
+        db.commit()
+    assert store.claim_analysis() is None
+    result = detail(world.sa, sent)
+    assert result["analysis"]["status"] == "failed" and result["score"] == 50
+    world.owner.post(f"/api/submissions/{sent}/recheck")
+    finish()
+    assert store.claim_analysis()  # ตรวจซ้ำแล้วลองวิเคราะห์ใหม่
 
 
 def test_a_test_case_deleted_while_judging(world, db):

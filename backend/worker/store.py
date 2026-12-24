@@ -8,23 +8,26 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
 from app.models import (
     Assignment,
+    CodeAnalysis,
     ExecutionJob,
     Grade,
     Submission,
     TestCase,
     TestResult,
-    TrialRun,
 )
 from app.services import judging, storage
 from worker.judge import Case, Result, shorten
 
 LEASE = timedelta(seconds=30)
 MAX_TRIES = 3
+ANALYSIS_LEASE = timedelta(seconds=150)
+ANALYSIS_TRIES = 2
 RUNNING = ("compiling", "running")
 
 
@@ -42,13 +45,17 @@ class Claimed:
     late_penalty_percent: int
 
     def read_files(self) -> dict[str, bytes]:
-        content = {}
-        for path, storage_name, sha256 in self.files:
-            data = storage.path(storage_name).read_bytes()
-            if sha256 and hashlib.sha256(data).hexdigest() != sha256:
-                raise OSError("stored file does not match its checksum")
-            content[path] = data
-        return content
+        return _read(self.files)
+
+
+def _read(files: list[tuple[str, str, str | None]]) -> dict[str, bytes]:
+    content = {}
+    for path, storage_name, sha256 in files:
+        data = storage.path(storage_name).read_bytes()
+        if sha256 and hashlib.sha256(data).hexdigest() != sha256:
+            raise OSError("stored file does not match its checksum")
+        content[path] = data
+    return content
 
 
 def claim(job_id: int | None = None) -> Claimed | None:
@@ -72,13 +79,9 @@ def claim(job_id: int | None = None) -> Claimed | None:
 
 
 def _next(db: Session, job_id: int | None) -> ExecutionJob | None:
-    language = func.coalesce(Submission.language, TrialRun.language)
     stmt = (
         select(ExecutionJob)
-        .outerjoin(Submission, Submission.id == ExecutionJob.submission_id)
-        .outerjoin(TrialRun, TrialRun.id == ExecutionJob.trial_id)
         .where(
-            language.in_(judging.SUPPORTED),
             or_(
                 and_(ExecutionJob.status == "queued", ExecutionJob.available_at <= func.now()),
                 and_(ExecutionJob.status.in_(RUNNING), ExecutionJob.lease_until < func.now()),
@@ -180,8 +183,19 @@ def finish(claimed: Claimed, result: Result) -> bool:
             grade.auto_score = judging.score(
                 claimed.max_score, claimed.late_penalty_percent,
                 [(item.case.weight, item.verdict == "accepted") for item in result.cases])
+            if result.verdict != "compile_error":
+                _request_analysis(db, job.submission_id)
         db.commit()
         return True
+
+
+def _request_analysis(db: Session, submission_id: int) -> None:
+    """โค้ดของการส่งไม่เปลี่ยน จึงวิเคราะห์ครั้งเดียว เว้นแต่ครั้งก่อนไม่สำเร็จ"""
+    db.execute(
+        insert(CodeAnalysis).values(submission_id=submission_id)
+        .on_conflict_do_update(
+            index_elements=[CodeAnalysis.submission_id],
+            set_={"status": "queued", "tries": 0}, where=CodeAnalysis.status == "failed"))
 
 
 def release(claimed: Claimed, *, count: bool) -> None:
@@ -216,3 +230,54 @@ def _fail(db: Session, job: ExecutionJob) -> None:
     if job.submission_id:
         db.execute(update(Submission).where(Submission.id == job.submission_id)
                    .values(status="system_error"))
+
+
+# ---------- คุณภาพโค้ด ----------
+
+@dataclass
+class Analysis:
+    id: int
+    token: str
+    language: str
+    files: list[tuple[str, str, str | None]]
+
+    def read_files(self) -> dict[str, bytes]:
+        return _read(self.files)
+
+
+def claim_analysis() -> Analysis | None:
+    """ใช้เวลาจองคงที่ ยาวกว่าเพดานของเครื่องมือ จึงไม่ต้องต่อเวลา"""
+    with SessionLocal() as db:
+        while item := db.scalar(
+            select(CodeAnalysis)
+            .where(or_(
+                CodeAnalysis.status == "queued",
+                and_(CodeAnalysis.status == "running", CodeAnalysis.lease_until < func.now())))
+            .order_by(CodeAnalysis.id).limit(1).with_for_update(skip_locked=True)
+        ):
+            if item.tries >= ANALYSIS_TRIES:
+                item.status, item.token, item.finished_at = "failed", None, func.now()
+                db.commit()
+                continue
+            item.status, item.token = "running", uuid.uuid4().hex
+            item.tries += 1
+            item.lease_until = func.now() + ANALYSIS_LEASE
+            submission = db.get(Submission, item.submission_id)
+            claimed = Analysis(
+                item.id, item.token, submission.language,
+                [(file.path, file.storage_name, file.sha256) for file in submission.files])
+            db.commit()
+            return claimed
+    return None
+
+
+def finish_analysis(claimed: Analysis, **result) -> bool:
+    """บันทึกผล หรือคืนเข้าคิวด้วย status="queued" """
+    with SessionLocal() as db:
+        saved = db.execute(
+            update(CodeAnalysis)
+            .where(CodeAnalysis.id == claimed.id, CodeAnalysis.token == claimed.token)
+            .values(token=None, lease_until=None, finished_at=func.now(), **result)
+            .execution_options(synchronize_session=False)).rowcount == 1
+        db.commit()
+        return saved

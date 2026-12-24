@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.database import SessionLocal
 from app.core.redis import redis_client
 from app.services.judging import QUEUE, WORKER_KEY
-from worker import images, store
+from worker import images, quality, store
 from worker.judge import judge
 from worker.sandbox import LABEL, Cancelled, SandboxError, docker
 
@@ -56,6 +56,7 @@ class Worker:
         keeper.start()
         slots = [threading.Thread(target=self._slot, daemon=True)
                  for _ in range(self.concurrency)]
+        slots.append(threading.Thread(target=self._analyse_loop, daemon=True))
         for slot in slots:
             slot.start()
         while not self.stopping.wait(0.5):  # ตื่นเป็นระยะเพื่อให้ Windows ส่ง Ctrl+C มาถึง
@@ -161,6 +162,38 @@ class Worker:
         finally:
             with self.lock:
                 self.active.pop(job.id, None)
+
+    # ---------- คุณภาพโค้ด ----------
+
+    def _analyse_loop(self) -> None:
+        """ทำทีละงาน และเฉพาะตอนที่มีช่องตรวจว่าง คะแนนจึงไม่ต้องรอ"""
+        while not self.stopping.wait(1):
+            try:
+                while (self.docker_ok.is_set() and len(self.active) < self.concurrency
+                       and not self.stopping.is_set() and (item := store.claim_analysis())):
+                    self._analyse(item)
+            except SQLAlchemyError as error:
+                log.warning("ฐานข้อมูลมีปัญหา จะลองใหม่: %s", type(error).__name__)
+            except Exception:
+                log.exception("วิเคราะห์คุณภาพโค้ดไม่สำเร็จ")
+
+    def _analyse(self, item: store.Analysis) -> None:
+        tool = quality.TOOLS[item.language]
+        try:
+            version, issues = quality.analyse(
+                item.language, item.read_files(), labels=(f"online-judge.worker={self.name}",),
+                cancelled=self.stopping.is_set)
+        except quality.AnalysisError as error:
+            log.warning("คุณภาพโค้ด %s: %s ทำงานไม่สำเร็จ: %s", item.id, tool, error)
+            store.finish_analysis(item, status="failed", tool=tool)
+        except (Cancelled, SandboxError, OSError) as error:
+            # ไม่ใช่ปัญหาของโค้ดชุดนี้ จำนวนครั้งที่ลองมีเพดาน
+            log.warning("คุณภาพโค้ด %s จะลองใหม่: %s", item.id, type(error).__name__)
+            store.finish_analysis(item, status="queued")
+            self.stopping.wait(2)
+        else:
+            store.finish_analysis(
+                item, status="done", tool=tool, version=version, issues=issues)
 
 
 def remove_leftovers(max_age: timedelta = CONTAINER_MAX_AGE) -> int:

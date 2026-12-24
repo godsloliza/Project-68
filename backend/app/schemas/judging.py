@@ -1,7 +1,7 @@
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.schemas.common import InputModel
 
@@ -40,6 +40,23 @@ class CheckOut(BaseModel):
     results: list[TestResultOut]
 
 
+class Issue(BaseModel):
+    path: str
+    line: int
+    rule: str
+    message: str
+
+
+class AnalysisOut(BaseModel):
+    """คำแนะนำคุณภาพโค้ด ไม่มีผลต่อคะแนน"""
+
+    model_config = ConfigDict(from_attributes=True)
+    status: Literal["queued", "running", "done", "failed"]
+    tool: str
+    version: str
+    issues: list[Issue]
+
+
 class TrialOut(BaseModel):
     id: int
     language: str
@@ -64,7 +81,6 @@ class JudgingOut(BaseModel):
 
     latest: int
     waiting: int
-    unsupported: int
     failed: int
     outdated: int
 
@@ -75,9 +91,8 @@ class RecheckOut(BaseModel):
 
 class JudgeLanguage(BaseModel):
     language: str
-    available: bool
     version: str | None
-    rule: str | None
+    rule: str
 
 
 class JudgeOut(BaseModel):

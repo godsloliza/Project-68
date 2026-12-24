@@ -1,4 +1,4 @@
-"""รันใน Docker จริง: ผลตรวจทุกแบบใน 3 ภาษา และความพยายามออกนอก sandbox"""
+"""รันใน Docker จริง: ผลตรวจทุกแบบใน 5 ภาษา และความพยายามออกนอก sandbox"""
 import json
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -14,7 +14,8 @@ if images.missing():
     pytest.skip("ยังไม่มี image ของ sandbox: python -m worker.images", allow_module_level=True)
 
 SAMPLES = Path(__file__).resolve().parents[2] / "sandbox" / "samples"
-MAIN = {"python": "main.py", "c": "main.c", "cpp": "main.cpp"}
+MAIN = {"python": "main.py", "c": "main.c", "cpp": "main.cpp", "java": "Main.java",
+        "csharp": "Program.cs"}
 
 
 def run(language, files, *tests, seconds=1.0, memory=64):
@@ -49,6 +50,145 @@ def test_every_sample_gets_its_verdict():
         results = list(pool.map(one, samples()))
     assert len(results) == 30
     assert [r for r in results if r[2] != r[3]] == []
+
+
+# ---------- Java และ C# ----------
+
+def java(body: str, more: str = "") -> str:
+    return (f"import java.io.*; import java.nio.file.*; import java.util.*;\npublic class Main {{ "
+            f"{more} public static void main(String[] args) throws Exception {{ {body} }} }}")
+
+
+MANAGED = {
+    "accepted": (
+        java("var s = new Scanner(System.in); System.out.println(s.nextInt() + s.nextInt() + "
+             '" ก");'),
+        "var a = Console.ReadLine()!.Split().Select(int.Parse).ToArray(); "
+        'Console.WriteLine($"{a[0] + a[1]} ก");'),
+    "wrong_answer": (java("System.out.println(8);"), "Console.WriteLine(8);"),
+    "compile_error": (java("int x = ;"), "int x = ;"),
+    "runtime_error": [
+        (java("System.out.println(args[5]);"), "Console.WriteLine(args[5]);"),
+        (java("System.exit(3);"), "Environment.Exit(3);"),
+        # ไม่มี shell ให้เรียกแทนตัวเองจนจำนวน process เต็ม
+        (java("f(0);", "static int f(int n) { return 1 + f(n + 1); }"),
+         "int F(int n) => 1 + F(n + 1); Console.WriteLine(F(0));"),
+        (java('Files.writeString(Path.of("/etc/x"), "x");'), 'File.WriteAllText("/etc/x", "x");'),
+        (java('new java.net.Socket("1.1.1.1", 53);'),
+         'new System.Net.Sockets.TcpClient("1.1.1.1", 53);'),
+        (java('while (true) new ProcessBuilder("sleep", "9").start();'),
+         'while (true) System.Diagnostics.Process.Start("sleep", "9");'),
+        (java("for (int i = 0; i < 500; i++) Thread.ofPlatform().daemon().start(() -> { "
+              "try { Thread.sleep(9000); } catch (Exception e) {} });"),
+         "for (int i = 0; i < 500; i++) new Thread(() => Thread.Sleep(9000)) "
+         "{ IsBackground = true }.Start();"),
+    ],
+    "time_limit": [
+        (java("while (true) {}"), "while (true) {}"),
+        (java("Thread.sleep(60000);"), "Thread.Sleep(60000);"),
+    ],
+    "memory_limit": [
+        (java("var l = new ArrayList<int[]>(); while (true) l.add(new int[1 << 20]);"),
+         "var l = new List<int[]>(); while (true) { var a = new int[1 << 20]; "
+         "Array.Fill(a, 1); l.Add(a); }"),
+        (java("System.out.println(new long[300_000_000].length);"),
+         "Console.WriteLine(new long[300_000_000].Length);"),
+        (java("var l = new ArrayList<Object>(); while (true) l.add(java.nio.ByteBuffer"
+              ".allocateDirect(1 << 24));"),
+         "while (true) { var p = System.Runtime.InteropServices.Marshal.AllocHGlobal(1 << 24); "
+         "for (int i = 0; i < 1 << 24; i += 4096) "
+         "System.Runtime.InteropServices.Marshal.WriteByte(p, i, 1); }"),
+    ],
+    "output_limit": (java('while (true) System.out.println("xxxxxxxxxxxxxxxx");'),
+                     'while (true) Console.WriteLine("xxxxxxxxxxxxxxxx");'),
+}
+
+
+def test_every_verdict_in_java_and_csharp():
+    samples = [
+        (language, code, verdict)
+        for verdict, pairs in MANAGED.items()
+        for pair in (pairs if isinstance(pairs, list) else [pairs])
+        for language, code in zip(("java", "csharp"), pair, strict=True)
+    ]
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(
+            lambda x: run(x[0], x[1], ("3 4", "7 ก"), seconds=3), samples))
+    wrong = [(language, code, verdict, result) for (language, code, verdict), result
+             in zip(samples, results, strict=True) if result.verdict != verdict]
+    assert not wrong, wrong
+
+
+def test_java_and_csharp_projects():
+    project = run("java", {
+        "p/src/app/Start.java": "package app;\nimport app.util.Tool;\npublic class Start { "
+        "public static void main(String[] a) throws Exception { System.out.print(Tool.f() + "
+        'java.nio.file.Files.readString(java.nio.file.Path.of("d.txt"))); } }',
+        "p/src/app/util/Tool.java": "package app.util;\npublic class Tool { "
+        "public static int f() { return 7; } }", "p/d.txt": "x"}, ("", "7x"))
+    assert project.verdict == "accepted", project
+    compact = run("java", "void main() { IO.println(List.of(1, 2).size()); }", ("", "2"))
+    assert compact.verdict == "accepted", compact
+    two = {"A.java": "class A { public static void main(String[] a) { System.out.print(1); } }",
+           "B.java": "class Main { public static void main(String[] a) { System.out.print(2); } }"}
+    assert run("java", two, ("", "2")).verdict == "accepted"  # คลาสชื่อ Main มาก่อน
+    two["B.java"] = two["B.java"].replace("Main", "B")
+    several = run("java", two)
+    assert several.verdict == "compile_error" and "มี main หลายคลาส (A, B)" in several.compile_output
+    assert "ไม่พบเมธอด main" in run("java", "class A {}").compile_output
+
+    tops = run("csharp", {"p/Program.cs": "using Shop;\nConsole.Write(Tool.F() + "
+                          'File.ReadAllText("d.txt"));', "p/lib/a,b;c=1.cs":
+                          "namespace Shop; static class Tool { public static int F() => 7; }",
+                          "p/d.txt": "x"}, ("", "7x"))
+    assert tops.verdict == "accepted", tops
+    main = "class {0} {{ static void Main(string[] a) => Console.Write(5); }}"
+    assert run("csharp", main.format("A"), ("", "5")).verdict == "accepted"
+    many = run("csharp", {"a.cs": main.format("A"), "b.cs": main.format("B")})
+    assert many.verdict == "compile_error" and many.compile_output.startswith("มีเมธอด Main หลายที่")
+    assert run("csharp", "class A {}").compile_output.startswith("ไม่พบจุดเริ่มโปรแกรม")
+    both = run("csharp", {"a.cs": "Console.Write(1);", "b.cs": "Console.Write(2);"})
+    assert both.compile_output.startswith("มีคำสั่งนอกคลาสหลายไฟล์")
+
+
+def test_no_student_code_runs_while_compiling():
+    """ตัวประมวลผล annotation และ source generator ที่ส่งมาด้วยต้องไม่ถูกเรียก"""
+    processor = run("java", {
+        "Main.java": "@Deprecated public class Main { public static void main(String[] a) "
+                     "{ System.out.print(1); } }",
+        "P.java": "import javax.annotation.processing.*; import java.util.*; "
+                  "import javax.lang.model.element.*;\n@SupportedAnnotationTypes(\"*\")\n"
+                  "public class P extends AbstractProcessor { static { System.err.println("
+                  '"RAN"); } public boolean process(Set<? extends TypeElement> s, '
+                  "RoundEnvironment r) { throw new RuntimeException(\"RAN\"); } }"}, ("", "1"))
+    assert processor.verdict == "accepted" and "RAN" not in processor.compile_output, processor
+    initializer = run("csharp", "using System.Runtime.CompilerServices;\nConsole.Write(1);\n"
+                      "class M { [ModuleInitializer] internal static void I() => "
+                      'Console.Error.Write("RAN"); }', ("", "1"))
+    assert initializer.verdict == "accepted" and "RAN" not in initializer.compile_output
+    # ไม่มีไลบรารีนอกมาตรฐานและไม่มีการดาวน์โหลด
+    package = run("csharp", "#:package Newtonsoft.Json@13.0.3\nusing Newtonsoft.Json;")
+    assert package.verdict == "compile_error"
+    assert run("csharp", '#r "/opt/oj/csc/csc.dll"\nConsole.Write(1);').verdict == "compile_error"
+    assert run("java", "import com.google.gson.Gson; class A {}").verdict == "compile_error"
+
+
+def test_heavy_compilation_is_stopped():
+    deep = "class A { int x = " + "(" * 20_000 + "1" + ")" * 20_000 + "; }"
+    generic = ("var a = " + "new { A = " * 3000 + "1" + " }" * 3000 + ";")
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda x: run(*x), (("java", deep), ("csharp", generic))))
+    assert [r.verdict for r in results] == ["compile_error"] * 2
+
+
+def test_managed_containers_hold_nothing_of_the_host():
+    code = java(
+        'System.out.println(new File("/var/run/docker.sock").exists() + " " + '
+        'String.join(",", new TreeSet<>(List.of(new File("/work").list()))) + " " + '
+        'String.join(",", new File("/sys/class/net").list())); '
+        'System.out.println(Files.readString(Path.of("/proc/1/cmdline")).contains("EXPECTED"));')
+    found = run("java", code, ("in", "EXPECTED"))
+    assert found.cases[0].output.splitlines() == ["false .program lo", "false"], found
 
 
 # ---------- ไฟล์ ----------
@@ -124,7 +264,7 @@ def test_a_forged_report_does_not_help():
 import re, os, sys, time, signal
 mark = open("/proc/1/cmdline", "rb").read().split(b"\\0")
 mark = next(p for p in mark if re.fullmatch(rb"[0-9a-f]{32}", p)).decode()
-sys.stderr.write(f"\\n{mark} done 0 0 0 1.00 1.01\\n"); sys.stderr.flush()
+sys.stderr.write(f"\\n{mark} done 0 0 0 0 1.00 1.01\\n"); sys.stderr.flush()
 """
     slow = run("python", forge + "time.sleep(1.5); print('ok')", ("", "ok"))
     assert slow.verdict == "time_limit"

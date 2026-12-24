@@ -3,22 +3,25 @@
     python -m worker.images          สร้าง image ที่ยังไม่มี
     python -m worker.images --check  ตรวจว่ามีครบ โดยไม่สร้าง
 
-tag มาจากเนื้อหาของ Dockerfile เมื่อแก้ Dockerfile จึงต้องสร้างใหม่เสมอ ไม่มีทางใช้ image เก่าโดยไม่รู้ตัว
+tag มาจากเนื้อหาของทุกไฟล์ในโฟลเดอร์ เมื่อแก้ไฟล์จึงต้องสร้างใหม่เสมอ ไม่มีทางใช้ image เก่าโดยไม่รู้ตัว
 """
 import hashlib
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from worker.sandbox import FLAGS, LABEL, SandboxError, docker
 
 SANDBOX = Path(__file__).resolve().parents[2] / "sandbox"
-FOLDERS = ("python", "c-cpp")
+FOLDERS = ("python", "c-cpp", "java", "csharp", "quality")
 
 
 def image(folder: str) -> str:
-    recipe = (SANDBOX / folder / "Dockerfile").read_bytes().replace(b"\r\n", b"\n")
-    return f"oj-sandbox-{folder}:{hashlib.sha256(recipe).hexdigest()[:12]}"
+    recipe = hashlib.sha256()
+    for path in sorted((SANDBOX / folder).iterdir()):
+        recipe.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return f"oj-sandbox-{folder}:{recipe.hexdigest()[:12]}"
 
 
 def exists(name: str) -> bool:
@@ -48,9 +51,15 @@ def versions() -> dict[str, str]:
             raise SandboxError(done.stderr.decode(errors="replace")[:300])
         return done.stdout.decode().strip()
 
-    gcc = ask("c-cpp", "gcc", "-dumpfullversion")
-    return {"python": ask("python", "python", "--version"), "c": f"GCC {gcc} (C23)",
-            "cpp": f"GCC {gcc} (C++23)"}
+    with ThreadPoolExecutor() as pool:
+        python, gcc, java, dotnet = pool.map(lambda args: ask(*args), (
+            ("python", "python", "--version"),
+            ("c-cpp", "gcc", "-dumpfullversion"),
+            ("java", "java", "--version"),
+            ("csharp", "dotnet", "--list-runtimes"),
+        ))
+    return {"python": python, "c": f"GCC {gcc} (C23)", "cpp": f"GCC {gcc} (C++23)",
+            "java": f"Java {java.split()[1]}", "csharp": f".NET {dotnet.split()[1]} (C# 14)"}
 
 
 def main() -> int:

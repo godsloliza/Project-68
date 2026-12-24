@@ -32,6 +32,7 @@ from app.schemas.assignment import (
 )
 from app.schemas.common import PageParams
 from app.schemas.course import StudentOut
+from app.schemas.judging import AnalysisOut
 from app.services import audit, judging, storage
 from app.services.assignments import get_for_student, phase, server_time
 from app.services.audit import Action
@@ -100,8 +101,7 @@ def create(
         db.rollback()
         storage.discard(saved)
         raise
-    if language in judging.SUPPORTED:
-        judging.enqueue([job_id])
+    judging.enqueue([job_id])
     return submission
 
 
@@ -178,6 +178,7 @@ def detail(db: Session, user: User, submission_id: int) -> SubmissionDetailOut:
         files=[FileOut.model_validate(file) for file in item.files],
         check=judging.check_out(
             item.job, item.assignment.tests_version, reveal=user.role != "student"),
+        analysis=AnalysisOut.model_validate(item.analysis) if item.analysis else None,
         override_reason=grade.override_reason if grade else "",
         feedback=grade.feedback if grade else "",
     )
@@ -232,8 +233,7 @@ def latest_counts(db: Session, user: User) -> dict[str, int]:
     percent = func.coalesce(Grade.override_score, Grade.auto_score) * 100 / Assignment.max_score
     waiting, failed, outdated, average = db.execute(
         select(
-            func.count().filter(Submission.status == "queued",
-                                Submission.language.in_(judging.SUPPORTED)),
+            func.count().filter(Submission.status == "queued"),
             func.count().filter(Submission.status == "system_error"),
             func.count().filter(Submission.status != "queued",
                                 ExecutionJob.tests_version < Assignment.tests_version),

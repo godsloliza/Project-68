@@ -149,8 +149,7 @@ def _check_files(language: str, files: list[SourceFile]) -> None:
             has_code = True
     if not has_code:
         raise BadUpload("ไม่พบโค้ดของภาษาที่เลือก")
-    if language in entry.RULES:
-        try:
-            entry.sources(language, [file.path for file in files])
-        except entry.NoEntry as error:
-            raise BadUpload(str(error)) from None
+    try:
+        entry.sources(language, [file.path for file in files])
+    except entry.NoEntry as error:
+        raise BadUpload(str(error)) from None

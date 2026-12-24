@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
@@ -103,6 +104,7 @@ class Submission(Base):
     files: Mapped[list[SubmissionFile]] = relationship(order_by="SubmissionFile.path")
     job: Mapped[ExecutionJob | None] = relationship(back_populates="submission")
     grade: Mapped[Grade | None] = relationship()
+    analysis: Mapped[CodeAnalysis | None] = relationship()
 
 
 class SubmissionFile(Base):
@@ -114,6 +116,30 @@ class SubmissionFile(Base):
     storage_name: Mapped[str] = mapped_column(String(32), unique=True)  # ชื่อสุ่มบนดิสก์
     size: Mapped[int]
     sha256: Mapped[str] = mapped_column(String(64))
+
+
+class CodeAnalysis(Base):
+    """คำแนะนำคุณภาพโค้ดของการส่งที่คอมไพล์ผ่าน แยกจากการตรวจ จึงไม่มีผลต่อคะแนน"""
+
+    __tablename__ = "code_analysis"
+    __table_args__ = (
+        Index("ix_code_analysis_active", "id",
+              postgresql_where=text("status IN ('queued', 'running')")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    submission_id: Mapped[int] = mapped_column(ForeignKey("submissions.id"), unique=True)
+    # queued / running / done / failed
+    status: Mapped[str] = mapped_column(String(20), default="queued", server_default="queued")
+    token: Mapped[str | None] = mapped_column(String(32))
+    lease_until: Mapped[datetime | None] = mapped_column(Time)
+    tries: Mapped[int] = mapped_column(default=0, server_default="0")
+    tool: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    version: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # path, line, rule, message
+    issues: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'"))
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(Time)
 
 
 class TrialRun(Base):

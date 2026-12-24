@@ -13,7 +13,7 @@ from pydantic import (
 
 from app.schemas.common import MAX_ID, InputModel
 from app.schemas.course import StudentOut, text
-from app.schemas.judging import CheckOut
+from app.schemas.judging import AnalysisOut, CheckOut
 
 Language = Literal["python", "c", "cpp", "java", "csharp"]
 AssignmentStatus = Literal["draft", "published", "closed"]
@@ -177,6 +177,7 @@ class SubmissionOut(BaseModel):
 class SubmissionDetailOut(SubmissionOut):
     files: list[FileOut]
     check: CheckOut | None
+    analysis: AnalysisOut | None
     override_reason: str
     feedback: str
 

@@ -31,7 +31,6 @@ from app.services.uploads import SourceFile
 QUEUE = "judge:jobs"
 WORKER_KEY = "judge:worker:"
 LANGUAGES = ("python", "c", "cpp", "java", "csharp")
-SUPPORTED = ("python", "c", "cpp")  # Java และ C# รอ Phase 6
 ACTIVE = ("queued", "compiling", "running")
 VERDICTS = ("accepted", "wrong_answer", "compile_error", "runtime_error", "time_limit",
             "memory_limit", "output_limit", "system_error")
@@ -60,8 +59,7 @@ def judge_status() -> JudgeOut:
     return JudgeOut(
         online=any(worker["ready"] for worker in workers),
         languages=[
-            JudgeLanguage(language=name, available=name in SUPPORTED,
-                          version=versions.get(name), rule=entry.RULES.get(name))
+            JudgeLanguage(language=name, version=versions.get(name), rule=entry.RULES[name])
             for name in LANGUAGES
         ],
     )
@@ -130,27 +128,22 @@ def _outdated():
 
 def summary(db: Session, assignment: Assignment, section_ids: Any) -> JudgingOut:
     unfinished = Submission.status == "queued"
-    supported = Submission.language.in_(SUPPORTED)
     row = db.execute(
         select(
             func.count(),
-            func.count().filter(unfinished, supported),
-            func.count().filter(unfinished, ~supported),
+            func.count().filter(unfinished),
             func.count().filter(Submission.status == "system_error"),
-            func.count().filter(~unfinished, supported, _outdated()),
+            func.count().filter(~unfinished, _outdated()),
         )
         .select_from(Submission)
         .join(Assignment, Assignment.id == Submission.assignment_id)
         .outerjoin(ExecutionJob, ExecutionJob.submission_id == Submission.id)
         .where(Submission.id.in_(latest_submissions(assignment.id, section_ids)))
     ).one()
-    return JudgingOut(latest=row[0], waiting=row[1], unsupported=row[2], failed=row[3],
-                      outdated=row[4])
+    return JudgingOut(latest=row[0], waiting=row[1], failed=row[2], outdated=row[3])
 
 
 def recheck(db: Session, user: User, submission: Submission, ip: str) -> None:
-    if submission.language not in SUPPORTED:
-        raise Rejected("ยังไม่มีตัวตรวจของภาษานี้")
     ids = _requeue(db, [submission.id])
     _record(db, Action.SUBMISSION_RECHECKED, user, submission.assignment, ip,
             target_user_id=submission.user_id, attempt=submission.attempt)
@@ -163,8 +156,7 @@ def recheck_all(
 ) -> int:
     submissions = db.scalars(
         select(Submission.id).where(
-            Submission.id.in_(latest_submissions(assignment.id, section_ids)),
-            Submission.language.in_(SUPPORTED))
+            Submission.id.in_(latest_submissions(assignment.id, section_ids)))
     ).all()
     ids = _requeue(db, submissions)
     if ids:
@@ -225,8 +217,6 @@ def create_trial(
 ) -> TrialRun:
     if language not in assignment.allowed_languages.split(","):
         raise Rejected("งานนี้ไม่รับภาษาที่เลือก")
-    if language not in SUPPORTED:
-        raise Rejected("ยังไม่มีตัวตรวจของภาษานี้")
     if not db.scalar(select(exists().where(TestCase.assignment_id == assignment.id))):
         raise Rejected("เพิ่ม test case อย่างน้อยหนึ่งชุดก่อนทดลองรัน")
     # เก็บเฉพาะครั้งล่าสุดของแต่ละคนในแต่ละงาน

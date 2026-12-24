@@ -37,10 +37,11 @@ if [ -n "$result" ]; then timeout -s KILL "$backstop" "$@" >&2 </dev/null
 else timeout -s KILL "$backstop" "$@"; fi
 code=$?
 read -r ended rest < /proc/uptime
-oom=0 peak=0
+oom=0 peak=0 full=0
 while read -r key value; do [ "$key" = oom_kill ] && oom=$value; done < /sys/fs/cgroup/memory.events
 read -r peak < /sys/fs/cgroup/memory.peak
-printf '\n%s done %s %s %s %s %s\n' "$mark" "$code" "$oom" "$peak" "$began" "$ended" >&2
+while read -r key value; do [ "$key" = max ] && full=$value; done < /sys/fs/cgroup/pids.events
+printf '\n%s done %s %s %s %s %s %s\n' "$mark" "$code" "$oom" "$peak" "$full" "$began" "$ended" >&2
 [ -n "$result" ] && [ "$code" = 0 ] && cat "$result"
 exit 0
 """
@@ -64,6 +65,7 @@ class Ran:
     output_exceeded: bool = False
     out_of_memory: bool = False
     peak_kb: int | None = None
+    processes_full: bool = False  # เคยสร้าง process หรือ thread เกินเพดาน
     reported: bool = True  # False เมื่อ shell ที่ครอบโปรแกรมถูกปิดก่อนรายงาน
 
 
@@ -195,13 +197,15 @@ class Sandbox:
             return ran
         # ใช้บรรทัดสุดท้าย เพราะโปรแกรมอ่านคำลับจาก /proc แล้วพิมพ์บรรทัดปลอมก่อนได้
         found = re.findall(
-            rb"\n" + self.mark.encode() + rb" done (\d+) (\d+) (\d+) ([\d.]+) ([\d.]+)\n", stderr)
+            rb"\n" + self.mark.encode()
+            + rb" done (\d+) (\d+) (\d+) (\d+) ([\d.]+) ([\d.]+)\n", stderr)
         if not found:
             ran.exit_code, ran.reported = self.process.returncode, False
             return ran
-        code, oom, peak = map(int, found[-1][:3])
+        code, oom, peak, full = map(int, found[-1][:4])
         ran.exit_code, ran.out_of_memory, ran.peak_kb = code, oom > 0, peak // 1024
-        ran.seconds = max(0.0, float(found[-1][4]) - float(found[-1][3]))
+        ran.processes_full = full > 0
+        ran.seconds = max(0.0, float(found[-1][5]) - float(found[-1][4]))
         ran.timed_out = ran.seconds > self.limit
         return ran
 

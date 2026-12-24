@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<ruleset name="beginners" xmlns="http://pmd.sourceforge.net/ruleset/2.0.0">
+  <description>ข้อผิดพลาดที่ผู้เริ่มเรียนพบบ่อย ไม่รวมเรื่องรูปแบบการเขียน</description>
+  <rule ref="category/java/bestpractices.xml/UnusedLocalVariable"/>
+  <rule ref="category/java/bestpractices.xml/UnusedPrivateField"/>
+  <rule ref="category/java/bestpractices.xml/UnusedPrivateMethod"/>
+  <rule ref="category/java/errorprone.xml/ImplicitSwitchFallThrough"/>
+  <rule ref="category/java/design.xml/CyclomaticComplexity">
+    <properties><property name="methodReportLevel" value="11"/><property name="classReportLevel" value="1000"/></properties>
+  </rule>
+  <rule ref="category/java/errorprone.xml/AssignmentInOperand">
+    <properties><property name="allowIncrementDecrement" value="true"/><property name="allowWhile" value="true"/></properties>
+  </rule>
+  <rule ref="category/java/errorprone.xml/AvoidBranchingStatementAsLastInLoop"/>
+  <rule ref="category/java/errorprone.xml/BrokenNullCheck"/>
+  <rule ref="category/java/errorprone.xml/ComparisonWithNaN"/>
+  <rule ref="category/java/errorprone.xml/EmptyCatchBlock"/>
+  <rule ref="category/java/errorprone.xml/IdempotentOperations"/>
+  <rule ref="category/java/errorprone.xml/UnconditionalIfStatement"/>
+  <rule ref="category/java/errorprone.xml/UseEqualsToCompareStrings"/>
+  <rule ref="category/java/codestyle.xml/EmptyControlStatement"/>
+</ruleset>

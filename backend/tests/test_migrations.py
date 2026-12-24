@@ -126,6 +126,30 @@ def test_scores_move_to_grades_and_back(scratch_engine):
         assert connection.scalar(text("SELECT count(*) FROM execution_jobs")) == 1
 
 
+def test_code_analysis_leaves_judged_work_alone(scratch_engine):
+    tables = ("submissions", "submission_files", "execution_jobs", "test_results", "grades")
+
+    def rows(connection):
+        return [connection.execute(text(f"SELECT t::text FROM {name} t ORDER BY 1")).all()
+                for name in tables]
+
+    with scratch_engine.begin() as connection:
+        alembic(connection, command.upgrade, "0001")
+        connection.execute(text(OLD_DATA))
+        alembic(connection, command.upgrade, "0005")
+        connection.execute(text(
+            "UPDATE execution_jobs SET status = 'done', verdict = 'accepted', tests_version = 1; "
+            "UPDATE submissions SET status = 'accepted'; "
+            "INSERT INTO grades (submission_id, auto_score) VALUES (1, 70)"))
+        before = rows(connection)
+        alembic(connection, command.upgrade, "0006")
+        assert rows(connection) == before
+        assert connection.scalar(text("SELECT count(*) FROM code_analysis")) == 0
+        connection.execute(text("INSERT INTO code_analysis (submission_id) VALUES (1)"))
+        alembic(connection, command.downgrade, "0005")
+        assert rows(connection) == before
+
+
 def test_unknown_role_stops_the_migration(scratch_engine):
     with scratch_engine.begin() as connection:
         alembic(connection, command.upgrade, "0001")
