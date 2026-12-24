@@ -7,7 +7,10 @@ const api = { target: process.env.API_URL ?? 'http://127.0.0.1:8000' }
 
 export default defineConfig({
   plugins: [react()],
-  build: { chunkSizeWarningLimit: 600 }, // ตัวแก้ไขโค้ดแยกเป็นไฟล์ที่โหลดเฉพาะหน้าที่ใช้
+  build: {
+    chunkSizeWarningLimit: 600, // ตัวแก้ไขโค้ดแยกเป็นไฟล์ที่โหลดเฉพาะหน้าที่ใช้
+    assetsInlineLimit: 0, // CSP ของระบบจริงไม่ให้ใช้ฟอนต์แบบ data:
+  },
   server: { proxy: { '/api': api } },
   preview: { proxy: { '/api': api } },
 })

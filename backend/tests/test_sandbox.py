@@ -258,6 +258,38 @@ print(mounts, os.listdir("/sys/class/net"))
         "False False False", "False ['main.py'] 10001", "[] ['lo']"], result.cases[0]
 
 
+def test_ways_out_of_the_container_are_closed():
+    """ไม่มีสิทธิ์พิเศษของ Linux และคำสั่งที่มักใช้หนีออกจาก container ถูกปฏิเสธทั้งหมด"""
+    code = """
+import ctypes, os, socket
+state = dict(l.split(":", 1) for l in open("/proc/self/status") if ":" in l)
+print(*(state[k].strip() for k in ("CapEff", "CapBnd", "NoNewPrivs", "Seccomp")))
+libc = ctypes.CDLL(None, use_errno=True)
+def refused(call):
+    try: return call() == -1
+    except OSError: return True
+def write(path): open(path, "w").write("1")
+print([name for name, call in {
+    "user namespace": lambda: libc.unshare(0x10000000),
+    "mount namespace": lambda: libc.unshare(0x00020000),
+    "mount": lambda: libc.mount(b"none", b"/work", b"tmpfs", 0, None),
+    "setuid": lambda: os.setuid(0),
+    "ptrace init": lambda: libc.ptrace(16, 1, 0, 0),
+    "raw socket": lambda: socket.socket(socket.AF_INET, socket.SOCK_RAW, 1),
+    "sysrq": lambda: write("/proc/sysrq-trigger"),
+    "core_pattern": lambda: write("/proc/sys/kernel/core_pattern"),
+    "cgroup": lambda: write("/sys/fs/cgroup/memory.max"),
+    "device": lambda: os.mknod("/work/d", 0o60600, os.makedev(8, 0)),
+    "root folder": lambda: write("/x"),
+}.items() if not refused(call)])
+print([f for f in ("/dev/sda", "/dev/mem", "/dev/kmsg", "/host", "/run/docker.sock")
+       if os.path.exists(f)])
+"""
+    result = run("python", code)
+    zero = "0" * 16
+    assert result.cases[0].output.splitlines() == [f"{zero} {zero} 1 2", "[]", "[]"], result
+
+
 def test_a_forged_report_does_not_help():
     """โปรแกรมอ่านคำลับจาก /proc แล้วรายงานแทน shell ที่ครอบอยู่ได้ แต่ต้องไม่ได้เวลาเพิ่ม"""
     forge = """
