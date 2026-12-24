@@ -1,0 +1,17 @@
+**
+!backend/app
+!backend/worker
+!backend/migrations
+!backend/alembic.ini
+!backend/requirements.txt
+!backend/create_admin.py
+!backend/reset_password.py
+!sandbox
+sandbox/samples
+!frontend
+frontend/node_modules
+frontend/dist
+frontend/e2e
+!deploy/nginx.conf
+**/__pycache__
+**/.env*

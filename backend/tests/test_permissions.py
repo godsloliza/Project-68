@@ -180,7 +180,7 @@ def test_students_see_only_their_own_section_and_no_join_code(ids):
         assert ids.a["join_code"] not in seen.text and ids.b["join_code"] not in seen.text
         assert "sb@example.com" not in seen.text
     assert [item["name"] for item in ids.sa.get(
-        f"/api/courses/{ids.course}/sections").json()] == ["A"]
+        f"/api/courses/{ids.course}/sections").json()["items"]] == ["A"]
 
 
 def test_nothing_without_a_session_or_from_another_site(ids):

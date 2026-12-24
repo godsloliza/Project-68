@@ -1,0 +1,98 @@
+# ชุดสำหรับใช้งานจริง อ่าน docs/deploy.md ก่อนใช้
+# docker compose -f deploy/compose.yml --env-file deploy/.env up -d --wait
+name: ${COMPOSE_NAME:-online-judge-prod}
+
+x-backend: &backend
+  build: {context: .., dockerfile: deploy/backend.Dockerfile, target: api}
+  image: online-judge-api
+  environment: &env
+    SECRET_KEY: ${SECRET_KEY:?รัน python deploy/setup_env.py ก่อน}
+    DATABASE_URL: postgresql+psycopg://judge:${POSTGRES_PASSWORD:?}@db:5432/judge
+    REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
+    ALLOWED_ORIGINS: '["${PUBLIC_ORIGIN:?}"]'
+    COOKIE_SECURE: "true"
+    JUDGE_CONCURRENCY: ${JUDGE_CONCURRENCY:-4}
+  volumes: [storage:/data]
+  networks: [inside]
+  read_only: true
+  tmpfs: ["/tmp:size=512m,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: &logging {driver: json-file, options: {max-size: 10m, max-file: "5"}}
+
+services:
+  db:
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    environment: {POSTGRES_USER: judge, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}", POSTGRES_DB: judge}
+    volumes: [db:/var/lib/postgresql/data]
+    networks: [inside]
+    shm_size: 256m
+    healthcheck: {test: [CMD, pg_isready, -U, judge], interval: 10s, timeout: 5s, retries: 6, start_period: 20s}
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: redis:7@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
+    environment: {REDIS_PASSWORD: "${REDIS_PASSWORD:?}"}
+    command: [sh, -c, 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    volumes: [redis:/data]
+    networks: [inside]
+    healthcheck: {test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG'], interval: 10s, timeout: 5s, retries: 6}
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    <<: *backend
+    command: [python, -m, alembic, upgrade, head]
+    depends_on: {db: {condition: service_healthy}}
+    restart: "no"
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+  web:
+    build: {context: .., dockerfile: deploy/web.Dockerfile}
+    image: online-judge-web
+    depends_on: {api: {condition: service_healthy}}
+    # เปิดเฉพาะในเครื่อง ให้ตัวที่ทำ HTTPS ส่งต่อมาที่พอร์ตนี้
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:8080"]
+    networks: [inside, outside]
+    read_only: true
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck: {test: [CMD, wget, -qO, /dev/null, "http://127.0.0.1:8080/"], interval: 10s, timeout: 5s, retries: 6}
+    restart: unless-stopped
+    logging: *logging
+
+  # ใครควบคุมตัวตรวจได้เท่ากับควบคุมเครื่องนี้ได้ ควรอยู่บนเครื่องหรือ VM แยก
+  worker:
+    <<: *backend
+    build: {context: .., dockerfile: deploy/backend.Dockerfile, target: worker}
+    image: online-judge-worker
+    volumes: [storage:/data, "/var/run/docker.sock:/var/run/docker.sock"]
+    group_add: ["${DOCKER_GID:-0}"]
+    environment:
+      <<: *env
+      SANDBOX_LABEL: online-judge.stack=${COMPOSE_NAME:-online-judge-prod}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck: {test: [CMD, python, -m, worker.health], interval: 15s, timeout: 10s, retries: 4, start_period: 60s}
+    stop_grace_period: 50s
+    restart: unless-stopped
+
+volumes: {db: , redis: , storage: }
+networks:
+  inside: {internal: true}
+  outside: {}
