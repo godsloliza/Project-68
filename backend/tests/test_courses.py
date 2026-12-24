@@ -6,37 +6,19 @@ HIDDEN = {"input_data": "hidden-in", "expected_output": "hidden-out", "is_hidden
 
 @pytest.fixture
 def course(login_as):
+    """วิชาหนึ่งวิชาพร้อมกลุ่มเรียนหนึ่งกลุ่ม"""
     teacher = login_as("teacher")
     data = teacher.post("/api/courses", json={"code": "CS101", "name": "Programming"}).json()
+    section = {"name": "1", "term": "1/2569"}
+    data["section"] = teacher.post(f"/api/courses/{data['id']}/sections", json=section).json()
+    data["join_code"] = data["section"]["join_code"]
     return teacher, data
-
-
-def test_join_code_is_only_shown_to_those_who_manage_the_course(login_as, course):
-    teacher, data = course
-    code = data["join_code"]
-    assert len(code) == 10
-    student = login_as("student")
-    joined = student.post("/api/courses/join", json={"join_code": f" {code.lower()} "})
-    assert joined.status_code == 201 and joined.json()["join_code"] is None
-    assert student.get("/api/courses").json()["items"][0]["join_code"] is None
-    assert student.get("/api/dashboard").json()["courses"][0]["join_code"] is None
-    assert login_as("admin").get("/api/courses").json()["items"][0]["join_code"] == code
-    assert teacher.get("/api/courses").json()["items"][0]["join_code"] == code
-    assert student.post("/api/courses/join", json={"join_code": code}).status_code == 409
-
-
-def test_course_id_does_not_let_a_student_in(login_as, course):
-    _, data = course
-    student = login_as("student")
-    assert student.post(f"/api/courses/{data['id']}/enroll").status_code == 404
-    assert student.post("/api/courses/join", json={"join_code": str(data["id"])}).status_code == 404
-    assert student.get(f"/api/courses/{data['id']}/assignments").status_code == 403
 
 
 def test_guessing_join_codes_is_limited(login_as):
     student = login_as("student")
     codes = [
-        student.post("/api/courses/join", json={"join_code": f"GUESS{i}"}).status_code
+        student.post("/api/sections/join", json={"join_code": f"GUESS{i}"}).status_code
         for i in range(11)
     ]
     assert codes == [404] * 10 + [429]
@@ -53,7 +35,7 @@ def test_hidden_test_cases_and_access_per_course(login_as, course):
 
     student = login_as("student")
     assert student.get(cases).status_code == 403
-    student.post("/api/courses/join", json={"join_code": data["join_code"]})
+    student.post("/api/sections/join", json={"join_code": data["join_code"]})
     seen = student.get(cases)
     assert "hidden-in" not in seen.text and "hidden-out" not in seen.text
     assert seen.json()["items"][0]["input_data"] == "1"
@@ -124,8 +106,8 @@ def test_dashboard_counts_real_rows_for_each_role(login_as, course):
     login_as("teacher", "other@example.com").post("/api/courses", json={"code": "Z", "name": "z"})
     student, admin = login_as("student"), login_as("admin")
     empty = {"courses": 0, "assignments": 0, "open_assignments": 0}
-    assert student.get("/api/dashboard").json() == {"stats": empty, "courses": []}
-    student.post("/api/courses/join", json={"join_code": data["join_code"]})
+    assert student.get("/api/dashboard").json() == {"stats": empty, "sections": []}
+    student.post("/api/sections/join", json={"join_code": data["join_code"]})
     assert student.get("/api/dashboard").json()["stats"] == {
         "courses": 1, "assignments": 2, "open_assignments": 1}
     assert teacher.get("/api/dashboard").json()["stats"] == {

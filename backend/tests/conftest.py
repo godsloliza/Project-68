@@ -1,13 +1,15 @@
 """ชุดทดสอบใช้ PostgreSQL และ Redis จริงจาก docker-compose.test.yml เท่านั้น"""
 import os
+import secrets
 from pathlib import Path
 
-os.environ["SECRET_KEY"] = "test-only-Zx81kQ0vNw7RbTq2LmYc5HdJ"
+os.environ["SECRET_KEY"] = secrets.token_urlsafe(48)  # ค่าใหม่ทุกครั้งที่รัน
 os.environ["DATABASE_URL"] = "postgresql+psycopg://judge:judge@127.0.0.1:55432/judge_test"
 os.environ["REDIS_URL"] = "redis://127.0.0.1:56379/0"
 os.environ["ALLOWED_ORIGINS"] = '["http://testserver"]'
 os.environ["COOKIE_SECURE"] = "false"
 
+import guard
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -22,6 +24,7 @@ from app.main import app
 from app.schemas.user import RegisterIn
 from app.services.users import create_user
 
+guard.check(*(os.environ[name] for name in ("SECRET_KEY", "DATABASE_URL", "REDIS_URL")))
 security.BCRYPT_ROUNDS = 4  # ให้ชุดทดสอบเร็ว ระบบจริงใช้ 12
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -37,8 +40,6 @@ def alembic(connection, action, revision: str) -> None:
 
 @pytest.fixture(scope="session", autouse=True)
 def schema():
-    url = settings.database_url.get_secret_value()
-    assert url.endswith("127.0.0.1:55432/judge_test"), "ห้ามรันกับฐานข้อมูลอื่น"
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
         alembic(connection, command.upgrade, "head")

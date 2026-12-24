@@ -3,13 +3,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
-from app.api import audit, auth, courses, dashboard, users
+from app.api import audit, auth, courses, dashboard, sections, users
 from app.core.config import settings
-from app.services.courses import Forbidden, NotFound
+from app.services.courses import Forbidden, NotFound, Rejected
+from app.services.csv_files import BadFile
 from app.services.rate_limit import TooManyAttempts
+from app.services.user_import import InvalidRows
+from app.services.users import EmailTaken, StudentCodeTaken
 
 app = FastAPI(title="Online Judge")
-for module in (auth, users, courses, dashboard, audit):
+for module in (auth, users, courses, sections, dashboard, audit):
     app.include_router(module.router)
 
 
@@ -37,6 +40,32 @@ async def not_found(_request: Request, _error: NotFound):
 @app.exception_handler(Forbidden)
 async def forbidden(_request: Request, _error: Forbidden):
     return JSONResponse({"detail": "ไม่มีสิทธิ์เข้าถึงข้อมูลนี้"}, 403)
+
+
+@app.exception_handler(Rejected)
+async def rejected(_request: Request, error: Rejected):
+    return JSONResponse({"detail": str(error)}, 409)
+
+
+@app.exception_handler(EmailTaken)
+async def email_taken(_request: Request, _error: EmailTaken):
+    return JSONResponse({"detail": "อีเมลนี้มีบัญชีอยู่แล้ว"}, 409)
+
+
+@app.exception_handler(StudentCodeTaken)
+async def student_code_taken(_request: Request, _error: StudentCodeTaken):
+    return JSONResponse({"detail": "รหัสนักศึกษานี้มีผู้ใช้แล้ว"}, 409)
+
+
+@app.exception_handler(BadFile)
+async def bad_file(_request: Request, error: BadFile):
+    return JSONResponse({"detail": str(error)}, 400)
+
+
+@app.exception_handler(InvalidRows)
+async def invalid_rows(_request: Request, _error: InvalidRows):
+    detail = "ไฟล์มีแถวที่ไม่ถูกต้อง จึงยังไม่ได้บันทึกข้อมูลใด กรุณาตรวจไฟล์อีกครั้ง"
+    return JSONResponse({"detail": detail}, 409)
 
 
 @app.exception_handler(TooManyAttempts)

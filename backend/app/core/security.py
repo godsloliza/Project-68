@@ -1,4 +1,5 @@
 """รหัสผ่านและ session token"""
+import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -20,6 +21,14 @@ def hash_password(password: str) -> str:
 
 # ใช้เทียบเมื่อไม่พบบัญชี เวลาตอบจะได้ไม่บอกว่าอีเมลใดมีอยู่ในระบบ
 _DUMMY_HASH = hash_password(uuid.uuid4().hex)
+
+# ตัดตัวที่อ่านสับสนออก เหลือ 32 ตัว: 12 ตำแหน่ง = 60 บิต
+_TEMPORARY_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyzA"
+
+
+def temporary_password() -> str:
+    letters = "".join(secrets.choice(_TEMPORARY_ALPHABET) for _ in range(12))
+    return "-".join((letters[:4], letters[4:8], letters[8:]))
 
 
 def verify_password(password: str, hashed: str | None) -> bool:

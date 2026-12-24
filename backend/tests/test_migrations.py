@@ -50,18 +50,43 @@ def test_upgrade_keeps_old_data(scratch_engine):
             2026, 12, 5, 1, 2, 3, tzinfo=UTC)
         assert connection.execute(text(
             "SELECT assignment_id, expected_output FROM test_cases")).one() == (1, "out")
-        codes = connection.scalars(text("SELECT join_code FROM courses")).all()
+        codes = connection.scalars(text("SELECT join_code FROM sections")).all()
         assert len(set(codes)) == 2 and all(len(code) == 10 for code in codes)
         new_id = connection.scalar(text(
             "INSERT INTO assignments (course_id, title, description, allowed_languages, "
             "time_limit_ms, memory_limit_mb) VALUES (1, 'n', 'd', 'c', 1, 1) RETURNING id"))
         assert new_id == 2
 
+        sections = connection.execute(text(
+            "SELECT course_id, teacher_id, name, term, is_closed FROM sections ORDER BY id")).all()
+        assert [tuple(s) for s in sections] == [
+            (1, 2, "กลุ่มเดิม", "ไม่ระบุ", False), (2, 2, "กลุ่มเดิม", "ไม่ระบุ", False)]
+        assert connection.execute(text(
+            "SELECT section_id, user_id FROM enrollments")).all() == [(1, 3)]
+
         alembic(connection, command.downgrade, "0001")
+        assert connection.execute(text(
+            "SELECT course_id, user_id FROM enrollments")).all() == [(1, 3)]
         assert connection.scalars(text("SELECT role FROM users ORDER BY id")).all() == [
             "admin", "teacher", "student"]
         assert connection.scalar(text("SELECT created_at FROM users WHERE id = 1")) == datetime(
             2026, 12, 4, 8)
+
+
+def test_join_codes_survive_the_move_to_sections_and_back(scratch_engine):
+    with scratch_engine.begin() as connection:
+        alembic(connection, command.upgrade, "0001")
+        connection.execute(text(OLD_DATA))
+        alembic(connection, command.upgrade, "0002")
+        query = "SELECT id, join_code FROM courses ORDER BY id"
+        before = connection.execute(text(query)).all()
+        alembic(connection, command.upgrade, "head")
+        assert connection.execute(text(
+            "SELECT course_id, join_code FROM sections ORDER BY id")).all() == before
+        connection.execute(text("UPDATE sections SET join_code = NULL WHERE course_id = 2"))
+        alembic(connection, command.downgrade, "0002")
+        after = connection.execute(text(query)).all()
+        assert after[0] == before[0] and len(after[1].join_code) == 10
 
 
 def test_unknown_role_stops_the_migration(scratch_engine):

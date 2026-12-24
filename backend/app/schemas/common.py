@@ -1,9 +1,13 @@
 from typing import Annotated, Any
 
-from fastapi import Query
+from fastapi import Path, Query
 from pydantic import BaseModel, ConfigDict, model_validator
 
 MAX_PAGE_SIZE = 100
+MAX_ID = 2**31 - 1  # ชนิด integer ของ PostgreSQL ค่าที่เกินนี้ทำให้ฐานข้อมูล error
+
+Id = Annotated[int, Path(ge=1, le=MAX_ID)]
+Search = Annotated[str, Query(max_length=100, pattern=r"^[^\x00]*$")]
 
 
 class InputModel(BaseModel):

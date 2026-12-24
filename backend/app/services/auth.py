@@ -15,6 +15,10 @@ class AccountDisabled(Exception):
     pass
 
 
+class SamePassword(Exception):
+    pass
+
+
 def login(db: Session, email: str, password: str, ip: str) -> tuple[User, str]:
     email = email.strip().lower()
     limits = rate_limit.login_limits(email, ip)
@@ -59,7 +63,10 @@ def change_password(db: Session, user: User, current: str, new: str, ip: str) ->
         db.commit()
         raise BadCredentials
     rate_limit.succeeded(limits)
+    if new == current:
+        raise SamePassword
     user.password_hash = hash_password(new)
+    user.must_change_password = False
     user.token_version = User.token_version + 1
     audit.record(db, Action.PASSWORD_CHANGED, ip=ip, actor_id=user.id)
     db.commit()
@@ -69,6 +76,7 @@ def change_password(db: Session, user: User, current: str, new: str, ip: str) ->
 def reset_password(db: Session, user: User, new: str) -> None:
     """ใช้จากคำสั่งในเครื่องเซิร์ฟเวอร์เท่านั้น ห้ามเปิดเป็น API เพราะไม่ถามรหัสเดิม"""
     user.password_hash = hash_password(new)
+    user.must_change_password = False
     user.token_version = User.token_version + 1
     audit.record(
         db, Action.PASSWORD_RESET, ip=None, target_user_id=user.id,

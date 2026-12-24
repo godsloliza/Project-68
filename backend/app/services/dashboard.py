@@ -4,24 +4,21 @@ from sqlalchemy.orm import Session
 from app.models import Assignment, Enrollment, Role, User, user_roles
 from app.schemas.common import PageParams
 from app.schemas.dashboard import DashboardOut
-from app.services.courses import course_out, visible_courses
-from app.services.pagination import paginate
+from app.services.courses import list_sections, visible_courses, visible_sections
 
-LATEST_COURSES = PageParams(limit=5)
+LATEST_SECTIONS = PageParams(limit=5)
 
 
 def build(db: Session, user: User) -> DashboardOut:
-    courses, course_count = paginate(db, visible_courses(user), LATEST_COURSES)
-    course_ids = visible_courses(user).order_by(None).with_only_columns(
-        visible_courses(user).selected_columns.id
-    )
-    in_my_courses = Assignment.course_id.in_(course_ids)
+    sections, _ = list_sections(db, user, LATEST_SECTIONS)
+    courses = visible_courses(user).order_by(None).subquery()
+    in_my_courses = Assignment.course_id.in_(select(courses.c.id))
 
     def count(stmt) -> int:
         return db.scalar(stmt) or 0
 
     stats = {
-        "courses": course_count,
+        "courses": count(select(func.count()).select_from(courses)),
         "assignments": count(select(func.count(Assignment.id)).where(in_my_courses)),
     }
     if user.role == "student":
@@ -32,9 +29,10 @@ def build(db: Session, user: User) -> DashboardOut:
             )
         )
     elif user.role == "teacher":
+        mine = visible_sections(user).subquery()
         stats["students"] = count(
             select(func.count(Enrollment.user_id.distinct())).where(
-                Enrollment.course_id.in_(course_ids)
+                Enrollment.section_id.in_(select(mine.c.id))
             )
         )
     else:
@@ -49,4 +47,4 @@ def build(db: Session, user: User) -> DashboardOut:
         stats["disabled_accounts"] = count(
             select(func.count(User.id)).where(User.is_active.is_(False))
         )
-    return DashboardOut(stats=stats, courses=[course_out(user, c) for c in courses])
+    return DashboardOut(stats=stats, sections=sections)

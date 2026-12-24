@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Response
 
-from app.api.deps import SESSION_COOKIE, CurrentUser, Db, Ip, MaybeSession
+from app.api.deps import SESSION_COOKIE, CurrentUser, Db, Ip, MaybeSession, SignedInUser
 from app.core.config import settings
 from app.core.security import revoke_token
 from app.models import User
@@ -27,10 +27,7 @@ def set_session_cookie(response: Response, token: str) -> None:
 @router.post("/register", response_model=UserOut, status_code=201)
 def register(data: RegisterIn, db: Db):
     # สมัครเองได้เฉพาะ student ส่วน teacher และ admin ต้องให้ admin เปลี่ยนให้
-    try:
-        return user_service.create_user(db, data, role="student")
-    except user_service.EmailTaken:
-        raise HTTPException(409, "อีเมลนี้มีบัญชีอยู่แล้ว") from None
+    return user_service.create_user(db, data, role="student")
 
 
 @router.post("/login", response_model=UserOut)
@@ -59,7 +56,7 @@ def logout(response: Response, session: MaybeSession, db: Db, ip: Ip) -> None:
 
 
 @router.get("/me", response_model=UserOut)
-def me(user: CurrentUser):
+def me(user: SignedInUser):
     return user
 
 
@@ -72,7 +69,7 @@ def update_profile(data: ProfileIn, user: CurrentUser, db: Db):
 
 @router.post("/password", status_code=204)
 def change_password(
-    data: PasswordIn, response: Response, user: CurrentUser, db: Db, ip: Ip
+    data: PasswordIn, response: Response, user: SignedInUser, db: Db, ip: Ip
 ) -> None:
     try:
         token = auth_service.change_password(
@@ -80,4 +77,6 @@ def change_password(
         )
     except auth_service.BadCredentials:
         raise HTTPException(400, "รหัสผ่านปัจจุบันไม่ถูกต้อง") from None
+    except auth_service.SamePassword:
+        raise HTTPException(400, "รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสปัจจุบัน") from None
     set_session_cookie(response, token)

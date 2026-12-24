@@ -1,7 +1,15 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+)
 
 from app.core.security import MAX_PASSWORD_BYTES
 from app.schemas.common import InputModel
@@ -20,6 +28,19 @@ Email = Annotated[EmailStr, Field(max_length=255), AfterValidator(str.lower)]
 FullName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)
 ]
+
+
+StudentCode = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9][A-Za-z0-9-]*$", max_length=20),
+]
+
+
+def _blank_is_none(value: object) -> object:
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+OptionalStudentCode = Annotated[StudentCode | None, BeforeValidator(_blank_is_none)]
 
 
 class RegisterIn(InputModel):
@@ -42,6 +63,16 @@ class PasswordIn(InputModel):
     new_password: NewPassword
 
 
+class UserEdit(InputModel):
+    email: Email
+    full_name: FullName
+    student_code: OptionalStudentCode = None
+
+
+class UserCreate(UserEdit):
+    role: RoleName
+
+
 class RoleIn(InputModel):
     role: RoleName
 
@@ -56,6 +87,29 @@ class UserOut(BaseModel):
     id: int
     email: str
     full_name: str
+    student_code: str | None
     role: RoleName
     is_active: bool
+    must_change_password: bool
     created_at: datetime
+
+
+class TemporaryPasswordOut(BaseModel):
+    """รหัสผ่านชั่วคราวส่งกลับครั้งเดียว ระบบเก็บเฉพาะ hash"""
+
+    user: UserOut
+    temporary_password: str
+
+
+class ImportRow(BaseModel):
+    line: int
+    email: str
+    full_name: str
+    student_code: str | None
+    errors: list[str]
+
+
+class ImportPreview(BaseModel):
+    rows: list[ImportRow]
+    valid: int
+    invalid: int

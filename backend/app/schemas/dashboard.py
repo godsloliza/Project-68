@@ -1,8 +1,8 @@
 from pydantic import BaseModel
 
-from app.schemas.course import CourseOut
+from app.schemas.course import SectionOut
 
 
 class DashboardOut(BaseModel):
     stats: dict[str, int]
-    courses: list[CourseOut]
+    sections: list[SectionOut]

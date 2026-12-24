@@ -17,8 +17,22 @@ class Action(StrEnum):
     PASSWORD_CHANGED = "password_changed"
     PASSWORD_CHANGE_FAILED = "password_change_failed"
     PASSWORD_RESET = "password_reset"
+    USER_CREATED = "user_created"
+    USER_UPDATED = "user_updated"
+    USERS_IMPORTED = "users_imported"
     ROLE_CHANGED = "role_changed"
     STATUS_CHANGED = "status_changed"
+    COURSE_CREATED = "course_created"
+    COURSE_UPDATED = "course_updated"
+    COURSE_STATUS_CHANGED = "course_status_changed"
+    SECTION_CREATED = "section_created"
+    SECTION_UPDATED = "section_updated"
+    SECTION_STATUS_CHANGED = "section_status_changed"
+    JOIN_CODE_CHANGED = "join_code_changed"
+    JOIN_CODE_DISABLED = "join_code_disabled"
+    STUDENT_JOINED = "student_joined"
+    STUDENT_ADDED = "student_added"
+    STUDENT_REMOVED = "student_removed"
 
 
 def record(
@@ -32,7 +46,7 @@ def record(
 ) -> None:
     """เพิ่มบันทึกใน transaction ปัจจุบัน ผู้เรียกเป็นคน commit
 
-    ห้ามใส่รหัสผ่าน token หรือข้อความที่ผู้ใช้พิมพ์ในหน้า login ลงใน detail
+    ห้ามใส่รหัสผ่าน token รหัสเข้าร่วม หรือข้อความที่ผู้ใช้พิมพ์ในหน้า login ลงใน detail
     """
     db.add(AuditLog(
         action=action, actor_id=actor_id, target_user_id=target_user_id,

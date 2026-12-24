@@ -31,7 +31,7 @@ def current_session(
 MaybeSession = Annotated[SessionToken | None, Depends(current_session)]
 
 
-def current_user(session: MaybeSession, db: Db) -> User:
+def signed_in_user(session: MaybeSession, db: Db) -> User:
     """อ่านสถานะ role และเวอร์ชันจากฐานข้อมูลทุกครั้ง การเปลี่ยนแปลงจึงมีผลทันที"""
     user = db.get(User, session.user_id) if session else None
     if (
@@ -41,6 +41,16 @@ def current_user(session: MaybeSession, db: Db) -> User:
         or user.token_version != session.version
     ):
         raise HTTPException(401, "กรุณาเข้าสู่ระบบ")
+    return user
+
+
+# ใช้เฉพาะหน้าบัญชีของตัวเอง ส่วนอื่นใช้ CurrentUser
+SignedInUser = Annotated[User, Depends(signed_in_user)]
+
+
+def current_user(user: SignedInUser) -> User:
+    if user.must_change_password:
+        raise HTTPException(403, "กรุณาตั้งรหัสผ่านใหม่ก่อนใช้งาน")
     return user
 
 
