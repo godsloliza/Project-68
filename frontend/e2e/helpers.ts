@@ -28,6 +28,17 @@ export async function expectNoSideScroll(page: Page) {
   expect(extra).toBe(0)
 }
 
+/** กล่องที่ล้นเพียงไม่กี่พิกเซลทำให้เกิดแถบเลื่อนที่ไม่มีอะไรให้เลื่อน */
+export async function expectNoStrayScrollbar(page: Page, what: string) {
+  const stray = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('body *')].flatMap((box) => {
+    const { overflowX, overflowY } = getComputedStyle(box)
+    const slips = (mode: string, extra: number) => /auto|scroll/.test(mode) && extra > 0 && extra <= 8
+    const [x, y] = [box.scrollWidth - box.clientWidth, box.scrollHeight - box.clientHeight]
+    return slips(overflowX, x) || slips(overflowY, y) ? [`${box.tagName}.${box.className} x${x} y${y}`] : []
+  }))
+  expect.soft(stray, what).toEqual([])
+}
+
 export const NO_PERMISSION = 'บัญชีนี้ไม่มีสิทธิ์เปิดหน้านี้'
 
 /** ตรวจการเข้าถึงระดับ WCAG 2.2 AA */

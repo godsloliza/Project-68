@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { expectAccessible, expectNoSideScroll, login, settled } from './helpers'
+import { expectAccessible, expectNoSideScroll, expectNoStrayScrollbar, login, settled } from './helpers'
 
 // ทุกหน้า: ตรวจการเข้าถึงด้วย axe ทั้งจอใหญ่และมือถือ และต้องไม่เลื่อนไปด้านข้างที่ 360 px
 const PAGES: Record<string, string[]> = {
@@ -21,6 +21,7 @@ for (const [name, paths] of Object.entries(PAGES)) {
         await page.goto(path)
         await settled(page)
         await expectNoSideScroll(page)
+        await expectNoStrayScrollbar(page, `${path} at ${width}`)
         await expectAccessible(page, `${path} at ${width}`)
       }
     })
@@ -62,4 +63,20 @@ test('the code editor does not trap the keyboard', async ({ page }) => {
   await page.keyboard.press('Escape')
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'ตรวจรายการก่อนส่ง' })).toBeFocused()
+})
+
+test('tabs still scroll sideways on a very narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 240, height: 700 })
+  await login(page, 'demo@example.com')
+  await page.goto('/assignments')
+  await settled(page)
+  const tabs = page.getByRole('navigation', { name: 'สถานะงาน' })
+  const last = tabs.getByRole('link').last()
+  await expect(last).not.toBeInViewport({ ratio: 1 })
+  await tabs.getByRole('link').first().focus()
+  for (let i = await tabs.getByRole('link').count(); i > 1; i--) await page.keyboard.press('Tab')
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 0.99 })
+  await expect(last).toHaveCSS('outline-style', 'solid')
+  await expectNoStrayScrollbar(page, 'narrow tabs')
 })
