@@ -3,7 +3,7 @@ import { expectNoSideScroll, login, menu, NO_PERMISSION } from './helpers'
 
 test('teacher runs a course from creation to closing', async ({ page }) => {
   await login(page, 'teacher@example.com')
-  await expect(menu(page)).toHaveText(['ภาพรวม', 'งาน', 'การส่ง', 'รายวิชา'])
+  await expect(menu(page)).toHaveText(['ภาพรวม', 'งาน', 'การส่ง', 'รายวิชา', 'รายงาน'])
   await menu(page).filter({ hasText: 'รายวิชา' }).click()
   await page.getByRole('button', { name: 'สร้างวิชา' }).click()
   const dialog = page.getByRole('dialog')

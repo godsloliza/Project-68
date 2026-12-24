@@ -4,7 +4,7 @@ import { login, menu, setFirstPassword } from './helpers'
 
 test('admin creates an account that must set its own password', async ({ page, browser }) => {
   await login(page, 'admin@example.com')
-  await expect(menu(page)).toHaveText(['ภาพรวม', 'งาน', 'การส่ง', 'รายวิชา', 'ผู้ใช้', 'บันทึกการใช้งาน'])
+  await expect(menu(page)).toHaveText(['ภาพรวม', 'งาน', 'การส่ง', 'รายวิชา', 'รายงาน', 'ผู้ใช้', 'บันทึกการใช้งาน', 'ตั้งค่าระบบ'])
   await menu(page).filter({ hasText: 'ผู้ใช้' }).click()
   await page.getByRole('button', { name: 'เพิ่มผู้ใช้' }).click()
   const dialog = page.getByRole('dialog')

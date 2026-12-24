@@ -12,7 +12,7 @@ test('new student sets a password, then joins with a code on a phone', async ({ 
   await setFirstPassword(page, 'e2e-temporary', 'รายวิชาของฉัน')
 
   await page.getByRole('button', { name: 'เปิดเมนู' }).click()
-  await expect(menu(page)).toHaveText(['ภาพรวม', 'งาน', 'การส่ง', 'รายวิชา'])
+  await expect(menu(page)).toHaveText(['ภาพรวม', 'งาน', 'การส่ง', 'รายวิชา', 'รายงาน'])
   await menu(page).filter({ hasText: 'รายวิชา' }).click()
   await expect(page.getByText('คุณยังไม่ได้เข้าร่วมวิชาใด')).toBeVisible()
   const dialog = page.getByRole('dialog')
