@@ -1,32 +1,43 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
-import type { Page, Submission, SubmissionDetail as Detail } from '../api'
+import { api, ApiError, type Page, type Submission, type SubmissionDetail as Detail } from '../api'
 import { useUser } from '../auth'
 import { LateBadge, ResultBadge } from '../components/Badge'
+import { CheckProgress, CheckResults } from '../components/CheckView'
+import { Area, Field } from '../components/Field'
+import { FormDialog } from '../components/FormDialog'
 import { Code } from '../components/LazyCode'
 import { PageHeader } from '../components/PageHeader'
 import { ErrorState, Loading } from '../components/States'
 import { SubmissionLedger } from '../components/SubmissionLedger'
+import { hasChecker, isPending, points } from '../judging'
 import { extension, fileSize, LANGUAGES } from '../languages'
 import { dateTimeSeconds } from '../time'
+import { useToast } from '../toast'
 import { useApi } from '../useApi'
+import { usePoll } from '../usePoll'
 
 export function SubmissionDetail() {
   const { id } = useParams()
-  const { data, error, status, retry } = useApi<Detail>(`/submissions/${id}`)
+  const { data, error, status, retry, reload } = useApi<Detail>(`/submissions/${id}`)
+  usePoll(!!data && isPending(data), reload)
   if (error) return <ErrorState message={error} status={status} onRetry={retry} />
   if (!data) return <Loading lines={8} />
-  return <View key={data.id} submission={data} />
+  return <View key={data.id} submission={data} reload={reload} />
 }
 
-function View({ submission }: { submission: Detail }) {
+function View({ submission, reload }: { submission: Detail; reload: () => void }) {
   const student = useUser().role === 'student'
   const [fileId, setFileId] = useState(() => (submission.files.find((file) => isCode(file.path, submission)) ?? submission.files[0]).id)
   const file = submission.files.find((item) => item.id === fileId)!
   const history = useApi<Page<Submission>>(
     `/submissions?assignment_id=${submission.assignment_id}&user_id=${submission.student.id}&limit=50`,
   )
+  const reloadHistory = history.reload
+  useEffect(reloadHistory, [submission.status, submission.score, reloadHistory])
   const base = `/api/submissions/${submission.id}`
+  const waiting = submission.status === 'queued'
+  const check = submission.check
 
   return (
     <>
@@ -37,29 +48,36 @@ function View({ submission }: { submission: Detail }) {
         crumbs={[{ to: '/assignments', label: 'งาน' }, { to: `/assignments/${submission.assignment_id}`, label: submission.assignment_title }]}
         actions={<a className="btn btn-quiet" href={`${base}/download`} download>ดาวน์โหลดทั้งหมด</a>}
       />
-      {submission.status === 'queued' && (
-        <div className="note mb-4">
-          <p><b>ระบบได้รับโค้ดแล้วและจัดเข้าคิวรอตรวจ</b> ระบบตรวจอัตโนมัติยังไม่เปิดใช้งาน จึงยังไม่มีผลหรือคะแนน</p>
-        </div>
+      {waiting && <CheckProgress check={check} language={submission.language} />}
+      {submission.status === 'system_error' && (
+        <div className="note warn mb-4"><p><b>ระบบตรวจงานนี้ไม่สำเร็จ</b> ไม่ใช่ความผิดของโค้ดและไม่มีการให้ 0 คะแนน {student ? 'แจ้งผู้สอนให้สั่งตรวจซ้ำได้' : 'กดตรวจซ้ำเพื่อลองใหม่'}</p></div>
       )}
-      <div className="split">
-        <section className="block">
-          {submission.files.length > 1 && (
-            <div className="file-tabs" role="group" aria-label="ไฟล์ที่ส่ง">
-              {submission.files.map((item) => (
-                <button key={item.id} type="button" aria-pressed={item.id === fileId} onClick={() => setFileId(item.id)}>{item.path}</button>
-              ))}
-            </div>
-          )}
-          <div className="code-box">
-            <div className="bar">
-              <span>{file.path}</span>
-              <a href={`${base}/files/${file.id}/download`} download>ดาวน์โหลดไฟล์นี้</a>
-            </div>
-            <Source key={file.id} submission={submission} file={file} />
-          </div>
-        </section>
+      {!waiting && submission.outdated && (
+        <div className="note warn mb-4"><p><b>ผลนี้ไม่ล่าสุด</b> ผู้สอนแก้ test case คะแนนเต็ม หรือขีดจำกัดหลังจากตรวจ {student ? 'คะแนนอาจเปลี่ยนเมื่อตรวจซ้ำ' : 'กดตรวจซ้ำเพื่อใช้เกณฑ์ปัจจุบัน'}</p></div>
+      )}
+      <div className="split score-first">
         <div>
+          {check && (check.results.length > 0 || check.compile_output) && <CheckResults check={check} />}
+          <section className="block">
+            <h2 className="mb-3">โค้ดที่ส่ง</h2>
+            {submission.files.length > 1 && (
+              <div className="file-tabs" role="group" aria-label="ไฟล์ที่ส่ง">
+                {submission.files.map((item) => (
+                  <button key={item.id} type="button" aria-pressed={item.id === fileId} onClick={() => setFileId(item.id)}>{item.path}</button>
+                ))}
+              </div>
+            )}
+            <div className="code-box">
+              <div className="bar">
+                <span>{file.path}</span>
+                <a href={`${base}/files/${file.id}/download`} download>ดาวน์โหลดไฟล์นี้</a>
+              </div>
+              <Source key={file.id} submission={submission} file={file} />
+            </div>
+          </section>
+        </div>
+        <div>
+          <Score submission={submission} student={student} reload={reload} />
           <section className="panel">
             <h2>ข้อมูลการส่ง</h2>
             <dl className="facts">
@@ -67,7 +85,7 @@ function View({ submission }: { submission: Detail }) {
               <dt>ภาษา</dt><dd>{LANGUAGES[submission.language].name}</dd>
               {submission.section_name && <><dt>กลุ่ม</dt><dd>{submission.section_name}</dd></>}
               {submission.is_late && <><dt>ส่งช้า</dt><dd>หัก {submission.late_penalty_percent}%</dd></>}
-              <dt>คะแนน</dt><dd>{submission.score === null ? 'ยังไม่ได้ตรวจ' : `${submission.score} จาก ${submission.max_score}`}</dd>
+              {check?.finished_at && <><dt>ตรวจเมื่อ</dt><dd>{dateTimeSeconds(check.finished_at)}</dd></>}
               <dt>ไฟล์</dt><dd>{submission.files.length} ไฟล์ {fileSize(submission.files.reduce((sum, item) => sum + item.size, 0))}</dd>
             </dl>
           </section>
@@ -78,6 +96,54 @@ function View({ submission }: { submission: Detail }) {
         </div>
       </div>
     </>
+  )
+}
+
+function Score({ submission, student, reload }: { submission: Detail; student: boolean; reload: () => void }) {
+  const toast = useToast()
+  const [dialog, setDialog] = useState<'grade' | 'recheck' | null>(null)
+  const { score, auto_score: auto, max_score: max, is_overridden: overridden } = submission
+  const path = `/submissions/${submission.id}`
+
+  async function grade(values: Record<string, string>) {
+    const own = values.score.trim()
+    if (own && !values.reason.trim()) throw new ApiError(0, 'กรอกเหตุผลที่แก้คะแนน')
+    await api(`${path}/grade`, { method: 'PUT', body: { score: own ? own : null, reason: own ? values.reason : '', feedback: values.feedback } })
+    toast('บันทึกคะแนนและความเห็นแล้ว')
+    reload()
+  }
+
+  return (
+    <section className="panel score-panel">
+      <h2>คะแนน</h2>
+      {score === null ? <p className="mb-0">ยังไม่มีคะแนน</p> : <p className="score"><b>{points(score)}</b> จาก {max}</p>}
+      {overridden && (
+        <dl className="facts mt-3">
+          <dt>คะแนนอัตโนมัติ</dt><dd>{auto === null ? 'ไม่มี' : points(auto)}</dd>
+          <dt>ผู้สอนแก้เพราะ</dt><dd className="plain-text">{submission.override_reason}</dd>
+        </dl>
+      )}
+      {submission.is_late && !overridden && !!score && <p className="mt-2 mb-0">หักส่งช้า {submission.late_penalty_percent}% แล้ว</p>}
+      {submission.feedback && <><h3 className="mt-4">ความเห็นจากผู้สอน</h3><p className="plain-text mb-0">{submission.feedback}</p></>}
+      {!student && (
+        <div className="buttons mt-4">
+          <button type="button" className="btn btn-quiet btn-sm" onClick={() => setDialog('grade')}>แก้คะแนนและความเห็น</button>
+          {hasChecker(submission.language) && <button type="button" className="btn btn-quiet btn-sm" onClick={() => setDialog('recheck')}>ตรวจซ้ำ</button>}
+        </div>
+      )}
+      {dialog === 'grade' && (
+        <FormDialog title="แก้คะแนนและความเห็น" submitLabel="บันทึก" onSubmit={grade} onClose={() => setDialog(null)}>
+          <Field label={`คะแนนที่ให้ (เต็ม ${max})`} help={`เว้นว่างเพื่อใช้คะแนนอัตโนมัติ${auto === null ? '' : ` ${points(auto)}`} คะแนนที่กรอกจะไม่ถูกหักส่งช้าอีก`} name="score" type="number" min={0} max={max} step={0.01} defaultValue={overridden ? score! : ''} autoFocus />
+          <Area label="เหตุผลที่แก้คะแนน" help="นักศึกษาเห็นข้อความนี้" name="reason" rows={2} maxLength={5000} defaultValue={submission.override_reason} />
+          <Area label="ความเห็นถึงนักศึกษา" name="feedback" rows={4} maxLength={5000} defaultValue={submission.feedback} />
+        </FormDialog>
+      )}
+      {dialog === 'recheck' && (
+        <FormDialog title="ตรวจการส่งนี้ซ้ำ?" submitLabel="ตรวจซ้ำ" onSubmit={() => api(`${path}/recheck`, { method: 'POST' }).then(() => { toast('ส่งเข้าคิวตรวจซ้ำแล้ว'); reload() })} onClose={() => setDialog(null)}>
+          <p>ใช้ test case และขีดจำกัดปัจจุบัน {overridden && 'คะแนนที่ผู้สอนแก้ไว้จะไม่เปลี่ยน'}</p>
+        </FormDialog>
+      )}
+    </section>
   )
 }
 

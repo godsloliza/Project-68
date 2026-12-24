@@ -1,8 +1,10 @@
 """worker จริงใน process แยก กับ Docker, PostgreSQL และ Redis จริง"""
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
 import pytest
 from conftest import BACKEND
@@ -21,6 +23,8 @@ if images.missing():
 
 ANSWER = b"print(3 if input() == '1 2' else 'hidden-out')"
 SLOW = b"import time; time.sleep(0.9); print(3 if input() == '1 2' else 'hidden-out')"
+
+PROBE = "oj-test-memory"
 
 
 @pytest.fixture
@@ -110,35 +114,48 @@ def test_fifty_submissions_at_once(world, login_as, db, start):
     work = world.assignment(sections=[world.a])
     students = [World.student(login_as, f"s{i}", world.a) for i in range(50)]
     start()
-    peak = 0.0
-    began = time.monotonic()
-    with ThreadPoolExecutor(25) as pool:
-        codes = list(pool.map(
-            lambda c: send(c, work, ("a.py", ANSWER)).status_code, students))
-    sent = time.monotonic() - began
-    assert codes == [201] * 50
-    while "queued" in statuses(db):
-        assert time.monotonic() - began < 170
-        peak = max(peak, memory_in_use())
+    with lowest_memory() as free:
+        began = time.monotonic()
+        with ThreadPoolExecutor(25) as pool:
+            codes = list(pool.map(
+                lambda c: send(c, work, ("a.py", ANSWER)).status_code, students))
+        sent = time.monotonic() - began
+        assert codes == [201] * 50
+        wait(lambda: "queued" not in statuses(db), 170)
     total = time.monotonic() - began
     print(f"\n50 submissions x 2 tests: sent in {sent:.1f}s, done in {total:.1f}s, "
-          f"sandbox memory peak {peak:.0f} MB")
+          f"Docker memory peak +{free[0] - free[1]:.0f} MB")
     assert statuses(db) == ["accepted"] * 50
     assert db.scalar(select(func.count()).select_from(TestResult)) == 100
     assert db.scalar(select(func.count()).where(Grade.auto_score == 100)) == 50
     assert set(db.scalars(select(ExecutionJob.tries))) == {1}
+    assert students[0].get("/api/dashboard").json()["stats"]["average_percent"] == 100
 
 
-def memory_in_use() -> float:
-    units = {"KiB": 1 / 1024, "MiB": 1, "GiB": 1024, "B": 0}
-    done = subprocess.run(
-        ["docker", "stats", "--no-stream", "--format", "{{.Name}} {{.MemUsage}}"],
-        capture_output=True, text=True)
-    total = 0.0
-    for line in done.stdout.splitlines():
-        name, used = line.split(" / ")[0].split()
-        if not name.startswith("oj-sandbox-"):
-            continue
-        unit = next(u for u in units if used.endswith(u))
-        total += float(used.removesuffix(unit) or 0) * units[unit]
-    return total
+@contextmanager
+def lowest_memory():
+    """หน่วยความจำว่างของเครื่องจำลอง Docker เป็น MB [ตอนเริ่ม, ต่ำสุด]
+
+    docker stats ช้ากว่าอายุของ container จึงอ่านถี่ ๆ จาก container เดียวที่เปิดค้างไว้
+    """
+    code = ("import time\nwhile True:\n"
+            " print(next(l.split()[1] for l in open('/proc/meminfo') if 'MemAvail' in l),"
+            " flush=True)\n time.sleep(0.05)")
+    probe = subprocess.Popen(
+        ["docker", "run", "--rm", "--init", "--name", PROBE, "--network", "none",
+         "--entrypoint", "python3", images.image("python"), "-c", code],
+        stdout=subprocess.PIPE, text=True)
+    free = [int(probe.stdout.readline()) / 1024] * 2
+
+    def read() -> None:
+        for line in probe.stdout:
+            free[1] = min(free[1], int(line) / 1024)
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    try:
+        yield free
+    finally:
+        subprocess.run(["docker", "rm", "--force", PROBE], capture_output=True)
+        probe.wait(20)
+        reader.join(5)

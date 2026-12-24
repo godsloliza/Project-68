@@ -1,12 +1,14 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { api, apiAll, errorText, type Assignment, type Course, type Language, type Schedule, type TestCase } from '../api'
+import { api, apiAll, errorText, type Assignment, type Course, type Language, type Schedule, type TestCase, type Trial } from '../api'
 import { StatusBadge } from '../components/Badge'
 import { Area, Field, Select } from '../components/Field'
+import { JudgingBar } from '../components/JudgingBar'
 import { PageHeader } from '../components/PageHeader'
 import { Schedules } from '../components/Schedules'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { TestCases } from '../components/TestCases'
+import { TrialRun } from '../components/TrialRun'
 import { LANGUAGES } from '../languages'
 import { dateTime } from '../time'
 import { useToast } from '../toast'
@@ -96,6 +98,7 @@ function Edit({ id }: { id: string }) {
         crumbs={[...CRUMBS, { to: path, label: assignment.title }]}
       />
       <Steps id={id} step={step} />
+      {(step === 'cases' || step === 'details') && <JudgingBar assignmentId={assignment.id} editing version={cases.data} />}
       {step === 'schedule' && (
         <section className="block">
           <Schedules assignmentId={assignment.id} schedules={schedules.data} onChanged={schedules.reload} />
@@ -105,6 +108,7 @@ function Edit({ id }: { id: string }) {
       {step === 'cases' && (
         <>
           <TestCases assignmentId={assignment.id} cases={cases.data} canEdit onChanged={cases.reload} />
+          <TrialRun assignment={assignment} cases={cases.data} />
           <div className="buttons mt-4">{nextLink}</div>
         </>
       )}
@@ -199,11 +203,19 @@ function DetailsForm({ assignment, submitLabel, onSave, children }: DetailsProps
   )
 }
 
+function trialText(trial: Trial | null): string {
+  if (!trial) return 'ยังไม่ได้ทดลองรันด้วยเฉลย แนะนำให้ลองก่อนเผยแพร่'
+  if (trial.check.outdated) return 'test case เปลี่ยนหลังจากทดลองรันครั้งล่าสุด ควรทดลองใหม่'
+  if (trial.check.verdict === null) return 'การทดลองรันยังไม่เสร็จ'
+  return trial.check.verdict === 'accepted' ? 'เฉลยผ่านทุกชุด' : 'เฉลยยังไม่ผ่านทุกชุด ควรตรวจ test case อีกครั้ง'
+}
+
 function Review({ assignment, cases, schedules }: { assignment: Assignment; cases: TestCase[]; schedules: Schedule[] }) {
   const navigate = useNavigate()
   const toast = useToast()
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const trial = useApi<Trial | null>(`/assignments/${assignment.id}/trial`).data
   const dated = schedules.filter((item) => item.opens_at)
   const hidden = cases.filter((item) => item.is_hidden).length
   const edit = (step: string) => <Link to={`/assignments/${assignment.id}/edit?step=${step}`}>แก้ไข</Link>
@@ -250,6 +262,7 @@ function Review({ assignment, cases, schedules }: { assignment: Assignment; case
       <section className="panel">
         <div className="section-head"><h2>Test case</h2>{edit('cases')}</div>
         {cases.length === 0 ? <p className="problem mb-0">ยังไม่มี test case</p> : <p className="mb-0">ตัวอย่าง {cases.length - hidden} ชุด ซ่อนไว้ {hidden} ชุด</p>}
+        {cases.length > 0 && trial !== undefined && <p className="mt-2 mb-0">{trialText(trial)}</p>}
       </section>
       <div className="buttons mt-4">
         {assignment.status === 'draft' && <button type="button" className="btn btn-primary" disabled={busy || cases.length === 0 || dated.length === 0} onClick={publish}>เผยแพร่งาน</button>}

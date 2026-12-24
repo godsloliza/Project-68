@@ -1,8 +1,9 @@
 import { Link } from 'react-router'
 import type { Assignment } from '../api'
+import { points } from '../judging'
 import { clock, dayMonth, SOON, timeLeft } from '../time'
 import { useNow } from '../useNow'
-import { Badge, PhaseBadge } from './Badge'
+import { Badge, PhaseBadge, ResultBadge } from './Badge'
 
 /** รายการงานของนักศึกษา กำหนดส่งอยู่ในช่องซ้ายเสมอ */
 export function Agenda({ items }: { items: Assignment[] }) {
@@ -26,8 +27,8 @@ export function Agenda({ items }: { items: Assignment[] }) {
               </small>
             </div>
             <div className="end">
-              {item.attempts > 0
-                ? <Badge tone="good" icon="bi-check-circle">{`ส่งแล้ว ${item.attempts} ครั้ง`}</Badge>
+              {item.last_status
+                ? <><ResultBadge status={item.last_status} /><small>{item.score === null ? `ส่งแล้ว ${item.attempts} ครั้ง` : <><b>{points(item.score)}</b> จาก {item.max_score}</>}</small></>
                 : item.phase === 'ended' ? <Badge tone="bad" icon="bi-x-circle">ไม่ได้ส่ง</Badge>
                 : item.phase && <PhaseBadge phase={item.phase} />}
             </div>

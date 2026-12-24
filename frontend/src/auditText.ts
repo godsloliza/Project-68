@@ -36,6 +36,10 @@ export const ACTIONS: Record<string, string> = {
   test_cases_reordered: 'เรียง test case ใหม่',
   submission_created: 'ส่งโค้ด',
   submission_downloaded: 'ดาวน์โหลดโค้ดของนักศึกษา',
+  submission_rechecked: 'สั่งตรวจซ้ำ',
+  assignment_rechecked: 'สั่งตรวจซ้ำทั้งงาน',
+  grade_updated: 'แก้คะแนนหรือความเห็น',
+  trial_started: 'ทดลองรันด้วยเฉลย',
 }
 
 const REASONS: Record<string, string> = {
@@ -63,7 +67,7 @@ const ASSIGNMENT_STATUS: Record<string, string> = { draft: 'ฉบับร่�
 
 export function describe({ detail }: AuditLog): string {
   const parts: string[] = []
-  if (typeof detail.reason === 'string') parts.push(REASONS[detail.reason] ?? detail.reason)
+  if (typeof detail.reason === 'string' && detail.reason) parts.push(REASONS[detail.reason] ?? detail.reason)
   if ('to' in detail) parts.push(`${ROLE_NAMES[detail.from as Role]} เป็น ${ROLE_NAMES[detail.to as Role]}`)
   if ('role' in detail) parts.push(ROLE_NAMES[detail.role as Role])
   if ('is_active' in detail) parts.push(detail.is_active ? 'เปิดใช้งาน' : 'ปิดใช้งาน')
@@ -74,6 +78,7 @@ export function describe({ detail }: AuditLog): string {
   if ('assignment' in detail) parts.push(String(detail.assignment))
   if ('attempt' in detail) parts.push(`ครั้งที่ ${detail.attempt}`)
   if ('status_to' in detail) parts.push(`เป็น${ASSIGNMENT_STATUS[String(detail.status_to)] ?? ''}`)
+  if ('score_to' in detail && detail.score_from !== detail.score_to) parts.push(`คะแนน ${detail.score_from ?? 'ว่าง'} เป็น ${detail.score_to ?? 'ว่าง'}`)
   if ('is_closed' in detail) parts.push(detail.is_closed ? 'ปิด' : 'เปิด')
   return parts.join(' ')
 }

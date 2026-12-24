@@ -5,8 +5,9 @@ import { expectAccessible, expectNoSideScroll, login, settled } from './helpers'
 const PAGES: Record<string, string[]> = {
   admin: ['/', '/users', '/users/import', '/courses', '/courses/1', '/sections/1', '/assignments', '/submissions', '/audit-logs', '/profile', '/nope'],
   demo: ['/', '/courses/2', '/sections/3', '/assignments', '/assignments/new', '/assignments/3', '/assignments/3?tab=problem', '/assignments/3?tab=schedule',
-    '/assignments/3/edit', '/assignments/3/edit?step=schedule', '/assignments/3/edit?step=cases', '/assignments/6/edit?step=review', '/submissions', '/submissions/4'],
-  nam: ['/', '/courses', '/assignments', '/assignments/2', '/assignments/3', '/assignments/2/submit', '/assignments/3/submit', '/submissions', '/submissions/4', '/users'],
+    '/assignments/3/edit', '/assignments/3/edit?step=schedule', '/assignments/3/edit?step=cases', '/assignments/6/edit?step=review', '/submissions', '/submissions/4', '/submissions/5', '/submissions/6', '/submissions/7'],
+  lom: ['/', '/assignments/2', '/submissions/5', '/submissions/6'],
+  nam: ['/', '/courses', '/assignments', '/assignments/2', '/assignments/3', '/assignments/2/submit', '/assignments/3/submit', '/submissions', '/submissions/4', '/submissions/7', '/users'],
   student: ['/', '/courses', '/assignments', '/submissions'], // ยังไม่มีข้อมูล
 }
 
@@ -44,6 +45,11 @@ test('login, menus and dialogs are accessible', async ({ page }) => {
   await page.getByRole('button', { name: 'เพิ่ม test case' }).click()
   await page.waitForTimeout(250)
   await expectAccessible(page, 'test case dialog')
+  await expectNoSideScroll(page)
+  await page.goto('/submissions/4')
+  await page.getByRole('button', { name: 'แก้คะแนนและความเห็น' }).click()
+  await page.waitForTimeout(250)
+  await expectAccessible(page, 'grade dialog')
   await expectNoSideScroll(page)
 })
 

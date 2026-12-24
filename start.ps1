@@ -1,4 +1,4 @@
-﻿# เปิดระบบทั้งหมด: ฐานข้อมูล, backend และหน้าเว็บ
+﻿# เปิดระบบทั้งหมด: ฐานข้อมูล, backend, หน้าเว็บ และตัวตรวจโค้ด
 # ส่วนที่เปิดอยู่แล้วจะใช้ต่อ สคริปต์นี้ไม่ปิดโปรแกรมใด
 param([switch]$NoBrowser)
 
@@ -54,7 +54,7 @@ foreach ($needed in $python, (Join-Path $backend '.env'), (Join-Path $frontend '
     }
 }
 
-Write-Host '1/3 ฐานข้อมูลและ Redis'
+Write-Host '1/4 ฐานข้อมูลและ Redis'
 docker info --format '{{.ServerVersion}}' | Out-Null
 if ($LASTEXITCODE -ne 0) { Stop-WithError 'Docker ยังไม่ทำงาน กรุณาเปิด Docker Desktop รอจนพร้อม แล้วลองใหม่' }
 $compose = Join-Path $root 'docker-compose.yml'
@@ -76,7 +76,7 @@ if ("$revision" -notlike '*(head)*') {
     Stop-WithError 'โครงสร้างฐานข้อมูลยังไม่ล่าสุด สำรองข้อมูลแล้วรัน .\.venv\Scripts\python -m alembic upgrade head ในโฟลเดอร์ backend'
 }
 
-Write-Host '2/3 Backend'
+Write-Host '2/4 Backend'
 if (Test-Url $apiUrl) {
     Write-Host '    เปิดอยู่แล้ว'
 } else {
@@ -85,7 +85,7 @@ if (Test-Url $apiUrl) {
     if (-not (Wait-Until { Test-Url $apiUrl } 60)) { Stop-WithError 'Backend ไม่พร้อมภายใน 60 วินาที ดูข้อความในหน้าต่าง Online Judge - Backend' }
 }
 
-Write-Host '3/3 หน้าเว็บ'
+Write-Host '3/4 หน้าเว็บ'
 # ตรวจผ่าน proxy จึงรู้ด้วยว่าหน้าเว็บคุยกับ backend ได้
 if (Test-Url "$webUrl/api/health") {
     Write-Host '    เปิดอยู่แล้ว'
@@ -95,6 +95,30 @@ if (Test-Url "$webUrl/api/health") {
     if (-not (Wait-Until { Test-Url "$webUrl/api/health" } 60)) { Stop-WithError 'หน้าเว็บไม่พร้อมภายใน 60 วินาที ดูข้อความในหน้าต่าง Online Judge - Web' }
 }
 
+Write-Host '4/4 ตัวตรวจโค้ด'
+# ตัวตรวจประกาศตัวใน Redis ทุก 5 วินาที
+function Test-Worker {
+    $found = docker compose -f $compose exec -T redis redis-cli --scan --pattern 'judge:worker:*'
+    return [bool]$found
+}
+$judging = Test-Worker
+if ($judging) {
+    Write-Host '    เปิดอยู่แล้ว'
+} else {
+    # ครั้งแรกหรือหลังแก้ Dockerfile ต้องสร้าง image ก่อน ใช้อินเทอร์เน็ตและเวลาหลายนาที
+    Push-Location $backend
+    & $python -m worker.images | ForEach-Object { Write-Host "    $_" }
+    $built = $LASTEXITCODE -eq 0
+    Pop-Location
+    if ($built) {
+        Start-Window 'Online Judge - Worker' $backend '.\.venv\Scripts\python.exe -m worker'
+        $judging = Wait-Until { Test-Worker } 60
+    }
+}
+
 Write-Host "พร้อมใช้งานที่ $webUrl" -ForegroundColor Green
-Write-Host 'ปิดระบบด้วย Ctrl+C ในหน้าต่าง Backend และ Web'
+if (-not $judging) {
+    Write-Host 'แต่ตัวตรวจโค้ดยังไม่ทำงาน ใช้หน้าเว็บได้ตามปกติ งานที่ส่งจะรอในคิว ดูข้อความด้านบนหรือในหน้าต่าง Online Judge - Worker' -ForegroundColor Yellow
+}
+Write-Host 'ปิดระบบด้วย Ctrl+C ในหน้าต่าง Backend, Web และ Worker'
 if (-not $NoBrowser) { Start-Process $webUrl }

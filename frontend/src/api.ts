@@ -82,6 +82,9 @@ export interface Assignment {
   phase: Phase | null
   attempts: number
   last_submitted_at: string | null
+  last_submission_id: number | null
+  last_status: string | null
+  score: number | null
   student_count: number
   submitted_count: number
   unscheduled_sections: number
@@ -123,6 +126,9 @@ export interface Submission {
   language: Language
   status: string
   score: number | null
+  auto_score: number | null
+  is_overridden: boolean
+  outdated: boolean
   is_late: boolean
   late_penalty_percent: number
   submitted_at: string
@@ -130,6 +136,54 @@ export interface Submission {
 
 export interface SubmissionDetail extends Submission {
   files: { id: number; path: string; size: number; sha256: string }[]
+  check: Check | null
+  override_reason: string
+  feedback: string
+}
+
+export interface TestResult {
+  position: number
+  is_hidden: boolean
+  weight: number
+  verdict: string
+  /** ว่างเมื่อเป็นชุดที่ซ่อนและผู้ดูเป็นนักศึกษา */
+  time_ms: number | null
+  memory_kb: number | null
+  input_data: string | null
+  expected_output: string | null
+  output: string | null
+  error_output: string | null
+}
+
+export interface Check {
+  status: 'queued' | 'compiling' | 'running' | 'done' | 'failed'
+  done_tests: number
+  total_tests: number
+  verdict: string | null
+  compile_output: string
+  finished_at: string | null
+  outdated: boolean
+  results: TestResult[]
+}
+
+export interface Trial {
+  id: number
+  language: Language
+  created_at: string
+  check: Check
+}
+
+export interface Judging {
+  latest: number
+  waiting: number
+  unsupported: number
+  failed: number
+  outdated: number
+}
+
+export interface Judge {
+  online: boolean
+  languages: { language: Language; available: boolean; version: string | null; rule: string | null }[]
 }
 
 export interface RosterRow {
@@ -139,6 +193,9 @@ export interface RosterRow {
   submission_id: number | null
   submitted_at: string | null
   is_late: boolean | null
+  status: string | null
+  language: Language | null
+  score: number | null
 }
 
 export interface AuditLog {

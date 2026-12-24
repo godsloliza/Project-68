@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Page } from '../api'
 import { useApi } from '../useApi'
+import { usePoll } from '../usePoll'
 import { ErrorState, Loading } from './States'
 
 const LIMIT = 20
@@ -12,10 +13,12 @@ interface Props<T> {
   empty: ReactNode
   /** เพิ่มค่าเมื่อแก้ข้อมูลแล้ว เพื่อโหลดรายการใหม่ */
   version?: number
+  /** โหลดซ้ำเป็นระยะเมื่อมีรายการที่ยังรอผล */
+  pending?: (item: T) => boolean
   children: (items: T[]) => ReactNode
 }
 
-export function PagedList<T>({ path, empty, version = 0, children }: Props<T>) {
+export function PagedList<T>({ path, empty, version = 0, pending, children }: Props<T>) {
   const [offset, setOffset] = useState(0)
   const separator = path.includes('?') ? '&' : '?'
   const { data, error, status, retry, reload } = useApi<Page<T>>(
@@ -24,6 +27,7 @@ export function PagedList<T>({ path, empty, version = 0, children }: Props<T>) {
   useEffect(() => {
     if (version) reload()
   }, [version, reload])
+  usePoll(!!pending && !!data?.items.some(pending), reload)
 
   // รายการสุดท้ายของหน้าถูกลบไปแล้ว
   if (data && data.items.length === 0 && offset > 0) setOffset(Math.max(0, offset - LIMIT))

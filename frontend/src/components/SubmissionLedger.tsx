@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import type { Submission } from '../api'
+import { points } from '../judging'
 import { LANGUAGES } from '../languages'
 import { dateTime } from '../time'
 import { LateBadge, ResultBadge } from './Badge'
@@ -42,6 +43,7 @@ export function SubmissionLedger({ items, showStudent, sameAssignment, current }
               {item.is_late && <LateBadge />}
               <ResultBadge status={item.status} />
             </div>
+            {item.score !== null && <small><b>{points(item.score)}</b> จาก {item.max_score}{item.outdated && ' ผลไม่ล่าสุด'}</small>}
           </div>
         </li>
       ))}

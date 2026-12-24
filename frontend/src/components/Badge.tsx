@@ -31,9 +31,18 @@ const PHASES = {
 export const PhaseBadge = ({ phase }: { phase: Phase }) => PHASES[phase]
 
 const RESULTS: Record<string, [Tone, string, string]> = {
-  queued: ['wait', 'bi-hourglass', 'รอระบบตรวจ'],
+  queued: ['wait', 'bi-hourglass', 'รอตรวจ'],
+  accepted: ['good', 'bi-check-circle', 'ผ่านทุกชุด'],
+  wrong_answer: ['bad', 'bi-x-circle', 'คำตอบไม่ตรง'],
+  compile_error: ['bad', 'bi-code-slash', 'คอมไพล์ไม่ผ่าน'],
+  runtime_error: ['bad', 'bi-exclamation-octagon', 'โปรแกรมหยุดผิดปกติ'],
+  time_limit: ['bad', 'bi-stopwatch', 'ใช้เวลาเกินกำหนด'],
+  memory_limit: ['bad', 'bi-memory', 'หน่วยความจำเกินกำหนด'],
+  output_limit: ['bad', 'bi-file-earmark-x', 'พิมพ์ผลลัพธ์มากเกินไป'],
+  system_error: ['warn', 'bi-tools', 'ระบบขัดข้อง'],
 }
-export function ResultBadge({ status }: { status: string }) {
+/** one ใช้กับผลของ test case ชุดเดียว */
+export function ResultBadge({ status, one }: { status: string; one?: boolean }) {
   const [tone, icon, text] = RESULTS[status] ?? ['plain', 'bi-dash-circle', status]
-  return <Badge tone={tone} icon={icon}>{text}</Badge>
+  return <Badge tone={tone} icon={icon}>{one && status === 'accepted' ? 'ผ่าน' : text}</Badge>
 }

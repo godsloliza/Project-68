@@ -16,7 +16,7 @@ export default defineConfig({
   // ใช้ Edge ที่มากับ Windows จึงไม่ต้องดาวน์โหลดเบราว์เซอร์
   use: { baseURL: WEB, channel: 'msedge', trace: 'off', screenshot: 'only-on-failure' },
   webServer: [
-    { command: `"${python}" tests/e2e_server.py`, cwd: '../backend', url: `${API}/api/health`, reuseExistingServer: false },
+    { command: `"${python}" tests/e2e_server.py`, cwd: '../backend', url: `${API}/api/health`, timeout: 120_000, reuseExistingServer: false },
     { command: 'npx vite --host 127.0.0.1 --port 5174 --strictPort', env: { API_URL: API }, url: WEB, reuseExistingServer: false },
   ],
 })

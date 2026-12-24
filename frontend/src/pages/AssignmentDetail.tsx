@@ -3,8 +3,9 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { api, type Assignment, type Page, type RosterRow, type Schedule, type Submission, type TestCase } from '../api'
 import { useUser } from '../auth'
 import { Progress } from '../components/AssignmentTable'
-import { Badge, LateBadge, PhaseBadge, StatusBadge } from '../components/Badge'
+import { Badge, LateBadge, PhaseBadge, ResultBadge, StatusBadge } from '../components/Badge'
 import { FormDialog } from '../components/FormDialog'
+import { JudgingBar } from '../components/JudgingBar'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { Schedules } from '../components/Schedules'
@@ -12,11 +13,14 @@ import { SearchBox } from '../components/SearchBox'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { SubmissionLedger } from '../components/SubmissionLedger'
 import { CaseData, TestCases } from '../components/TestCases'
+import { TrialRun } from '../components/TrialRun'
+import { isPending, points } from '../judging'
 import { LANGUAGES } from '../languages'
 import { dateTime, timeLeft } from '../time'
 import { useToast } from '../toast'
 import { useApi } from '../useApi'
 import { useNow } from '../useNow'
+import { usePoll } from '../usePoll'
 
 export function AssignmentDetail() {
   const { id } = useParams()
@@ -52,6 +56,8 @@ function StudentView({ assignment }: { assignment: Assignment }) {
   const now = useNow()
   const cases = useApi<TestCase[]>(`/assignments/${assignment.id}/test-cases`)
   const history = useApi<Page<Submission>>(`/submissions?assignment_id=${assignment.id}&limit=50`)
+  usePoll(!!history.data?.items.some(isPending), history.reload)
+  const latest = history.data?.items[0]
   const samples = cases.data?.filter((item) => !item.is_hidden) ?? []
   const hidden = (cases.data?.length ?? 0) - samples.length
   const full = assignment.max_attempts !== null && assignment.attempts >= assignment.max_attempts
@@ -97,6 +103,7 @@ function StudentView({ assignment }: { assignment: Assignment }) {
           </section>
           <section className="block">
             <h2 className="mb-3">การส่งของฉัน</h2>
+            {latest && latest.score !== null && <p className="score"><b>{points(latest.score)}</b> จาก {assignment.max_score}</p>}
             {full && <p>ส่งครบ {assignment.max_attempts} ครั้งแล้ว</p>}
             {history.error ? <ErrorState message={history.error} onRetry={history.retry} /> : !history.data ? <Loading lines={3} /> : history.data.items.length > 0
               ? <SubmissionLedger items={history.data.items} sameAssignment />
@@ -116,6 +123,7 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
   const toast = useToast()
   const [params] = useSearchParams()
   const [asking, setAsking] = useState(false)
+  const [rechecked, setRechecked] = useState(0)
   const path = `/assignments/${assignment.id}`
   const draft = assignment.status === 'draft'
   const tab = params.get('tab') ?? (draft ? 'problem' : '')
@@ -150,7 +158,8 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
           <Link key={value} to={`?tab=${value}`} replace aria-current={tab === value ? 'page' : undefined}>{label}</Link>
         ))}
       </nav>
-      {tab === '' && <Roster assignment={assignment} schedules={schedules.data ?? []} />}
+      {!draft && <JudgingBar assignmentId={assignment.id} version={cases.data} onRecheck={() => setRechecked((n) => n + 1)} />}
+      {tab === '' && <Roster assignment={assignment} schedules={schedules.data ?? []} version={rechecked} />}
       {tab === 'problem' && (
         <div className="split">
           <div>
@@ -158,6 +167,7 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
             {cases.error ? <ErrorState message={cases.error} onRetry={cases.retry} /> : !cases.data ? <Loading /> : (
               <TestCases assignmentId={assignment.id} cases={cases.data} canEdit={assignment.can_edit} onChanged={cases.reload} />
             )}
+            {assignment.can_edit && cases.data && <TrialRun assignment={assignment} cases={cases.data} />}
           </div>
           <section className="panel">
             <h2>เงื่อนไข</h2>
@@ -180,7 +190,7 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
   )
 }
 
-function Roster({ assignment, schedules }: { assignment: Assignment; schedules: Schedule[] }) {
+function Roster({ assignment, schedules, version }: { assignment: Assignment; schedules: Schedule[]; version: number }) {
   const [search, setSearch] = useState('')
   const [section, setSection] = useState('')
   const [submitted, setSubmitted] = useState('')
@@ -208,6 +218,8 @@ function Roster({ assignment, schedules }: { assignment: Assignment; schedules: 
       <PagedList<RosterRow>
         key={path}
         path={path}
+        version={version}
+        pending={isPending}
         empty={[...query].length > 0
           ? <EmptyState title="ไม่มีนักศึกษาที่ตรงกับตัวกรองนี้" />
           : <EmptyState title="ยังไม่มีนักศึกษาที่ได้รับงานนี้">กำหนดเวลาให้กลุ่มเรียน และตรวจว่ากลุ่มมีนักศึกษาแล้ว</EmptyState>}
@@ -220,6 +232,8 @@ function Roster({ assignment, schedules }: { assignment: Assignment; schedules: 
                   <th scope="col">นักศึกษา</th>
                   <th scope="col">กลุ่ม</th>
                   <th scope="col">สถานะ</th>
+                  <th scope="col">ผลตรวจ</th>
+                  <th scope="col">คะแนน</th>
                   <th scope="col">ส่งล่าสุด</th>
                   <th scope="col"><span className="visually-hidden">เปิดดู</span></th>
                 </tr>
@@ -235,6 +249,8 @@ function Roster({ assignment, schedules }: { assignment: Assignment; schedules: 
                         {row.is_late && <LateBadge />}
                       </div>
                     </td>
+                    <td data-label="ผลตรวจ">{row.status ? <ResultBadge status={row.status} /> : '-'}</td>
+                    <td data-label="คะแนน">{row.score === null ? '-' : points(row.score)}</td>
                     <td data-label="ส่งล่าสุด">{row.submitted_at ? dateTime(row.submitted_at) : '-'}</td>
                     <td className="actions">
                       <div>{row.submission_id && <Link className="btn btn-quiet btn-sm" to={`/submissions/${row.submission_id}`}>ดูโค้ด<span className="visually-hidden">ของ {student.full_name}</span></Link>}</div>

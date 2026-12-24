@@ -51,9 +51,9 @@ test('student submits files, then pasted code, and reads both back', async ({ pa
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('listitem')).toHaveText([/main\.py/])
   await dialog.getByRole('button', { name: 'ส่งโค้ด' }).click()
-  await expect(page.getByRole('heading', { name: /การส่งครั้งที่ 1/ })).toContainText('รอระบบตรวจ')
+  await expect(page.getByRole('heading', { name: /การส่งครั้งที่ 1/ })).toContainText('คำตอบไม่ตรง', { timeout: 20_000 }) // สถานะเปลี่ยนเองโดยไม่ต้องรีเฟรช
   await expect(page.getByRole('textbox', { name: 'โค้ดในไฟล์ main.py' })).toContainText('print("หนึ่ง")')
-  await expect(page.getByText('ยังไม่ได้ตรวจ')).toBeVisible()
+  await expect(page.getByText('ผ่าน 0 จาก 2 ชุด')).toBeVisible()
 
   await page.goBack()
   await page.getByRole('button', { name: 'เขียนหรือวางโค้ด' }).click()
@@ -69,6 +69,47 @@ test('student submits files, then pasted code, and reads both back', async ({ pa
   await expect(page.getByRole('heading', { name: /การส่งครั้งที่ 2/ })).toBeVisible()
   await page.locator('.ledger').getByRole('link').click()
   await expect(page.getByRole('heading', { name: /การส่งครั้งที่ 1/ })).toBeVisible()
+})
+
+test('student gets a score while watching, and hidden data stays hidden', async ({ page }) => {
+  await login(page, 'din@example.com')
+  await page.goto('/assignments/5/submit')
+  await expect(page.getByText(/ตรวจด้วย Python 3/)).toBeVisible()
+  await expect(page.getByText(/main\.py เป็นไฟล์เริ่ม/)).toBeVisible()
+  await page.getByRole('button', { name: 'เขียนหรือวางโค้ด' }).click()
+  await page.getByRole('textbox', { name: 'โค้ดภาษา Python' }).click()
+  await page.keyboard.type('a, b = map(int, input().split())')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('print(a + b if a > 0 else "<img src=x onerror=alert(1)>")')
+  await page.getByRole('button', { name: 'ตรวจรายการก่อนส่ง' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'ส่งโค้ด' }).click()
+  await expect(page.locator('.score')).toHaveText('25 จาก 100', { timeout: 20_000 })
+  const results = page.getByRole('region', { name: 'ผลตรวจ' })
+  await expect(results).toContainText('ผ่าน 1 จาก 2 ชุด')
+  await expect(results).toContainText('ชุดที่ซ่อน')
+  await expect(page.locator('#content')).not.toContainText('-5 5')
+  await expect(results).not.toContainText('onerror') // ผลลัพธ์ของชุดที่ซ่อนก็ไม่แสดง
+  await page.goto('/')
+  await expect(page.locator('.ledger li').filter({ hasText: 'แบบฝึกหัด 5' })).toContainText('25 จาก 100')
+})
+
+test('student sees a changed score with the reason and feedback', async ({ page }) => {
+  await login(page, 'lom@example.com')
+  await page.goto('/submissions/5')
+  await expect(page.locator('.score')).toHaveText('60 จาก 100')
+  await expect(page.getByText('ผิดเฉพาะกรณีติดลบ')).toBeVisible()
+  await expect(page.getByText('ลองทดสอบด้วยจำนวนลบ')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'ตรวจซ้ำ' })).toHaveCount(0)
+  await page.goto('/submissions/6')
+  await expect(page.getByRole('region', { name: 'ผลตรวจ' })).toContainText('SyntaxError')
+  await expect(page.getByText('ผลนี้ไม่ล่าสุด')).toBeVisible()
+})
+
+test('a language without a checker says so', async ({ page }) => {
+  await login(page, 'nam@example.com')
+  await page.goto('/submissions/7')
+  await expect(page.getByText('ยังไม่มีตัวตรวจภาษา Java')).toBeVisible()
+  await expect(page.getByText('ยังไม่มีคะแนน')).toBeVisible()
 })
 
 test('student cannot open another student\'s submission', async ({ page }) => {

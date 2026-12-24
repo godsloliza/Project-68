@@ -14,7 +14,12 @@ export function useApi<T>(path: string, load: (path: string) => Promise<T> = api
     let current = true
     load(path).then(
       (data) => current && setResult({ path, data }),
-      (error) => current && setResult({ path, error: errorText(error), status: errorStatus(error) }),
+      (error) => current && setResult((shown) => {
+        const status = errorStatus(error)
+        // โหลดซ้ำไม่สำเร็จเพราะเครือข่ายหรือเซิร์ฟเวอร์ ให้คงข้อมูลที่แสดงอยู่ไว้
+        if (shown?.path === path && shown.data !== undefined && (status === 0 || status >= 500)) return shown
+        return { path, error: errorText(error), status }
+      }),
     )
     return () => {
       current = false

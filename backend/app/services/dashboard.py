@@ -6,6 +6,7 @@ from app.schemas.common import PageParams
 from app.schemas.dashboard import DashboardOut
 from app.services.assignments import list_assignments
 from app.services.courses import list_sections, visible_courses, visible_sections
+from app.services.submissions import latest_counts
 
 LATEST_SECTIONS = PageParams(limit=5)
 COUNT_ONLY = PageParams(limit=1)
@@ -24,6 +25,7 @@ def build(db: Session, user: User) -> DashboardOut:
     stats = {
         "courses": count(select(func.count()).select_from(courses)),
         "assignments": assignments(),
+        **latest_counts(db, user),
     }
     if user.role == "student":
         stats["todo"] = assignments("todo")

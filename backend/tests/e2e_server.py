@@ -2,8 +2,10 @@
 import io
 import os
 import secrets
+import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -23,13 +25,13 @@ import uvicorn
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, func, select, text
 
 from app.core import security
 from app.core.database import SessionLocal, engine
 from app.core.redis import redis_client
 from app.main import app
-from app.models import Course, Section, User
+from app.models import Course, Section, Submission, User
 from app.services.users import get_role
 
 guard.check(*(os.environ[name] for name in ("SECRET_KEY", "DATABASE_URL", "REDIS_URL")))
@@ -52,6 +54,9 @@ ADD = """def main():
 if __name__ == "__main__":
     main()
 """.encode()
+WRONG = b"""a, b = map(int, input().split())
+print(abs(a) + abs(b))
+"""
 PROBLEM = """อ่านจำนวนเต็มสองจำนวนจากบรรทัดเดียวกัน แล้วพิมพ์ผลบวก
 
 ข้อมูลเข้า
@@ -106,6 +111,20 @@ def seed() -> None:
         db.commit()
 
 
+def judge_everything() -> None:
+    """ใช้ worker จริงกับ Docker จริง worker เปิดต่อไปให้เทสต์ในเบราว์เซอร์"""
+    subprocess.Popen([sys.executable, "-m", "worker"], cwd=BACKEND)
+    waiting = select(func.count(Submission.id)).where(
+        Submission.status == "queued", Submission.language != "java")
+    deadline = time.monotonic() + 90
+    while True:
+        with SessionLocal() as db:
+            if not db.scalar(waiting):
+                return
+        assert time.monotonic() < deadline, "worker ไม่ได้ตรวจงานตัวอย่าง"
+        time.sleep(0.3)
+
+
 def ok(response):
     assert response.is_success, response.text
     return response.json()
@@ -149,9 +168,9 @@ def demo() -> None:
             ok(teacher.patch(f"/api/assignments/{work}/status", json={"status": "published"}))
         return work
 
-    def send(student: TestClient, work: int, *files) -> None:
+    def send(student: TestClient, work: int, *files, language: str = "python") -> None:
         ok(student.post(
-            f"/api/assignments/{work}/submissions", data={"language": "python"},
+            f"/api/assignments/{work}/submissions", data={"language": language},
             files=[("files", file) for file in files or (("main.py", ADD),)]))
 
     package = io.BytesIO()
@@ -161,13 +180,24 @@ def demo() -> None:
     assignment("แบบฝึกหัด 1 แสดงข้อความ", -300, -100)
     late = assignment("แบบฝึกหัด 2 รับข้อมูล", -200, -2, 20, late_penalty_percent=20)
     add = assignment("แบบฝึกหัด 3 ผลบวก", -48, 5.5)
-    assignment("แบบฝึกหัด 4 เงื่อนไข", -24, 75, shared=1)
+    java = assignment("แบบฝึกหัด 4 เงื่อนไข", -24, 75, shared=1,
+                      allowed_languages=["python", "java"])
     assignment("แบบฝึกหัด 5 วนซ้ำ", -1, 200, max_attempts=3)
     assignment("แบบทดสอบย่อย ฟังก์ชัน", None, publish=False)
     send(students[0], late)
     send(students[1], add)
     send(students[2], add, ("main.py", ADD), ("notes.txt", b"note"))
     send(students[1], add, ("work.zip", package.getvalue()))
+    send(students[4], add, ("main.py", WRONG))
+    send(students[4], late, ("main.py", b"def main(:\n    pass\n"))
+    send(students[1], java, ("Main.java", b"class Main {}\n"), language="java")
+    judge_everything()
+    ok(teacher.put("/api/submissions/5/grade", json={
+        "score": 60, "reason": "วิธีคิดถูกต้อง ผิดเฉพาะกรณีติดลบ",
+        "feedback": "ลองทดสอบด้วยจำนวนลบก่อนส่งครั้งหน้า"}))
+    # แก้เกณฑ์หลังตรวจ เพื่อให้มีผลที่ไม่ล่าสุด
+    ok(teacher.post(f"/api/assignments/{late}/test-cases", json={
+        "input_data": "0 0", "expected_output": "0"}))
     redis_client.flushdb()
 
 

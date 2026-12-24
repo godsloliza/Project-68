@@ -192,6 +192,9 @@ def test_changing_the_tests_marks_results_as_outdated(world):
         assert change().status_code in (200, 201)
         assert world.owner.get(f"{path}/judging").json()["outdated"] == 1
         assert detail(world.sa, ids[1])["outdated"]
+        # หน้าภาพรวมนับเฉพาะกลุ่มที่แต่ละคนเห็น
+        for client, count in ((world.owner, 1), (world.sa, 1), (world.admin, 2)):
+            assert client.get("/api/dashboard").json()["stats"]["outdated"] == count
         # แต่ละผู้สอนสั่งตรวจซ้ำได้เฉพาะกลุ่มของตน และเฉพาะการส่งครั้งล่าสุด
         assert world.owner.post(f"{path}/recheck").json() == {"count": 1}
         assert detail(world.sa, ids[0])["status"] == "wrong_answer"

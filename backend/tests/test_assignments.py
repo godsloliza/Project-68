@@ -220,11 +220,12 @@ def test_lists_filter_by_state_and_put_the_nearest_deadline_first(world):
     assert ids(world.owner, state="draft") == [draft] and ids(world.other, state="draft") == []
     assert ids(world.owner, course_id=9999) == []
     stats = world.sa.get("/api/dashboard").json()["stats"]
-    assert stats == {"courses": 1, "assignments": 4, "todo": 3, "submitted": 0}
+    idle = {"waiting": 0, "failed": 0, "outdated": 0}
+    assert stats == idle | {"courses": 1, "assignments": 4, "todo": 3, "submitted": 0}
     stats = world.owner.get("/api/dashboard").json()["stats"]
-    assert stats == {"courses": 1, "assignments": 5, "students": 1, "drafts": 1}
+    assert stats == idle | {"courses": 1, "assignments": 5, "students": 1, "drafts": 1}
     stats = world.admin.get("/api/dashboard").json()["stats"]
-    assert stats == {
+    assert stats == idle | {
         "courses": 1, "assignments": 5, "student_accounts": 2, "teacher_accounts": 3,
         "admin_accounts": 1, "disabled_accounts": 0}
 

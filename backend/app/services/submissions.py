@@ -10,7 +10,7 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, and_, exists, func, select, true
 from sqlalchemy.dialects.postgresql import distinct_on
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from app.models import (
     Assignment,
@@ -224,6 +224,31 @@ def roster(
         for (student, name, submission_id, attempt, submitted_at, is_late, status, language,
              points) in rows
     ], total
+
+
+def latest_counts(db: Session, user: User) -> dict[str, int]:
+    """สถานะของการส่งครั้งล่าสุดในทุกงานที่ผู้ใช้เห็น และคะแนนเฉลี่ยเป็นร้อยละ"""
+    newer = aliased(Submission)
+    percent = func.coalesce(Grade.override_score, Grade.auto_score) * 100 / Assignment.max_score
+    waiting, failed, outdated, average = db.execute(
+        select(
+            func.count().filter(Submission.status == "queued",
+                                Submission.language.in_(judging.SUPPORTED)),
+            func.count().filter(Submission.status == "system_error"),
+            func.count().filter(Submission.status != "queued",
+                                ExecutionJob.tests_version < Assignment.tests_version),
+            func.round(func.avg(percent)),
+        )
+        .select_from(Submission)
+        .join(Assignment, Assignment.id == Submission.assignment_id)
+        .outerjoin(ExecutionJob, ExecutionJob.submission_id == Submission.id)
+        .outerjoin(Grade, Grade.submission_id == Submission.id)
+        .where(_visible(user), ~exists().where(
+            newer.assignment_id == Submission.assignment_id,
+            newer.user_id == Submission.user_id, newer.attempt > Submission.attempt))
+    ).one()
+    counts = {"waiting": waiting, "failed": failed, "outdated": outdated}
+    return counts if average is None else counts | {"average_percent": int(average)}
 
 
 # ---------- ไฟล์ ----------
