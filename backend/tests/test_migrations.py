@@ -1,0 +1,87 @@
+from datetime import UTC, datetime
+
+import pytest
+from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from conftest import alembic
+from sqlalchemy import inspect, text
+
+import app.models  # noqa: F401
+from app.core.database import Base
+
+OLD_DATA = """
+INSERT INTO users (email, password_hash, full_name, role, created_at) VALUES
+  ('a@x.co', 'hash-a', 'A', 'admin', '2026-12-04 08:00:00'),
+  ('t@x.co', 'hash-t', 'T', 'teacher', '2026-12-04 09:00:00'),
+  ('s@x.co', 'hash-s', 'S', 'student', '2026-12-04 10:00:00');
+INSERT INTO courses (code, name, teacher_id) VALUES ('C1', 'One', 2), ('C2', 'Two', 2);
+INSERT INTO enrollments (course_id, user_id) VALUES (1, 3);
+INSERT INTO problems (course_id, title, description, allowed_languages, time_limit_ms,
+  memory_limit_mb, deadline) VALUES (1, 'P', 'd', 'python,cpp', 1000, 256, '2027-01-01 12:00:00');
+INSERT INTO test_cases (problem_id, input_data, expected_output, is_hidden)
+  VALUES (1, 'in', 'out', true);
+INSERT INTO submissions (problem_id, user_id, language, code, status, score, submitted_at)
+  VALUES (1, 3, 'python', 'print(1)', 'pending', 0, '2026-12-05 01:02:03');
+"""
+
+
+def test_upgrade_keeps_old_data(scratch_engine):
+    with scratch_engine.begin() as connection:
+        connection.execute(text("SET LOCAL timezone = 'Asia/Bangkok'"))  # ต้องไม่มีผลต่อเวลาเดิม
+        alembic(connection, command.upgrade, "0001")
+        connection.execute(text(OLD_DATA))
+        alembic(connection, command.upgrade, "head")
+
+        users = connection.execute(text(
+            "SELECT email, password_hash, roles.name, is_active, created_at FROM users "
+            "JOIN user_roles ON user_id = users.id JOIN roles ON roles.id = role_id "
+            "ORDER BY users.id"
+        )).all()
+        assert [tuple(u[:4]) for u in users] == [
+            ("a@x.co", "hash-a", "admin", True),
+            ("t@x.co", "hash-t", "teacher", True),
+            ("s@x.co", "hash-s", "student", True),
+        ]
+        assert users[0].created_at == datetime(2026, 12, 4, 8, tzinfo=UTC)
+        assert connection.scalar(text("SELECT deadline FROM assignments")) == datetime(
+            2027, 1, 1, 12, tzinfo=UTC)
+        assert connection.scalar(text("SELECT submitted_at FROM submissions")) == datetime(
+            2026, 12, 5, 1, 2, 3, tzinfo=UTC)
+        assert connection.execute(text(
+            "SELECT assignment_id, expected_output FROM test_cases")).one() == (1, "out")
+        codes = connection.scalars(text("SELECT join_code FROM courses")).all()
+        assert len(set(codes)) == 2 and all(len(code) == 10 for code in codes)
+        new_id = connection.scalar(text(
+            "INSERT INTO assignments (course_id, title, description, allowed_languages, "
+            "time_limit_ms, memory_limit_mb) VALUES (1, 'n', 'd', 'c', 1, 1) RETURNING id"))
+        assert new_id == 2
+
+        alembic(connection, command.downgrade, "0001")
+        assert connection.scalars(text("SELECT role FROM users ORDER BY id")).all() == [
+            "admin", "teacher", "student"]
+        assert connection.scalar(text("SELECT created_at FROM users WHERE id = 1")) == datetime(
+            2026, 12, 4, 8)
+
+
+def test_unknown_role_stops_the_migration(scratch_engine):
+    with scratch_engine.begin() as connection:
+        alembic(connection, command.upgrade, "0001")
+        connection.execute(text(OLD_DATA))
+        connection.execute(text("UPDATE users SET role = 'owner' WHERE id = 3"))
+    with pytest.raises(RuntimeError), scratch_engine.begin() as connection:
+        alembic(connection, command.upgrade, "head")
+    with scratch_engine.connect() as connection:
+        assert "problems" in inspect(connection).get_table_names()
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0001"
+
+
+def test_empty_database_matches_the_models(scratch_engine):
+    with scratch_engine.begin() as connection:
+        alembic(connection, command.upgrade, "head")
+        context = MigrationContext.configure(connection, opts={"compare_server_default": True})
+        assert compare_metadata(context, Base.metadata) == []
+        leftovers = connection.scalars(text(
+            "SELECT relname FROM pg_class WHERE relname LIKE '%problem%' "
+            "UNION SELECT conname FROM pg_constraint WHERE conname LIKE '%problem%'")).all()
+        assert leftovers == []
