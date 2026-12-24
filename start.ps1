@@ -99,13 +99,16 @@ Write-Host '4/4 ตัวตรวจโค้ด'
 # ตัวตรวจประกาศตัวใน Redis ทุก 5 วินาที
 function Test-Worker {
     $found = docker compose -f $compose exec -T redis redis-cli --scan --pattern 'judge:worker:*'
-    return [bool]$found
+    # ชื่อมีหมายเลข process อยู่ ตัวที่เพิ่งถูกปิดยังค้างใน Redis อีกครู่หนึ่ง จึงต้องดูว่ายังทำงานจริง
+    return [bool]($found | Where-Object {
+        $_ -notmatch "^judge:worker:$([regex]::Escape($env:COMPUTERNAME))-(\d+)-" -or (Get-Process -Id $Matches[1] -ErrorAction SilentlyContinue)
+    })
 }
 $judging = Test-Worker
 if ($judging) {
     Write-Host '    เปิดอยู่แล้ว'
 } else {
-    # ครั้งแรกหรือหลังแก้ Dockerfile ต้องสร้าง image ก่อน ใช้อินเทอร์เน็ตและเวลาหลายนาที
+    # ครั้งแรกหรือหลังแก้ไฟล์ใน sandbox ต้องสร้าง image ก่อน ใช้อินเทอร์เน็ตและเวลาหลายนาที
     Push-Location $backend
     & $python -m worker.images | ForEach-Object { Write-Host "    $_" }
     $built = $LASTEXITCODE -eq 0
