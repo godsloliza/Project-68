@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     session_minutes: int = 60 * 8
     # ไฟล์ที่นักศึกษาส่ง ห้ามตั้งเป็นโฟลเดอร์ที่ web server เปิดให้อ่าน
     storage_dir: Path = BACKEND_DIR / "storage"
+    # จำนวนงานที่ worker ตรวจพร้อมกัน แต่ละงานใช้ได้ไม่เกิน 2 container
+    judge_concurrency: int = Field(default=4, ge=1, le=32)
 
     @field_validator("secret_key")
     @classmethod

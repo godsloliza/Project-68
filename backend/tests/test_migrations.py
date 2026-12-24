@@ -51,10 +51,10 @@ def test_upgrade_keeps_old_data(scratch_engine):
         assert tuple(schedule) == (
             1, datetime(2027, 1, 1, 12, tzinfo=UTC), None, True, "published")
         sent = connection.execute(text(
-            "SELECT section_id, attempt, s.status, score, path, storage_name, size, j.status "
+            "SELECT section_id, attempt, s.status, j.tries, path, storage_name, size, j.status "
             "FROM submissions s JOIN submission_files f ON f.submission_id = s.id "
             "JOIN execution_jobs j ON j.submission_id = s.id")).one()
-        assert tuple(sent[:5]) == (1, 1, "queued", None, "main.py")
+        assert tuple(sent[:5]) == (1, 1, "queued", 0, "main.py")
         assert (settings.storage_dir / sent.storage_name).read_bytes() == b"print(1)"
         assert sent.size == 8 and sent[7] == "queued"
         assert connection.scalar(text("SELECT submitted_at FROM submissions")) == datetime(
@@ -102,6 +102,28 @@ def test_join_codes_survive_the_move_to_sections_and_back(scratch_engine):
         alembic(connection, command.downgrade, "0002")
         after = connection.execute(text(query)).all()
         assert after[0] == before[0] and len(after[1].join_code) == 10
+
+
+def test_scores_move_to_grades_and_back(scratch_engine):
+    with scratch_engine.begin() as connection:
+        alembic(connection, command.upgrade, "0001")
+        connection.execute(text(OLD_DATA))
+        alembic(connection, command.upgrade, "0004")
+        connection.execute(text("UPDATE submissions SET status = 'accepted', score = 70"))
+        alembic(connection, command.upgrade, "head")
+        assert connection.execute(text(
+            "SELECT submission_id, auto_score, override_score FROM grades")).all() == [
+                (1, 70, None)]
+        assert connection.scalar(text("SELECT count(*) FROM execution_jobs")) == 1
+        connection.execute(text("UPDATE grades SET override_score = 88.5, override_reason = 'x'"))
+        connection.execute(text(
+            "INSERT INTO trial_runs (assignment_id, user_id, language, files) "
+            "VALUES (1, 2, 'python', '[]'); "
+            "INSERT INTO execution_jobs (trial_id) VALUES (1)"))
+        alembic(connection, command.downgrade, "0004")
+        assert connection.execute(text("SELECT status, score FROM submissions")).all() == [
+            ("accepted", 89)]
+        assert connection.scalar(text("SELECT count(*) FROM execution_jobs")) == 1
 
 
 def test_unknown_role_stops_the_migration(scratch_engine):

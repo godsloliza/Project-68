@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import Annotated, get_args
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -9,7 +10,6 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from app.api.deps import CurrentUser, Db, Ip, Paging, Student
 from app.schemas.assignment import (
     FileContentOut,
-    FileOut,
     Language,
     SubmissionDetailOut,
     SubmissionOut,
@@ -44,9 +44,8 @@ async def limited_body(request: Request) -> AsyncGenerator[bytes]:
         yield chunk
 
 
-async def read_upload(
-    request: Request, assignment_id: Annotated[int, Depends(may_submit)]
-) -> AsyncGenerator[tuple[int, str, list[UploadFile]]]:
+@asynccontextmanager
+async def parse_upload(request: Request) -> AsyncGenerator[tuple[str, list[UploadFile]]]:
     if not request.headers.get("content-type", "").startswith("multipart/form-data"):
         raise BadUpload("รูปแบบคำขอไม่ถูกต้อง")
     parser = MultiPartParser(
@@ -60,9 +59,16 @@ async def read_upload(
         if language not in get_args(Language):
             raise BadUpload("กรุณาเลือกภาษา")
         files = [item for item in form.getlist("files") if isinstance(item, UploadFile)]
-        yield assignment_id, language, files
+        yield language, files
     finally:
         await form.close()
+
+
+async def read_upload(
+    request: Request, assignment_id: Annotated[int, Depends(may_submit)]
+) -> AsyncGenerator[tuple[int, str, list[UploadFile]]]:
+    async with parse_upload(request) as (language, files):
+        yield assignment_id, language, files
 
 
 @router.post(
@@ -88,9 +94,7 @@ def list_submissions(
 
 @router.get("/submissions/{submission_id}", response_model=SubmissionDetailOut)
 def get_submission(submission_id: Id, user: CurrentUser, db: Db):
-    submission = service.get(db, user, submission_id)
-    files = [FileOut.model_validate(file) for file in submission.files]
-    return {**service.out(db, submission).model_dump(), "files": files}
+    return service.detail(db, user, submission_id)
 
 
 @router.get("/submissions/{submission_id}/download")

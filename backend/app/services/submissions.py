@@ -16,16 +16,23 @@ from app.models import (
     Assignment,
     Enrollment,
     ExecutionJob,
+    Grade,
     Schedule,
     Section,
     Submission,
     SubmissionFile,
     User,
 )
-from app.schemas.assignment import FileContentOut, RosterRow, SubmissionOut
+from app.schemas.assignment import (
+    FileContentOut,
+    FileOut,
+    RosterRow,
+    SubmissionDetailOut,
+    SubmissionOut,
+)
 from app.schemas.common import PageParams
 from app.schemas.course import StudentOut
-from app.services import audit, storage
+from app.services import audit, judging, storage
 from app.services.assignments import get_for_student, phase, server_time
 from app.services.audit import Action
 from app.services.courses import Forbidden, NotFound, Rejected, visible_sections
@@ -84,13 +91,17 @@ def create(
             ))
         db.add(submission)
         db.flush()
-        db.add(ExecutionJob(submission_id=submission.id))
+        job = ExecutionJob(submission_id=submission.id)
+        db.add(job)
         _record(db, Action.SUBMISSION_CREATED, user, submission, ip)
         db.commit()
+        job_id = job.id
     except BaseException:
         db.rollback()
         storage.discard(saved)
         raise
+    if language in judging.SUPPORTED:
+        judging.enqueue([job_id])
     return submission
 
 
@@ -124,6 +135,7 @@ def list_submissions(
         .options(
             joinedload(Submission.assignment).joinedload(Assignment.course),
             joinedload(Submission.user), joinedload(Submission.section),
+            joinedload(Submission.job), joinedload(Submission.grade),
         )
         .order_by(Submission.submitted_at.desc(), Submission.id.desc())
     )
@@ -140,14 +152,34 @@ def out(db: Session, item: Submission) -> SubmissionOut:
         Submission.assignment_id == item.assignment_id, Submission.user_id == item.user_id,
         Submission.attempt > item.attempt,
     )
+    grade, job = item.grade, item.job
     return SubmissionOut(
         id=item.id, assignment_id=item.assignment_id, assignment_title=item.assignment.title,
         course_code=item.assignment.course.code, max_score=item.assignment.max_score,
         section_name=item.section.name if item.section else None,
         student=StudentOut.model_validate(item.user), attempt=item.attempt,
         is_latest=not db.scalar(select(newer)), language=item.language, status=item.status,
-        score=item.score, is_late=item.is_late,
+        score=grade.score if grade else None,
+        auto_score=grade.auto_score if grade else None,
+        is_overridden=grade is not None and grade.override_score is not None,
+        outdated=job is not None and job.tests_version is not None
+        and job.tests_version < item.assignment.tests_version,
+        is_late=item.is_late,
         late_penalty_percent=item.late_penalty_percent, submitted_at=item.submitted_at,
+    )
+
+
+def detail(db: Session, user: User, submission_id: int) -> SubmissionDetailOut:
+    db.expire_all()
+    item = get(db, user, submission_id)
+    grade = item.grade
+    return SubmissionDetailOut(
+        **out(db, item).model_dump(),
+        files=[FileOut.model_validate(file) for file in item.files],
+        check=judging.check_out(
+            item.job, item.assignment.tests_version, reveal=user.role != "student"),
+        override_reason=grade.override_reason if grade else "",
+        feedback=grade.feedback if grade else "",
     )
 
 
@@ -163,12 +195,14 @@ def roster(
     )
     stmt = (
         select(User, Section.name, latest.c.id, latest.c.attempt, latest.c.submitted_at,
-               latest.c.is_late)
+               latest.c.is_late, latest.c.status, latest.c.language,
+               func.coalesce(Grade.override_score, Grade.auto_score))
         .join(Enrollment, Enrollment.user_id == User.id)
         .join(Section, Section.id == Enrollment.section_id)
         .join(Schedule, and_(
             Schedule.section_id == Section.id, Schedule.assignment_id == assignment.id))
         .outerjoin(latest, latest.c.user_id == User.id)
+        .outerjoin(Grade, Grade.submission_id == latest.c.id)
         .where(Section.id.in_(visible_sections(user).with_only_columns(Section.id)),
                matches(search))
     )
@@ -185,8 +219,10 @@ def roster(
     return [
         RosterRow(student=StudentOut.model_validate(student), section_name=name,
                   submission_id=submission_id, attempts=attempt or 0,
-                  submitted_at=submitted_at, is_late=is_late)
-        for student, name, submission_id, attempt, submitted_at, is_late in rows
+                  submitted_at=submitted_at, is_late=is_late, status=status,
+                  language=language, score=points)
+        for (student, name, submission_id, attempt, submitted_at, is_late, status, language,
+             points) in rows
     ], total
 
 

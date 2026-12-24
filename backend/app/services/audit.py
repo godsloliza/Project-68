@@ -44,6 +44,10 @@ class Action(StrEnum):
     TEST_CASES_REORDERED = "test_cases_reordered"
     SUBMISSION_CREATED = "submission_created"
     SUBMISSION_DOWNLOADED = "submission_downloaded"
+    SUBMISSION_RECHECKED = "submission_rechecked"
+    ASSIGNMENT_RECHECKED = "assignment_rechecked"
+    GRADE_UPDATED = "grade_updated"
+    TRIAL_STARTED = "trial_started"
 
 
 def record(

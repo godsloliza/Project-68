@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import BinaryIO
 
+from app.services import entry
+
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # ขนาดที่ส่งเข้ามา
 MAX_TOTAL_BYTES = 20 * 1024 * 1024  # ขนาดรวมหลังแตก ZIP
 MAX_FILES = 100
@@ -147,3 +149,8 @@ def _check_files(language: str, files: list[SourceFile]) -> None:
             has_code = True
     if not has_code:
         raise BadUpload("ไม่พบโค้ดของภาษาที่เลือก")
+    if language in entry.RULES:
+        try:
+            entry.sources(language, [file.path for file in files])
+        except entry.NoEntry as error:
+            raise BadUpload(str(error)) from None

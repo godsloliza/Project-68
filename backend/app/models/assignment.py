@@ -1,10 +1,12 @@
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -12,6 +14,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -36,6 +39,8 @@ class Assignment(Base):
     max_attempts: Mapped[int | None]  # None = ไม่จำกัด
     time_limit_ms: Mapped[int] = mapped_column(default=1000)
     memory_limit_mb: Mapped[int] = mapped_column(default=256)
+    # เพิ่มเมื่อแก้สิ่งที่มีผลต่อคะแนน ผลที่ตรวจด้วยเลขเก่าจึงแสดงว่าไม่ล่าสุด
+    tests_version: Mapped[int] = mapped_column(default=1, server_default="1")
 
     course: Mapped[Course] = relationship()
 
@@ -86,9 +91,8 @@ class Submission(Base):
     section_id: Mapped[int | None] = mapped_column(ForeignKey("sections.id"), index=True)
     attempt: Mapped[int]
     language: Mapped[str] = mapped_column(String(20))
-    # queued / accepted / wrong_answer / time_limit / compile_error
+    # queued จนกว่าจะตรวจเสร็จ แล้วเป็นผลตรวจ ดูรายการใน app/services/judging.py
     status: Mapped[str] = mapped_column(String(30), default="queued", server_default="queued")
-    score: Mapped[int | None]  # None = ยังไม่ได้ตรวจ
     is_late: Mapped[bool] = mapped_column(default=False, server_default=false())
     late_penalty_percent: Mapped[int] = mapped_column(default=0, server_default="0")
     submitted_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
@@ -97,6 +101,8 @@ class Submission(Base):
     user: Mapped[User] = relationship()
     section: Mapped[Section | None] = relationship()
     files: Mapped[list[SubmissionFile]] = relationship(order_by="SubmissionFile.path")
+    job: Mapped[ExecutionJob | None] = relationship(back_populates="submission")
+    grade: Mapped[Grade | None] = relationship()
 
 
 class SubmissionFile(Base):
@@ -110,14 +116,92 @@ class SubmissionFile(Base):
     sha256: Mapped[str] = mapped_column(String(64))
 
 
+class TrialRun(Base):
+    """ผู้สอนทดลองรันเฉลย ไม่ใช่การส่งของนักศึกษา"""
+
+    __tablename__ = "trial_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("assignments.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    language: Mapped[str] = mapped_column(String(20))
+    files: Mapped[list[dict[str, str]]] = mapped_column(JSONB)  # path, storage_name
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+    job: Mapped[ExecutionJob] = relationship(
+        back_populates="trial", cascade="all, delete-orphan", passive_deletes=True)
+
+
 class ExecutionJob(Base):
-    """คิวตรวจโค้ด Phase 5 จะเป็นผู้หยิบไปทำงาน"""
+    """งานตรวจหนึ่งรายการ และผลครั้งล่าสุด Redis เก็บเพียงเลขงาน สถานะจริงอยู่ที่นี่"""
 
     __tablename__ = "execution_jobs"
     __table_args__ = (
-        Index("ix_execution_jobs_queued", "id", postgresql_where=text("status = 'queued'")),
+        CheckConstraint("(submission_id IS NULL) <> (trial_id IS NULL)", name="one_source"),
+        Index("ix_execution_jobs_active", "id",
+              postgresql_where=text("status IN ('queued', 'compiling', 'running')")),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
-    submission_id: Mapped[int] = mapped_column(ForeignKey("submissions.id"), unique=True)
+    submission_id: Mapped[int | None] = mapped_column(ForeignKey("submissions.id"), unique=True)
+    trial_id: Mapped[int | None] = mapped_column(
+        ForeignKey("trial_runs.id", ondelete="CASCADE"), unique=True)
+    # queued / compiling / running / done / failed
     status: Mapped[str] = mapped_column(String(20), default="queued", server_default="queued")
     created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    # การจอง: ผู้ที่ถือ token ล่าสุดเท่านั้นที่บันทึกผลได้
+    token: Mapped[str | None] = mapped_column(String(32))
+    lease_until: Mapped[datetime | None] = mapped_column(Time)
+    available_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    tries: Mapped[int] = mapped_column(default=0, server_default="0")
+    done_tests: Mapped[int] = mapped_column(default=0, server_default="0")
+    total_tests: Mapped[int] = mapped_column(default=0, server_default="0")
+    # ผลครั้งล่าสุดที่ตรวจเสร็จ
+    verdict: Mapped[str | None] = mapped_column(String(30))
+    tests_version: Mapped[int | None]
+    compile_output: Mapped[str] = mapped_column(Text, default="", server_default="")
+    finished_at: Mapped[datetime | None] = mapped_column(Time)
+
+    submission: Mapped[Submission | None] = relationship(back_populates="job")
+    trial: Mapped[TrialRun | None] = relationship(back_populates="job")
+    results: Mapped[list[TestResult]] = relationship(
+        order_by="TestResult.position", cascade="all, delete-orphan", passive_deletes=True)
+
+
+class TestResult(Base):
+    """ผลของ test case หนึ่งชุด เก็บข้อมูลตอนตรวจไว้ด้วย เพราะ test case แก้ภายหลังได้"""
+
+    __tablename__ = "test_results"
+    __test__ = False
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(
+        ForeignKey("execution_jobs.id", ondelete="CASCADE"), index=True)
+    test_case_id: Mapped[int | None] = mapped_column(
+        ForeignKey("test_cases.id", ondelete="SET NULL"), index=True)
+    position: Mapped[int]
+    is_hidden: Mapped[bool]
+    weight: Mapped[int]
+    verdict: Mapped[str] = mapped_column(String(30))
+    time_ms: Mapped[int | None]
+    memory_kb: Mapped[int | None]
+    input_data: Mapped[str] = mapped_column(Text)  # ตัดให้สั้นสำหรับแสดงผล
+    expected_output: Mapped[str] = mapped_column(Text)
+    output: Mapped[str] = mapped_column(Text)
+    error_output: Mapped[str] = mapped_column(Text)
+
+    test_case: Mapped[TestCase | None] = relationship()
+
+
+class Grade(Base):
+    __tablename__ = "grades"
+    submission_id: Mapped[int] = mapped_column(
+        ForeignKey("submissions.id"), primary_key=True, autoincrement=False)
+    auto_score: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
+    # คะแนนที่ผู้สอนกำหนด การตรวจซ้ำไม่แตะค่านี้
+    override_score: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
+    override_reason: Mapped[str] = mapped_column(Text, default="", server_default="")
+    feedback: Mapped[str] = mapped_column(Text, default="", server_default="")
+    graded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    graded_at: Mapped[datetime | None] = mapped_column(Time)
+
+    @property
+    def score(self) -> Decimal | None:
+        return self.auto_score if self.override_score is None else self.override_score

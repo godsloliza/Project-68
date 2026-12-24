@@ -73,6 +73,10 @@ def _sees_course(user: User) -> ColumnElement[bool]:
     return through_section
 
 
+def visible_section_ids(user: User) -> Select[Any]:
+    return visible_sections(user).order_by(None).with_only_columns(Section.id)
+
+
 def visible_courses(user: User) -> Select[Any]:
     return (
         select(Course).options(joinedload(Course.teacher))

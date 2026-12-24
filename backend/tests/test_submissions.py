@@ -186,7 +186,7 @@ def test_a_failed_save_leaves_no_files(world, monkeypatch, db):
 
     monkeypatch.setattr(storage, "save", failing)
     with pytest.raises(OSError):
-        send(world.sa, work, ("a.py", CODE), ("b.py", CODE))
+        send(world.sa, work, ("a.py", CODE), ("b.txt", CODE))
     assert on_disk() == 0 and db.scalar(select(func.count(Submission.id))) == 0
 
 

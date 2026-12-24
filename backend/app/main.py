@@ -3,7 +3,17 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
-from app.api import assignments, audit, auth, courses, dashboard, sections, submissions, users
+from app.api import (
+    assignments,
+    audit,
+    auth,
+    courses,
+    dashboard,
+    judging,
+    sections,
+    submissions,
+    users,
+)
 from app.core.config import settings
 from app.services.courses import Forbidden, NotFound, Rejected
 from app.services.csv_files import BadFile
@@ -14,7 +24,7 @@ from app.services.users import EmailTaken, StudentCodeTaken
 
 app = FastAPI(title="Online Judge")
 for module in (
-    auth, users, courses, sections, assignments, submissions, dashboard, audit,
+    auth, users, courses, sections, assignments, submissions, judging, dashboard, audit,
 ):
     app.include_router(module.router)
 

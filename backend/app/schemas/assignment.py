@@ -13,6 +13,7 @@ from pydantic import (
 
 from app.schemas.common import MAX_ID, InputModel
 from app.schemas.course import StudentOut, text
+from app.schemas.judging import CheckOut
 
 Language = Literal["python", "c", "cpp", "java", "csharp"]
 AssignmentStatus = Literal["draft", "published", "closed"]
@@ -92,6 +93,9 @@ class AssignmentOut(BaseModel):
     phase: Phase | None = None
     attempts: int = 0
     last_submitted_at: AwareDatetime | None = None
+    last_submission_id: int | None = None
+    last_status: str | None = None
+    score: float | None = None
     # ของผู้สอน: รวมเฉพาะกลุ่มที่ดูแล
     student_count: int = 0
     submitted_count: int = 0
@@ -159,8 +163,12 @@ class SubmissionOut(BaseModel):
     attempt: int
     is_latest: bool
     language: Language
-    status: str
-    score: int | None
+    status: str  # queued จนกว่าจะตรวจเสร็จ แล้วเป็นผลตรวจ
+    # ครั้งที่กำลังตรวจซ้ำยังแสดงคะแนนเดิม
+    score: float | None
+    auto_score: float | None
+    is_overridden: bool
+    outdated: bool
     is_late: bool
     late_penalty_percent: int
     submitted_at: AwareDatetime
@@ -168,6 +176,9 @@ class SubmissionOut(BaseModel):
 
 class SubmissionDetailOut(SubmissionOut):
     files: list[FileOut]
+    check: CheckOut | None
+    override_reason: str
+    feedback: str
 
 
 class RosterRow(BaseModel):
@@ -177,3 +188,6 @@ class RosterRow(BaseModel):
     submission_id: int | None
     submitted_at: AwareDatetime | None
     is_late: bool | None
+    status: str | None
+    language: Language | None
+    score: float | None

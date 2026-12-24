@@ -8,12 +8,14 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import Select, and_, case, exists, false, func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import (
     Assignment,
     Course,
     Enrollment,
+    Grade,
     Schedule,
     Section,
     Submission,
@@ -42,6 +44,7 @@ from app.services.courses import (
 )
 
 MAX_TEST_CASES = 200
+AFFECTS_SCORE = {"max_score", "time_limit_ms", "memory_limit_mb"}
 
 
 def server_time(db: Session) -> datetime:
@@ -195,21 +198,27 @@ def _student_items(
 ) -> list[AssignmentOut]:
     now = server_time(db)
     sent = {
-        assignment_id: (count, last)
-        for assignment_id, count, last in db.execute(
-            select(Submission.assignment_id, func.count(), func.max(Submission.submitted_at))
+        row.assignment_id: row
+        for row in db.execute(
+            select(Submission.assignment_id, Submission.attempt, Submission.submitted_at,
+                   Submission.id, Submission.status,
+                   func.coalesce(Grade.override_score, Grade.auto_score).label("score"))
+            .outerjoin(Grade, Grade.submission_id == Submission.id)
             .where(Submission.user_id == user.id,
                    Submission.assignment_id.in_([a.id for a, _ in rows]))
-            .group_by(Submission.assignment_id)
+            .ext(distinct_on(Submission.assignment_id))
+            .order_by(Submission.assignment_id, Submission.attempt.desc())
         )
     }
     items = []
     for assignment, schedule in rows:
-        attempts, last = sent.get(assignment.id, (0, None))
+        last = sent.get(assignment.id)
         items.append(AssignmentOut(
             **_base(user, assignment), opens_at=schedule.opens_at, due_at=schedule.due_at,
             late_until=schedule.late_until, phase=phase(assignment, schedule, now),
-            attempts=attempts, last_submitted_at=last,
+            attempts=last.attempt if last else 0,
+            last_submitted_at=last and last.submitted_at, last_submission_id=last and last.id,
+            last_status=last and last.status, score=last and last.score,
         ))
     return items
 
@@ -297,8 +306,15 @@ def update_assignment(
     if changed:
         for name in changed:
             setattr(assignment, name, _values(data)[name])
+        if set(changed) & AFFECTS_SCORE:
+            _new_version(assignment)
         _record(db, Action.ASSIGNMENT_UPDATED, user, assignment, ip, fields=changed)
         db.commit()
+
+
+def _new_version(assignment: Assignment) -> None:
+    """ผลที่ตรวจไปแล้วจะแสดงว่าไม่ล่าสุด จนกว่าผู้สอนจะสั่งตรวจซ้ำ"""
+    assignment.tests_version = Assignment.tests_version + 1
 
 
 def _values(data: AssignmentIn) -> dict[str, Any]:
@@ -392,6 +408,7 @@ def create_test_case(
         raise Rejected(f"มี test case ได้ไม่เกิน {MAX_TEST_CASES} ชุดต่องาน")
     item = TestCase(assignment_id=assignment.id, position=(last or 0) + 1, **data.model_dump())
     db.add(item)
+    _new_version(assignment)
     _record(db, Action.TEST_CASE_CREATED, user, assignment, ip)
     db.commit()
     return item
@@ -400,8 +417,14 @@ def create_test_case(
 def update_test_case(
     db: Session, user: User, item: TestCase, assignment: Assignment, data: TestCaseIn, ip: str
 ) -> TestCase:
-    for name, value in data.model_dump().items():
-        setattr(item, name, value)
+    values = data.model_dump()
+    changed = {name for name, value in values.items() if getattr(item, name) != value}
+    if not changed:
+        return item
+    for name in changed:
+        setattr(item, name, values[name])
+    if changed != {"is_hidden"}:
+        _new_version(assignment)
     _record(db, Action.TEST_CASE_UPDATED, user, assignment, ip)
     db.commit()
     return item
@@ -415,6 +438,7 @@ def delete_test_case(
     if assignment.status == "published" and not db.scalar(select(others)):
         raise Rejected("งานที่เผยแพร่แล้วต้องมี test case อย่างน้อยหนึ่งชุด")
     db.delete(item)
+    _new_version(assignment)
     _record(db, Action.TEST_CASE_DELETED, user, assignment, ip)
     db.commit()
 
