@@ -10,7 +10,7 @@ from app.schemas.assignment import SubmissionDetailOut
 from app.schemas.common import Id
 from app.schemas.judging import GradeIn, JudgeOut, JudgingOut, RecheckOut, TrialOut
 from app.services import judging as service
-from app.services import rate_limit, submissions, uploads
+from app.services import rate_limit, submissions, system_settings, uploads
 from app.services.assignments import get_assignment
 from app.services.courses import visible_section_ids
 
@@ -49,7 +49,8 @@ def recheck_all(assignment_id: Id, user: Teacher, db: Db, ip: Ip):
 # ---------- ทดลองรันด้วยเฉลย ----------
 
 def may_try(assignment_id: Id, user: Teacher, db: Db) -> int:
-    rate_limit.attempt(rate_limit.submit_limits(user.id))
+    rate_limit.attempt(
+        rate_limit.submit_limits(user.id, system_settings.load(db).submit_limit))
     get_assignment(db, user, assignment_id, manage=True)
     db.rollback()
     return assignment_id

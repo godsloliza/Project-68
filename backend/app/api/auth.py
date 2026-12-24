@@ -4,8 +4,9 @@ from app.api.deps import SESSION_COOKIE, CurrentUser, Db, Ip, MaybeSession, Sign
 from app.core.config import settings
 from app.core.security import revoke_token
 from app.models import User
+from app.schemas.report import AuthOptions
 from app.schemas.user import LoginIn, PasswordIn, ProfileIn, RegisterIn, UserOut
-from app.services import audit
+from app.services import audit, system_settings
 from app.services import auth as auth_service
 from app.services import users as user_service
 
@@ -24,8 +25,16 @@ def set_session_cookie(response: Response, token: str) -> None:
     )
 
 
+@router.get("/options", response_model=AuthOptions)
+def options(db: Db):
+    """หน้าเข้าสู่ระบบใช้ก่อนมีบัญชี จึงไม่ต้องเข้าสู่ระบบ"""
+    return {"allow_registration": system_settings.load(db).allow_registration}
+
+
 @router.post("/register", response_model=UserOut, status_code=201)
 def register(data: RegisterIn, db: Db):
+    if not system_settings.load(db).allow_registration:
+        raise HTTPException(403, "ระบบปิดรับสมัครอยู่ กรุณาติดต่อผู้ดูแลระบบ")
     # สมัครเองได้เฉพาะ student ส่วน teacher และ admin ต้องให้ admin เปลี่ยนให้
     return user_service.create_user(db, data, role="student")
 

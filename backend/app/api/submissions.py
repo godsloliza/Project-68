@@ -15,7 +15,7 @@ from app.schemas.assignment import (
     SubmissionOut,
 )
 from app.schemas.common import MAX_ID, Id, Page
-from app.services import rate_limit, storage, uploads
+from app.services import rate_limit, storage, system_settings, uploads
 from app.services import submissions as service
 from app.services.uploads import BadUpload
 
@@ -27,7 +27,8 @@ OptionalId = Annotated[int | None, Query(ge=1, le=MAX_ID)]
 
 def may_submit(assignment_id: Id, user: Student, db: Db) -> int:
     """ปฏิเสธก่อนรับไฟล์ ถ้ารู้อยู่แล้วว่าส่งไม่ได้"""
-    rate_limit.attempt(rate_limit.submit_limits(user.id))
+    rate_limit.attempt(
+        rate_limit.submit_limits(user.id, system_settings.load(db).submit_limit))
     service.check_open(db, user, assignment_id)
     db.rollback()  # ไม่ถือ transaction ไว้ระหว่างรอไฟล์
     return assignment_id

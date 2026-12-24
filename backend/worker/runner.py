@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.database import SessionLocal
 from app.core.redis import redis_client
 from app.services.judging import QUEUE, WORKER_KEY
-from worker import images, quality, similarity, store
+from worker import images, quality, reports, similarity, store
 from worker.judge import judge
 from worker.sandbox import LABEL, Cancelled, SandboxError, docker
 
@@ -59,6 +59,7 @@ class Worker:
                  for _ in range(self.concurrency)]
         slots.append(threading.Thread(target=self._analyse_loop, daemon=True))
         slots.append(threading.Thread(target=self._compare_loop, daemon=True))
+        slots.append(threading.Thread(target=self._export_loop, daemon=True))
         for slot in slots:
             slot.start()
         while not self.stopping.wait(0.5):  # ตื่นเป็นระยะเพื่อให้ Windows ส่ง Ctrl+C มาถึง
@@ -247,6 +248,41 @@ class Worker:
         finally:
             with self.lock:
                 self.comparing = None
+
+
+    # ---------- ไฟล์รายงาน ----------
+
+    def _export_loop(self) -> None:
+        """ทำทีละไฟล์ เฉพาะตอนที่มีช่องตรวจว่าง"""
+        checked = -SWEEP
+        while not self.stopping.wait(1):
+            try:
+                if time.monotonic() - checked > SWEEP:
+                    checked = time.monotonic()
+                    store.expire_exports()
+                if (self.docker_ok.is_set() and len(self.active) < self.concurrency
+                        and (item := store.claim_export())):
+                    self._export(*item)
+            except SQLAlchemyError as error:
+                log.warning("ฐานข้อมูลมีปัญหา จะลองใหม่: %s", type(error).__name__)
+            except Exception:
+                log.exception("สร้างไฟล์รายงานไม่สำเร็จ")
+
+    def _export(self, item: store.Export, content: reports.Content) -> None:
+        try:
+            data = reports.render(content, item.format,
+                                  labels=(f"online-judge.worker={self.name}",),
+                                  cancelled=self.stopping.is_set)
+        except Cancelled:
+            store.requeue_export(item, count=False)
+        except Exception as error:
+            # จำนวนครั้งที่ลองมีเพดาน
+            log.warning("รายงาน %s จะลองใหม่: %s: %s", item.id, type(error).__name__, error)
+            store.requeue_export(item, count=True)
+            self.stopping.wait(2)
+        else:
+            store.finish_export(item, data)
+            log.info("รายงาน %s: %s %s ไบต์", item.id, item.format, len(data))
 
 
 def remove_leftovers(max_age: timedelta = CONTAINER_MAX_AGE) -> int:

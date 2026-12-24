@@ -1,0 +1,25 @@
+@font-face { font-family: Thai; src: url(file:///opt/oj/sarabun-thai-400-normal.woff2); }
+@font-face { font-family: Thai; font-weight: 700; src: url(file:///opt/oj/sarabun-thai-700-normal.woff2); }
+@font-face { font-family: Latin; src: url(file:///opt/oj/sarabun-latin-400-normal.woff2); }
+@font-face { font-family: Latin; font-weight: 700; src: url(file:///opt/oj/sarabun-latin-700-normal.woff2); }
+@page {
+  size: A4; margin: 18mm 14mm 16mm;
+  @bottom-left { content: string(report); font: 8pt Thai, Latin; color: #4d5e58; }
+  @bottom-right { content: 'หน้า ' counter(page) ' จาก ' counter(pages); font: 8pt Thai, Latin; color: #4d5e58; }
+}
+html { font: 9.5pt/1.65 Thai, Latin; color: #14231f; }
+h1 { string-set: report content(); margin: 0; font-size: 17pt; line-height: 1.5; }
+h2 { margin: 7mm 0 2mm; font-size: 12pt; break-after: avoid; }
+p { margin: 0 0 1mm; }
+.about { color: #4d5e58; }
+table { width: 100%; border-collapse: collapse; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th { padding: 1.4mm 2mm; border-bottom: 0.4mm solid #17594a; background: #e3eee9; text-align: left; }
+td { padding: 1.1mm 2mm; border-bottom: 0.2mm solid #dbe3df; vertical-align: top; overflow-wrap: anywhere; }
+.n { text-align: right; white-space: nowrap; }
+.totals { width: 100%; table-layout: fixed; margin-top: 4mm; }
+.totals td { border: 0.2mm solid #dbe3df; padding: 2mm 3mm; }
+.totals b { display: block; font-size: 15pt; line-height: 1.4; }
+.bar { height: 3mm; background: #17594a; }
+.chart { width: 28%; }

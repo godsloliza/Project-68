@@ -80,6 +80,10 @@ def join_limits(user_id: int) -> list[Limit]:
     return [Limit(f"limit:join:{user_id}", 10)]
 
 
-def submit_limits(user_id: int) -> list[Limit]:
+def submit_limits(user_id: int, maximum: int) -> list[Limit]:
     """นับทุกครั้งที่ส่ง ไม่ว่าจะสำเร็จหรือไม่"""
-    return [Limit(f"limit:submit:{user_id}", 30, message="ส่งโค้ดบ่อยเกินไป")]
+    return [Limit(f"limit:submit:{user_id}", maximum, message="ส่งโค้ดบ่อยเกินไป")]
+
+
+def export_limits(user_id: int) -> list[Limit]:
+    return [Limit(f"limit:export:{user_id}", 30, message="ขอไฟล์รายงานบ่อยเกินไป")]

@@ -23,7 +23,7 @@ from app.schemas.judging import (
     TestResultOut,
     TrialOut,
 )
-from app.services import audit, entry, storage
+from app.services import audit, entry, notifications, storage
 from app.services.audit import Action
 from app.services.courses import Rejected
 from app.services.uploads import SourceFile
@@ -93,7 +93,7 @@ def update_grade(
     if grade is None:
         grade = Grade(submission_id=submission.id)
         db.add(grade)
-    before = grade.score
+    before, feedback = grade.score, grade.feedback
     grade.override_score = data.score
     grade.override_reason = data.reason if data.score is not None else ""
     grade.feedback = data.feedback
@@ -102,6 +102,8 @@ def update_grade(
             target_user_id=submission.user_id, attempt=submission.attempt,
             score_from=_number(before), score_to=_number(grade.score),
             reason=grade.override_reason)
+    if grade.score != before or grade.feedback != feedback:
+        notifications.submission_changed(db, submission, "grade")
     db.commit()
 
 

@@ -17,6 +17,7 @@ from app.models import (
     CodeAnalysis,
     ExecutionJob,
     Grade,
+    ReportExport,
     SimilarityDetail,
     SimilarityResult,
     SimilarityRun,
@@ -25,7 +26,9 @@ from app.models import (
     TestCase,
     TestResult,
 )
-from app.services import judging, similarity, storage
+from app.services import judging, notifications, similarity, storage, system_settings
+from app.services.courses import Forbidden, NotFound
+from worker import reports
 from worker.judge import Case, Result, shorten
 from worker.similarity import Outcome
 
@@ -172,6 +175,7 @@ def finish(claimed: Claimed, result: Result) -> bool:
                 expected_output=shorten(case.expected_output),
                 output=item.output, error_output=item.error_output,
             ))
+        first, old_verdict = job.verdict is None, job.verdict
         job.status, job.verdict = "done", result.verdict
         job.compile_output = result.compile_output
         job.tests_version = claimed.tests_version
@@ -185,9 +189,12 @@ def finish(claimed: Claimed, result: Result) -> bool:
             if grade is None:
                 grade = Grade(submission_id=job.submission_id)
                 db.add(grade)
+            before = grade.score
             grade.auto_score = judging.score(
                 claimed.max_score, claimed.late_penalty_percent,
                 [(item.case.weight, item.verdict == "accepted") for item in result.cases])
+            if first or result.verdict != old_verdict or grade.score != before:
+                notifications.submission_changed(db, job.submission, "result")
             if result.verdict != "compile_error":
                 _request_analysis(db, job.submission_id)
         db.commit()
@@ -306,7 +313,7 @@ class Comparison:
 
 def start_due_comparisons() -> int:
     with SessionLocal() as db:
-        return similarity.start_due(db)
+        return similarity.start_due(db) if system_settings.load(db).auto_similarity else 0
 
 
 def claim_comparison() -> Comparison | None:
@@ -322,6 +329,7 @@ def claim_comparison() -> Comparison | None:
             if run.tries >= ANALYSIS_TRIES:
                 run.status, run.error, run.token = "failed", "system", None
                 run.finished_at = func.now()
+                notifications.similarity_finished(db, run)
                 db.commit()
                 continue
             run.status, run.token = "running", uuid.uuid4().hex
@@ -364,6 +372,8 @@ def _set_comparison(claimed: Comparison, **values) -> bool:
             update(SimilarityRun)
             .where(SimilarityRun.id == claimed.id, SimilarityRun.token == claimed.token)
             .values(**values).execution_options(synchronize_session=False)).rowcount == 1
+        if kept and values.get("status") == "failed":
+            notifications.similarity_finished(db, db.get(SimilarityRun, claimed.id))
         db.commit()
         return kept
 
@@ -422,5 +432,83 @@ def finish_comparison(claimed: Comparison, outcome: Outcome, min_tokens: int) ->
         run.members = [{"submission_id": key, "state": state, "tokens": tokens}
                        for key, (state, tokens) in sorted(outcome.members.items())]
         run.clusters = outcome.clusters
+        notifications.similarity_finished(db, run)
         db.commit()
         return True
+
+
+# ---------- ไฟล์รายงาน ----------
+
+@dataclass
+class Export:
+    id: int
+    token: str
+    format: str
+
+
+def claim_export() -> tuple[Export, reports.Content] | None:
+    """อ่านตัวเลขด้วยสิทธิ์ของผู้ขอ ณ ตอนที่สร้างไฟล์"""
+    with SessionLocal() as db:
+        while item := db.scalar(
+            select(ReportExport)
+            .where(or_(
+                ReportExport.status == "queued",
+                and_(ReportExport.status == "running", ReportExport.lease_until < func.now())))
+            .order_by(ReportExport.id).limit(1).with_for_update(skip_locked=True)
+        ):
+            item.tries += 1
+            try:
+                if item.tries > ANALYSIS_TRIES or not item.user.is_active:
+                    raise NotFound
+                content = reports.gather(db, item)
+            except (NotFound, Forbidden):
+                item.status, item.token, item.finished_at = "failed", None, func.now()
+                db.commit()
+                continue
+            item.status, item.token = "running", uuid.uuid4().hex
+            item.lease_until = func.now() + ANALYSIS_LEASE
+            item.section_ids = content.section_ids
+            claimed = Export(item.id, item.token, item.format)
+            db.commit()
+            return claimed, content
+    return None
+
+
+def finish_export(claimed: Export, content: bytes) -> bool:
+    name = storage.save(content)
+    with SessionLocal() as db:
+        days = timedelta(days=system_settings.load(db).export_days)
+        saved = _set_export(db, claimed, status="done", storage_name=name, size=len(content),
+                            finished_at=func.now(), expires_at=func.now() + days)
+    if not saved:
+        storage.discard([name])
+    return saved
+
+
+def requeue_export(claimed: Export, *, count: bool) -> None:
+    with SessionLocal() as db:
+        _set_export(db, claimed, status="queued", tries=ReportExport.tries - (not count))
+
+
+def _set_export(db: Session, claimed: Export, **values) -> bool:
+    saved = db.execute(
+        update(ReportExport)
+        .where(ReportExport.id == claimed.id, ReportExport.token == claimed.token)
+        .values(token=None, lease_until=None, **values)
+        .execution_options(synchronize_session=False)).rowcount == 1
+    db.commit()
+    return saved
+
+
+def expire_exports() -> int:
+    """ลบเฉพาะไฟล์รายงานที่ครบอายุ รายการยังอยู่และขอใหม่ได้"""
+    with SessionLocal() as db:
+        old = db.scalars(select(ReportExport).where(
+            ReportExport.status == "done", ReportExport.expires_at < func.now())
+            .with_for_update(skip_locked=True)).all()
+        names = [item.storage_name for item in old]
+        for item in old:
+            item.status, item.storage_name = "expired", None
+        db.commit()
+    storage.discard(names)
+    return len(names)

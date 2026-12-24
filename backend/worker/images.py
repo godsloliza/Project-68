@@ -14,7 +14,7 @@ from pathlib import Path
 from worker.sandbox import FLAGS, LABEL, SandboxError, docker
 
 SANDBOX = Path(__file__).resolve().parents[2] / "sandbox"
-FOLDERS = ("python", "c-cpp", "java", "csharp", "quality", "jplag")
+FOLDERS = ("python", "c-cpp", "java", "csharp", "quality", "jplag", "report")
 
 
 def image(folder: str) -> str:

@@ -150,7 +150,8 @@ def test_code_analysis_leaves_judged_work_alone(scratch_engine):
         assert rows(connection) == before
 
 
-def test_similarity_leaves_everything_alone(scratch_engine):
+@pytest.mark.parametrize(("before_it", "revision"), [("0006", "0007"), ("0007", "0008")])
+def test_new_tables_leave_everything_alone(scratch_engine, before_it, revision):
     def rows(connection):
         return {name: connection.execute(text(f"SELECT t::text FROM {name} t ORDER BY 1")).all()
                 for name in old}
@@ -158,15 +159,15 @@ def test_similarity_leaves_everything_alone(scratch_engine):
     with scratch_engine.begin() as connection:
         alembic(connection, command.upgrade, "0001")
         connection.execute(text(OLD_DATA))
-        alembic(connection, command.upgrade, "0006")
+        alembic(connection, command.upgrade, before_it)
         connection.execute(text("INSERT INTO grades (submission_id, auto_score) VALUES (1, 70)"))
         old = [name for name in inspect(connection).get_table_names()
                if name != "alembic_version"]
         before = rows(connection)
         assert before["submissions"] and before["users"]
-        alembic(connection, command.upgrade, "0007")
+        alembic(connection, command.upgrade, revision)
         assert rows(connection) == before
-        alembic(connection, command.downgrade, "0006")
+        alembic(connection, command.downgrade, before_it)
         assert rows(connection) == before
 
 

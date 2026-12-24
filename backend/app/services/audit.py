@@ -51,6 +51,8 @@ class Action(StrEnum):
     SIMILARITY_STARTED = "similarity_started"
     SIMILARITY_REVIEWED = "similarity_reviewed"
     BASE_CODE_UPDATED = "base_code_updated"
+    REPORT_EXPORTED = "report_exported"
+    SETTING_CHANGED = "setting_changed"
 
 
 def record(

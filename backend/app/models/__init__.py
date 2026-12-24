@@ -12,6 +12,7 @@ from app.models.assignment import (
 )
 from app.models.audit import AuditLog
 from app.models.course import Course, Enrollment, Section
+from app.models.report import Notification, ReportExport, SystemSetting
 from app.models.similarity import (
     BaseFile,
     SimilarityDetail,
@@ -22,7 +23,7 @@ from app.models.user import Role, User, user_roles
 
 __all__ = [
     "Assignment", "AuditLog", "BaseFile", "CodeAnalysis", "Course", "Enrollment", "ExecutionJob",
-    "Grade", "Role", "Schedule", "Section", "SimilarityDetail", "SimilarityResult",
-    "SimilarityRun", "Submission", "SubmissionFile", "TestCase", "TestResult",
-    "TrialRun", "User", "user_roles",
+    "Grade", "Notification", "ReportExport", "Role", "Schedule", "Section", "SimilarityDetail",
+    "SimilarityResult", "SimilarityRun", "Submission", "SubmissionFile", "SystemSetting",
+    "TestCase", "TestResult", "TrialRun", "User", "user_roles",
 ]

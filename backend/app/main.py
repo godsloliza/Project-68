@@ -10,9 +10,12 @@ from app.api import (
     courses,
     dashboard,
     judging,
+    notifications,
+    reports,
     sections,
     similarity,
     submissions,
+    system_settings,
     users,
 )
 from app.core.config import settings
@@ -26,7 +29,7 @@ from app.services.users import EmailTaken, StudentCodeTaken
 app = FastAPI(title="Online Judge")
 for module in (
     auth, users, courses, sections, assignments, submissions, judging, similarity, dashboard,
-    audit,
+    audit, reports, notifications, system_settings,
 ):
     app.include_router(module.router)
 

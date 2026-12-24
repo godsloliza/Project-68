@@ -1,0 +1,135 @@
+from datetime import date, datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.assignment import RosterRow
+from app.schemas.common import MAX_ID, InputModel, Page
+
+
+class WorkTotals(BaseModel):
+    """นับหนึ่งต่อผู้เรียนหนึ่งคนในหนึ่งงาน expected = submitted + missing + not_yet"""
+
+    expected: int = 0
+    submitted: int = 0
+    late: int = 0  # ส่วนหนึ่งของ submitted
+    missing: int = 0  # ปิดรับแล้วและไม่ได้ส่ง
+    not_yet: int = 0  # ยังส่งได้
+    passed: int = 0  # ผ่านทุก test case
+    failed: int = 0
+    waiting: int = 0  # รอตรวจหรือตรวจไม่สำเร็จ
+
+
+class SimilarityTotals(BaseModel):
+    runs: int
+    pairs: int  # คู่ที่คล้ายตั้งแต่ high_percent
+    high_percent: int
+    identical: int
+    unreviewed: int  # ในจำนวน pairs
+    suspected: int
+
+
+class DayCount(BaseModel):
+    day: date
+    submissions: int
+
+
+class CaseRate(BaseModel):
+    position: int
+    is_hidden: bool
+    weight: int
+    passed: int
+    total: int
+
+
+class SectionChoice(BaseModel):
+    id: int
+    name: str
+    term: str
+
+
+class ReportOut(BaseModel):
+    assignment_id: int
+    assignment_title: str
+    course_code: str
+    course_name: str
+    max_score: int
+    status: str
+    sections: list[SectionChoice]
+    totals: WorkTotals
+    average: float | None
+    highest: float | None
+    lowest: float | None
+    distribution: list[int]  # ช่วงละ 10% ช่วงสุดท้ายรวม 100%
+    cases: list[CaseRate]
+    similarity: SimilarityTotals
+
+
+class ReportRow(RosterRow):
+    state: Literal["on_time", "late", "missing", "not_yet"]
+
+
+class MyResult(BaseModel):
+    assignment_id: int
+    course_code: str
+    course_name: str
+    title: str
+    max_score: int
+    due_at: datetime | None
+    state: Literal["on_time", "late", "missing", "not_yet"]
+    submission_id: int | None
+    attempts: int
+    submitted_at: datetime | None
+    status: str | None
+    score: float | None
+
+
+class MyReport(BaseModel):
+    totals: WorkTotals
+    items: list[MyResult]
+
+
+class ExportIn(InputModel):
+    format: Literal["xlsx", "pdf"]
+    assignment_id: int | None = Field(default=None, ge=1, le=MAX_ID)
+    section_id: int | None = Field(default=None, ge=1, le=MAX_ID)
+
+
+class ExportOut(BaseModel):
+    id: int
+    format: str
+    status: str
+    title: str
+    section_name: str | None
+    created_at: datetime
+    expires_at: datetime | None
+    size: int | None
+
+
+class NotificationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: str
+    target_id: int
+    data: dict[str, Any]
+    created_at: datetime
+    read_at: datetime | None
+
+
+class NotificationPage(Page[NotificationOut]):
+    unread: int
+
+
+class AuthOptions(BaseModel):
+    allow_registration: bool
+
+
+class SystemSettings(InputModel):
+    """ทุกค่ามีผลทันทีโดยไม่ต้องเปิดระบบใหม่"""
+
+    allow_registration: bool = True
+    submit_limit: int = Field(default=30, ge=5, le=300)  # ครั้งต่อคนใน 15 นาที
+    reminder_hours: int = Field(default=24, ge=1, le=168)
+    auto_similarity: bool = True
+    export_days: int = Field(default=7, ge=1, le=60)

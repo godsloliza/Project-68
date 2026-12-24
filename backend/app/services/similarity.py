@@ -27,6 +27,7 @@ from app.models import (
 from app.schemas.assignment import FileOut
 from app.schemas.common import PageParams
 from app.schemas.course import PersonOut, StudentOut
+from app.schemas.report import SimilarityTotals
 from app.schemas.similarity import (
     ClusterOut,
     LanguageOut,
@@ -53,6 +54,7 @@ from app.services.uploads import SOURCES, SourceFile
 ACTIVE = ("queued", "running")
 SHORT_TOKENS = 30  # ค่าเดียวกับ worker/similarity.py มีเทสต์ตรวจ
 RUNS_SHOWN = 30
+HIGH_PERCENT = 70  # ใช้สรุปจำนวนคู่ในรายงาน ไม่ใช่เกณฑ์ตัดสิน
 
 
 # ---------- การส่งที่นำมาเทียบ ----------
@@ -262,6 +264,39 @@ def _group(name: str) -> ColumnElement[bool]:
         "identical": SimilarityResult.is_identical,
         "short": SimilarityResult.is_short,
     }[name]
+
+
+def totals(
+    db: Session, user: User, assignment_id: int | None = None, section_id: int | None = None
+) -> SimilarityTotals:
+    """สรุปจากผลล่าสุดของแต่ละงานและภาษา เฉพาะคู่ที่ผู้ใช้เห็นได้"""
+    runs = select(func.max(SimilarityRun.id)).where(SimilarityRun.status == "done").group_by(
+        SimilarityRun.assignment_id, SimilarityRun.language)
+    if assignment_id:
+        runs = runs.where(SimilarityRun.assignment_id == assignment_id)
+    elif user.role != "admin":
+        runs = runs.where(SimilarityRun.assignment_id.in_(
+            select(Schedule.assignment_id)
+            .where(Schedule.section_id.in_(visible_section_ids(user)))))
+    first, second = aliased(Submission), aliased(Submission)
+    high = and_(~SimilarityResult.is_short, SimilarityResult.average >= HIGH_PERCENT)
+    stmt = (
+        select(func.count().filter(high), func.count().filter(SimilarityResult.is_identical),
+               func.count().filter(high, SimilarityResult.review == "new"),
+               func.count().filter(SimilarityResult.review == "suspected"))
+        .select_from(SimilarityResult)
+        .join(first, first.id == SimilarityResult.first_id)
+        .join(second, second.id == SimilarityResult.second_id)
+        .where(SimilarityResult.run_id.in_(runs), _in_sections(user, first, second))
+    )
+    if section_id:
+        stmt = stmt.where(
+            or_(first.section_id == section_id, second.section_id == section_id))
+    pairs, identical, unreviewed, suspected = db.execute(stmt).one()
+    return SimilarityTotals(
+        runs=db.scalar(select(func.count()).select_from(runs.subquery())) or 0,
+        high_percent=HIGH_PERCENT, pairs=pairs, identical=identical,
+        unreviewed=unreviewed, suspected=suspected)
 
 
 def run_detail(db: Session, user: User, run_id: int) -> RunDetailOut:
