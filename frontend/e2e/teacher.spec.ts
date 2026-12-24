@@ -1,0 +1,60 @@
+import { expect, test } from '@playwright/test'
+import { expectNoSideScroll, login, menu } from './helpers'
+
+test('teacher runs a course from creation to closing', async ({ page }) => {
+  await login(page, 'teacher@example.com')
+  await expect(menu(page)).toHaveText(['ภาพรวม', 'รายวิชา', 'บัญชีของฉัน'])
+  await menu(page).filter({ hasText: 'รายวิชา' }).click()
+  await page.getByRole('button', { name: 'สร้างวิชา' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('รหัสวิชา').fill('CS201')
+  await dialog.getByLabel('ชื่อวิชา').fill('โครงสร้างข้อมูล')
+  await expect(dialog.getByLabel('ผู้รับผิดชอบวิชา')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'สร้างวิชา' }).click()
+  await expect(page.getByRole('heading', { name: /CS201 โครงสร้างข้อมูล/ })).toBeVisible()
+
+  await page.getByRole('button', { name: 'เพิ่มกลุ่มเรียน' }).click()
+  await dialog.getByLabel('ชื่อกลุ่ม').fill('01')
+  await dialog.getByLabel('ภาคเรียน').fill('1/2569')
+  await dialog.getByRole('button', { name: 'เพิ่มกลุ่มเรียน' }).click()
+  await page.getByRole('link', { name: '01', exact: true }).click()
+
+  const code = page.locator('.secret code')
+  const first = await code.innerText()
+  await page.getByRole('button', { name: 'เปลี่ยนรหัส' }).click()
+  await dialog.getByRole('button', { name: 'สร้างรหัสใหม่' }).click()
+  await expect(code).not.toHaveText(first)
+  await page.getByRole('button', { name: 'ปิดรหัส' }).click()
+  await dialog.getByRole('button', { name: 'ปิดรหัส' }).click()
+  await expect(page.getByText('ปิดรหัสอยู่')).toBeVisible()
+
+  const field = page.getByLabel('อีเมลหรือรหัสนักศึกษา')
+  await field.fill('nobody@example.com')
+  await page.getByRole('button', { name: 'เพิ่ม', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('ไม่พบนักศึกษา')
+  await field.fill('650001')
+  await page.getByRole('button', { name: 'เพิ่ม', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'นักศึกษา 1 คน' })).toBeVisible()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expectNoSideScroll(page)
+
+  await page.getByRole('button', { name: 'นำออก' }).click()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: 'นำออก' }).click()
+  await dialog.getByRole('button', { name: 'นำออก' }).click()
+  await expect(page.getByText('ยังไม่มีนักศึกษาในกลุ่มนี้')).toBeVisible()
+
+  await page.getByRole('button', { name: 'ปิดกลุ่ม' }).click()
+  await dialog.getByRole('button', { name: 'ปิดกลุ่ม' }).click()
+  await expect(page.getByText('วิชาหรือกลุ่มนี้ปิดอยู่')).toBeVisible()
+})
+
+test('teacher cannot open another teacher\'s section or the user page', async ({ page }) => {
+  await login(page, 'teacher@example.com')
+  await page.goto('/sections/1')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.locator('.secret')).toHaveCount(0)
+  await page.goto('/users')
+  await expect(page.getByRole('heading', { name: 'ภาพรวม' })).toBeVisible()
+})

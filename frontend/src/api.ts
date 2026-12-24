@@ -4,21 +4,58 @@ export interface User {
   id: number
   email: string
   full_name: string
+  student_code: string | null
   role: Role
   is_active: boolean
+  must_change_password: boolean
   created_at: string
+}
+
+export interface TemporaryPassword {
+  user: User
+  temporary_password: string
+}
+
+export interface ImportPreview {
+  rows: { line: number; email: string; full_name: string; student_code: string | null; errors: string[] }[]
+  valid: number
+  invalid: number
+}
+
+export interface Person {
+  id: number
+  full_name: string
 }
 
 export interface Course {
   id: number
   code: string
   name: string
-  join_code: string | null
+  is_closed: boolean
+  teacher: Person
+  can_edit: boolean
 }
+
+export interface Section {
+  id: number
+  course_id: number
+  course_code: string
+  course_name: string
+  name: string
+  term: string
+  teacher: Person
+  is_closed: boolean
+  course_closed: boolean
+  can_manage: boolean
+  join_code: string | null
+  student_count: number | null
+}
+
+export type Student = Pick<User, 'id' | 'email' | 'full_name' | 'student_code' | 'is_active'>
 
 export interface Dashboard {
   stats: Record<string, number>
-  courses: Course[]
+  sections: Section[]
 }
 
 export interface AuditLog {
@@ -50,24 +87,49 @@ export class ApiError extends Error {
 /** ชื่อ event เมื่อ session หมดอายุหรือถูกยกเลิกระหว่างใช้งาน */
 export const SIGNED_OUT = 'oj:signed-out'
 
-export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+interface Options {
+  method?: string
+  body?: unknown
+}
+
+export async function api<T>(path: string, options: Options = {}): Promise<T> {
+  const response = await send(path, options)
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
+
+/** รับไฟล์จาก API เช่น CSV */
+export async function apiFile(path: string, options: Options = {}): Promise<Blob> {
+  return (await send(path, options)).blob()
+}
+
+/** โหลดทุกหน้าของรายการ ใช้กับช่องเลือกที่ต้องมีครบทุกตัวเลือก */
+export async function apiAll<T>(path: string): Promise<T[]> {
+  const items: T[] = []
+  const separator = path.includes('?') ? '&' : '?'
+  for (;;) {
+    const page = await api<Page<T>>(`${path}${separator}limit=100&offset=${items.length}`)
+    items.push(...page.items)
+    if (page.items.length === 0 || items.length >= page.total) return items
+  }
+}
+
+async function send(path: string, { method = 'GET', body }: Options): Promise<Response> {
+  const isFile = body instanceof Blob
   let response: Response
   try {
     response = await fetch(`/api${path}`, {
-      method: options.method ?? 'GET',
-      headers: options.body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': isFile ? 'text/csv' : 'application/json' },
+      body: body === undefined || isFile ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, OFFLINE)
   }
-  if (response.ok) {
-    return (response.status === 204 ? undefined : await response.json()) as T
-  }
+  if (response.ok) return response
   if (response.status === 401 && !path.startsWith('/auth/')) {
     window.dispatchEvent(new Event(SIGNED_OUT))
   }
-  const detail = await response.json().then((body) => body.detail, () => null)
+  const detail = await response.json().then((problem) => problem.detail, () => null)
   throw new ApiError(response.status, typeof detail === 'string' ? detail : fallback(response.status))
 }
 

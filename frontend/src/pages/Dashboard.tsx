@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import type { Dashboard as Data } from '../api'
 import { useUser } from '../auth'
 import { EmptyState, ErrorState, Loading } from '../components/States'
@@ -26,8 +27,8 @@ const STATS = {
 
 const NO_COURSES = {
   student: 'คุณยังไม่ได้เข้าร่วมวิชาใด',
-  teacher: 'คุณยังไม่มีวิชาที่สอน',
-  admin: 'ยังไม่มีรายวิชาในระบบ',
+  teacher: 'คุณยังไม่มีกลุ่มเรียนที่สอน',
+  admin: 'ยังไม่มีกลุ่มเรียนในระบบ',
 }
 
 export function Dashboard() {
@@ -43,7 +44,7 @@ export function Dashboard() {
         <Loading />
       ) : (
         <>
-          <dl className="stats">
+          <dl className={`stats ${user.role}`}>
             {STATS[user.role].map(([key, label]) => (
               <div key={key}>
                 <dt>{label}</dt>
@@ -52,18 +53,21 @@ export function Dashboard() {
             ))}
           </dl>
           <section className="panel">
-            <h2>รายวิชาล่าสุด</h2>
-            {data.courses.length === 0 ? (
+            <h2>กลุ่มเรียนล่าสุด</h2>
+            {data.sections.length === 0 ? (
               <EmptyState icon="bi-journal">{NO_COURSES[user.role]}</EmptyState>
             ) : (
               <ul className="courses">
-                {data.courses.map((course) => (
-                  <li key={course.id}>
-                    <span className="code">{course.code}</span>
-                    <span className="title">{course.name}</span>
-                    {course.join_code && (
+                {data.sections.map((section) => (
+                  <li key={section.id}>
+                    <span className="code">{section.course_code}</span>
+                    <span className="title">
+                      {section.can_manage ? <Link to={`/sections/${section.id}`}>{section.course_name}</Link> : section.course_name}
+                      <small>กลุ่ม {section.name} ภาคเรียน {section.term}</small>
+                    </span>
+                    {section.join_code && (
                       <span className="join">
-                        รหัสเข้าร่วม <code>{course.join_code}</code>
+                        รหัสเข้าร่วม <code>{section.join_code}</code>
                       </span>
                     )}
                   </li>

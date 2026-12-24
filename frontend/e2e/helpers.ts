@@ -1,0 +1,28 @@
+import { expect, type Page } from '@playwright/test'
+
+export const PASSWORD = 'e2e only password' // ตรงกับ backend/tests/e2e_server.py
+
+export async function login(page: Page, email: string, password = PASSWORD) {
+  await page.goto('/login')
+  await page.getByLabel('อีเมล').fill(email)
+  await page.getByLabel('รหัสผ่าน').fill(password)
+  await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
+  await expect(page.getByRole('button', { name: 'ออกจากระบบ' })).toBeVisible()
+}
+
+export const menu = (page: Page) => page.getByRole('navigation', { name: 'เมนูหลัก' }).getByRole('link')
+
+export async function setFirstPassword(page: Page, temporary: string, landing = 'ภาพรวม') {
+  await expect(page.getByRole('heading', { name: 'ตั้งรหัสผ่านใหม่' })).toBeVisible()
+  await page.getByLabel('รหัสผ่านชั่วคราว').fill(temporary)
+  await page.getByLabel('รหัสผ่านใหม่', { exact: true }).fill(PASSWORD)
+  await page.getByLabel('รหัสผ่านใหม่อีกครั้ง').fill(PASSWORD)
+  await page.getByRole('button', { name: 'เปลี่ยนรหัสผ่าน' }).click()
+  await expect(page.getByRole('heading', { name: landing })).toBeVisible()
+}
+
+/** หน้าต้องไม่เลื่อนไปด้านข้าง */
+export async function expectNoSideScroll(page: Page) {
+  const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(extra).toBe(0)
+}

@@ -5,6 +5,8 @@ import { ROLE_NAMES, useAuth, useUser } from '../auth'
 
 const MENU: { to: string; label: string; icon: string; roles?: Role[] }[] = [
   { to: '/', label: 'ภาพรวม', icon: 'bi-grid' },
+  { to: '/users', label: 'ผู้ใช้', icon: 'bi-people', roles: ['admin'] },
+  { to: '/courses', label: 'รายวิชา', icon: 'bi-journal-code' },
   { to: '/audit-logs', label: 'บันทึกการใช้งาน', icon: 'bi-journal-text', roles: ['admin'] },
   { to: '/profile', label: 'บัญชีของฉัน', icon: 'bi-person' },
 ]
@@ -33,7 +35,16 @@ export function Shell() {
         <p className="brand">ระบบตรวจโค้ด</p>
         <nav aria-label="เมนูหลัก">
           {MENU.filter((item) => !item.roles || item.roles.includes(user.role)).map((item) => (
-            <NavLink key={item.to} to={item.to} end onClick={() => setOpenAt(null)}>
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/'}
+              onClick={(event) => {
+                // คลิกด้วยเมาส์ไม่ต้องคง focus ไว้ ไม่งั้นกรอบสีส้มจะขึ้นเมื่อกดแป้นใดก็ตาม
+                if (event.detail > 0) event.currentTarget.blur()
+                setOpenAt(null)
+              }}
+            >
               <i className={`bi ${item.icon}`} aria-hidden="true" />
               {item.label}
             </NavLink>

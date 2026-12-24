@@ -3,3 +3,7 @@ target-version = "py315"
 
 [lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[lint.per-file-ignores]
+# ต้องตั้งค่า environment ก่อน import แอป
+"tests/e2e_server.py" = ["E402"]
