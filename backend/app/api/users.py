@@ -29,9 +29,10 @@ NO_STORE = {"Cache-Control": "no-store"}
 def list_users(
     _admin: Admin, db: Db, page: Paging, search: Search = "",
     role: RoleName | None = None, status: Literal["active", "disabled"] | None = None,
+    sort: Literal["name", "student_code", "newest"] | None = None,
 ):
     active = None if status is None else status == "active"
-    items, total = user_service.list_users(db, page, search, role, active)
+    items, total = user_service.list_users(db, page, search, role, active, sort)
     return {"items": items, "total": total, **page.model_dump()}
 
 

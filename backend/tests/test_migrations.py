@@ -8,6 +8,7 @@ from conftest import alembic
 from sqlalchemy import inspect, text
 
 import app.models  # noqa: F401
+from app.core.config import settings
 from app.core.database import Base
 
 OLD_DATA = """
@@ -44,8 +45,18 @@ def test_upgrade_keeps_old_data(scratch_engine):
             ("s@x.co", "hash-s", "student", True),
         ]
         assert users[0].created_at == datetime(2026, 12, 4, 8, tzinfo=UTC)
-        assert connection.scalar(text("SELECT deadline FROM assignments")) == datetime(
-            2027, 1, 1, 12, tzinfo=UTC)
+        schedule = connection.execute(text(
+            "SELECT section_id, due_at, late_until, opens_at <= now() AS opened, status "
+            "FROM assignment_schedules JOIN assignments ON id = assignment_id")).one()
+        assert tuple(schedule) == (
+            1, datetime(2027, 1, 1, 12, tzinfo=UTC), None, True, "published")
+        sent = connection.execute(text(
+            "SELECT section_id, attempt, s.status, score, path, storage_name, size, j.status "
+            "FROM submissions s JOIN submission_files f ON f.submission_id = s.id "
+            "JOIN execution_jobs j ON j.submission_id = s.id")).one()
+        assert tuple(sent[:5]) == (1, 1, "queued", None, "main.py")
+        assert (settings.storage_dir / sent.storage_name).read_bytes() == b"print(1)"
+        assert sent.size == 8 and sent[7] == "queued"
         assert connection.scalar(text("SELECT submitted_at FROM submissions")) == datetime(
             2026, 12, 5, 1, 2, 3, tzinfo=UTC)
         assert connection.execute(text(
@@ -67,6 +78,10 @@ def test_upgrade_keeps_old_data(scratch_engine):
         alembic(connection, command.downgrade, "0001")
         assert connection.execute(text(
             "SELECT course_id, user_id FROM enrollments")).all() == [(1, 3)]
+        assert tuple(connection.execute(text(
+            "SELECT code, status, score FROM submissions")).one()) == ("print(1)", "pending", 0)
+        assert connection.scalar(text("SELECT deadline FROM problems")) == datetime(
+            2027, 1, 1, 12)
         assert connection.scalars(text("SELECT role FROM users ORDER BY id")).all() == [
             "admin", "teacher", "student"]
         assert connection.scalar(text("SELECT created_at FROM users WHERE id = 1")) == datetime(

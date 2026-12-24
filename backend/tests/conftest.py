@@ -1,6 +1,8 @@
 """ชุดทดสอบใช้ PostgreSQL และ Redis จริงจาก docker-compose.test.yml เท่านั้น"""
 import os
 import secrets
+import shutil
+import tempfile
 from pathlib import Path
 
 os.environ["SECRET_KEY"] = secrets.token_urlsafe(48)  # ค่าใหม่ทุกครั้งที่รัน
@@ -8,6 +10,7 @@ os.environ["DATABASE_URL"] = "postgresql+psycopg://judge:judge@127.0.0.1:55432/j
 os.environ["REDIS_URL"] = "redis://127.0.0.1:56379/0"
 os.environ["ALLOWED_ORIGINS"] = '["http://testserver"]'
 os.environ["COOKIE_SECURE"] = "false"
+os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="judge-test-")
 
 import guard
 import pytest
@@ -45,6 +48,7 @@ def schema():
         alembic(connection, command.upgrade, "head")
     yield
     engine.dispose()
+    shutil.rmtree(settings.storage_dir, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)
@@ -52,6 +56,8 @@ def clean(schema):
     with engine.begin() as connection:
         connection.execute(text("TRUNCATE users, courses RESTART IDENTITY CASCADE"))
     redis_client.flushdb()
+    for file in settings.storage_dir.iterdir():
+        file.unlink()
 
 
 @pytest.fixture

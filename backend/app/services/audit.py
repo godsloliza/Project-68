@@ -33,6 +33,17 @@ class Action(StrEnum):
     STUDENT_JOINED = "student_joined"
     STUDENT_ADDED = "student_added"
     STUDENT_REMOVED = "student_removed"
+    ASSIGNMENT_CREATED = "assignment_created"
+    ASSIGNMENT_UPDATED = "assignment_updated"
+    ASSIGNMENT_STATUS_CHANGED = "assignment_status_changed"
+    SCHEDULE_SET = "schedule_set"
+    SCHEDULE_REMOVED = "schedule_removed"
+    TEST_CASE_CREATED = "test_case_created"
+    TEST_CASE_UPDATED = "test_case_updated"
+    TEST_CASE_DELETED = "test_case_deleted"
+    TEST_CASES_REORDERED = "test_cases_reordered"
+    SUBMISSION_CREATED = "submission_created"
+    SUBMISSION_DOWNLOADED = "submission_downloaded"
 
 
 def record(

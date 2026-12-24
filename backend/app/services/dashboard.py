@@ -1,33 +1,33 @@
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Assignment, Enrollment, Role, User, user_roles
+from app.models import Enrollment, Role, User, user_roles
 from app.schemas.common import PageParams
 from app.schemas.dashboard import DashboardOut
+from app.services.assignments import list_assignments
 from app.services.courses import list_sections, visible_courses, visible_sections
 
 LATEST_SECTIONS = PageParams(limit=5)
+COUNT_ONLY = PageParams(limit=1)
 
 
 def build(db: Session, user: User) -> DashboardOut:
     sections, _ = list_sections(db, user, LATEST_SECTIONS)
-    courses = visible_courses(user).order_by(None).subquery()
-    in_my_courses = Assignment.course_id.in_(select(courses.c.id))
 
     def count(stmt) -> int:
         return db.scalar(stmt) or 0
 
+    def assignments(state: str | None = None) -> int:
+        return list_assignments(db, user, COUNT_ONLY, state=state)[1]
+
+    courses = visible_courses(user).order_by(None).subquery()
     stats = {
         "courses": count(select(func.count()).select_from(courses)),
-        "assignments": count(select(func.count(Assignment.id)).where(in_my_courses)),
+        "assignments": assignments(),
     }
     if user.role == "student":
-        stats["open_assignments"] = count(
-            select(func.count(Assignment.id)).where(
-                in_my_courses,
-                Assignment.deadline.is_(None) | (Assignment.deadline > func.now()),
-            )
-        )
+        stats["todo"] = assignments("todo")
+        stats["submitted"] = assignments("submitted")
     elif user.role == "teacher":
         mine = visible_sections(user).subquery()
         stats["students"] = count(
@@ -35,6 +35,7 @@ def build(db: Session, user: User) -> DashboardOut:
                 Enrollment.section_id.in_(select(mine.c.id))
             )
         )
+        stats["drafts"] = assignments("draft")
     else:
         by_role = dict(
             db.execute(

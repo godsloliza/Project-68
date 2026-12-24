@@ -3,16 +3,19 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
-from app.api import audit, auth, courses, dashboard, sections, users
+from app.api import assignments, audit, auth, courses, dashboard, sections, submissions, users
 from app.core.config import settings
 from app.services.courses import Forbidden, NotFound, Rejected
 from app.services.csv_files import BadFile
 from app.services.rate_limit import TooManyAttempts
+from app.services.uploads import BadUpload
 from app.services.user_import import InvalidRows
 from app.services.users import EmailTaken, StudentCodeTaken
 
 app = FastAPI(title="Online Judge")
-for module in (auth, users, courses, sections, dashboard, audit):
+for module in (
+    auth, users, courses, sections, assignments, submissions, dashboard, audit,
+):
     app.include_router(module.router)
 
 
@@ -62,6 +65,11 @@ async def bad_file(_request: Request, error: BadFile):
     return JSONResponse({"detail": str(error)}, 400)
 
 
+@app.exception_handler(BadUpload)
+async def bad_upload(_request: Request, error: BadUpload):
+    return JSONResponse({"detail": str(error)}, error.status)
+
+
 @app.exception_handler(InvalidRows)
 async def invalid_rows(_request: Request, _error: InvalidRows):
     detail = "ไฟล์มีแถวที่ไม่ถูกต้อง จึงยังไม่ได้บันทึกข้อมูลใด กรุณาตรวจไฟล์อีกครั้ง"
@@ -72,7 +80,7 @@ async def invalid_rows(_request: Request, _error: InvalidRows):
 async def too_many_attempts(_request: Request, error: TooManyAttempts):
     minutes = -(-error.retry_after // 60)
     return JSONResponse(
-        {"detail": f"ลองผิดหลายครั้งเกินไป กรุณารออีกประมาณ {minutes} นาที"},
+        {"detail": f"{error.message} กรุณารออีกประมาณ {minutes} นาที"},
         429,
         headers={"Retry-After": str(error.retry_after)},
     )

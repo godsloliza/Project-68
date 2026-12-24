@@ -21,8 +21,9 @@ return 0
 
 
 class TooManyAttempts(Exception):
-    def __init__(self, retry_after: int, first: bool):
+    def __init__(self, retry_after: int, first: bool, message: str):
         self.retry_after = max(retry_after, 1)
+        self.message = message
         self.first = first  # ครั้งแรกที่เกิน ใช้เพื่อบันทึก audit เพียงครั้งเดียว
 
 
@@ -31,13 +32,14 @@ class Limit:
     key: str
     maximum: int
     reset_on_success: bool = True
+    message: str = "ลองผิดหลายครั้งเกินไป"
 
 
 def attempt(limits: list[Limit]) -> None:
     for limit in limits:
         count, ttl = _count(keys=[limit.key], args=[WINDOW_SECONDS])
         if count > limit.maximum:
-            raise TooManyAttempts(ttl, first=count == limit.maximum + 1)
+            raise TooManyAttempts(ttl, first=count == limit.maximum + 1, message=limit.message)
 
 
 def succeeded(limits: list[Limit]) -> None:
@@ -76,3 +78,8 @@ def clear_account(email: str, user_id: int) -> None:
 
 def join_limits(user_id: int) -> list[Limit]:
     return [Limit(f"limit:join:{user_id}", 10)]
+
+
+def submit_limits(user_id: int) -> list[Limit]:
+    """นับทุกครั้งที่ส่ง ไม่ว่าจะสำเร็จหรือไม่"""
+    return [Limit(f"limit:submit:{user_id}", 30, message="ส่งโค้ดบ่อยเกินไป")]

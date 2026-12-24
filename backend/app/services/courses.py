@@ -1,7 +1,7 @@
 """สิทธิ์ของวิชาและกลุ่มเรียน
 
 - admin จัดการได้ทั้งหมด
-- เจ้าของวิชาแก้ข้อมูลวิชา สร้างงาน และเพิ่มกลุ่มที่ตนสอน
+- เจ้าของวิชาแก้ข้อมูลวิชา สร้างงานพร้อม test case และเพิ่มกลุ่มที่ตนสอน
 - อาจารย์ประจำกลุ่มจัดการได้เฉพาะกลุ่มของตน แม้เจ้าของวิชาเป็นคนอื่น
 - นักศึกษาเห็นเฉพาะวิชาและกลุ่มที่ตนเรียน
 """
@@ -12,17 +12,14 @@ from sqlalchemy import ColumnElement, Select, exists, func, or_, select, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import Assignment, Course, Enrollment, Role, Section, TestCase, User
+from app.models import Course, Enrollment, Role, Section, User
 from app.schemas.common import PageParams
 from app.schemas.course import (
-    AssignmentIn,
     CourseIn,
     CourseOut,
     PersonOut,
     SectionIn,
     SectionOut,
-    TestCaseIn,
-    TestCaseOut,
 )
 from app.services import audit
 from app.services.audit import Action
@@ -113,15 +110,6 @@ def get_section(db: Session, user: User, section_id: int, *, manage: bool = Fals
     ):
         raise Forbidden
     return section
-
-
-def get_assignment(
-    db: Session, user: User, assignment_id: int, *, manage: bool = False
-) -> tuple[Assignment, Course]:
-    assignment = db.get(Assignment, assignment_id)
-    if assignment is None:
-        raise NotFound
-    return assignment, get_course(db, user, assignment.course_id, manage=manage)
 
 
 # ---------- วิชา ----------
@@ -368,30 +356,3 @@ def _enroll(db: Session, section: Section, student: User) -> None:
     if existing:
         raise Rejected(f"นักศึกษาอยู่ในวิชานี้แล้ว ({existing})")
     db.add(Enrollment(section_id=section.id, user_id=student.id))
-
-
-# ---------- งาน ----------
-
-def create_assignment(db: Session, course: Course, data: AssignmentIn) -> Assignment:
-    values = data.model_dump()
-    values["allowed_languages"] = ",".join(data.allowed_languages)
-    return _save(db, Assignment(course_id=course.id, **values))
-
-
-def create_test_case(db: Session, assignment: Assignment, data: TestCaseIn) -> TestCase:
-    return _save(db, TestCase(assignment_id=assignment.id, **data.model_dump()))
-
-
-def test_case_out(case: TestCase, *, reveal: bool) -> TestCaseOut:
-    """ผู้ที่แก้วิชาไม่ได้เห็นว่ามี test case ที่ซ่อนอยู่ แต่ไม่ได้รับข้อมูลข้างใน"""
-    out = TestCaseOut.model_validate(case)
-    if case.is_hidden and not reveal:
-        out.input_data = out.expected_output = None
-    return out
-
-
-def _save[T](db: Session, item: T) -> T:
-    db.add(item)
-    db.commit()
-    db.refresh(item)
-    return item

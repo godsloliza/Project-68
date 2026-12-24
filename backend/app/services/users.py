@@ -99,9 +99,15 @@ def reset_to_temporary_password(
 
 
 def list_users(
-    db: Session, page: PageParams, search: str, role: RoleName | None, active: bool | None
+    db: Session, page: PageParams, search: str, role: RoleName | None, active: bool | None,
+    sort: str | None = None,
 ) -> tuple[list[User], int]:
-    stmt = select(User).order_by(User.id)
+    order = {
+        "name": User.full_name.asc(),
+        "student_code": User.student_code.asc().nulls_last(),
+        "newest": User.created_at.desc(),
+    }.get(sort or "")
+    stmt = select(User).order_by(*([order] if order is not None else []), User.id)
     if role:
         stmt = stmt.join(User.role_ref).where(Role.name == role)
     if active is not None:
