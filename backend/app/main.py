@@ -19,6 +19,7 @@ from app.api import (
     users,
 )
 from app.core.config import settings
+from app.core.guard import GuardMiddleware
 from app.services.courses import Forbidden, NotFound, Rejected
 from app.services.csv_files import BadFile
 from app.services.rate_limit import TooManyAttempts
@@ -26,7 +27,11 @@ from app.services.uploads import BadUpload
 from app.services.user_import import InvalidRows
 from app.services.users import EmailTaken, StudentCodeTaken
 
-app = FastAPI(title="Online Judge")
+app = FastAPI(
+    title="Online Judge",
+    # เอกสาร API บอกทุก endpoint จึงปิดไว้ เปิดด้วย API_DOCS=true ตอนพัฒนา
+    openapi_url="/api/openapi.json" if settings.api_docs else None,
+)
 for module in (
     auth, users, courses, sections, assignments, submissions, judging, similarity, dashboard,
     audit, reports, notifications, system_settings,
@@ -41,6 +46,9 @@ async def check_origin(request: Request, call_next):
         if request.headers.get("origin") not in settings.allowed_origins:
             return JSONResponse({"detail": "คำขอมาจากเว็บไซต์ที่ไม่ได้รับอนุญาต"}, 403)
     return await call_next(request)
+
+
+app.add_middleware(GuardMiddleware)  # เพิ่มหลังสุดจึงอยู่ชั้นนอกสุด
 
 
 @app.exception_handler(RequestValidationError)

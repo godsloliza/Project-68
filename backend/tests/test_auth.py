@@ -1,13 +1,16 @@
 import pytest
 from conftest import ORIGIN, PASSWORD
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import select
 
 import create_admin
 from app.core.redis import redis_client
 from app.main import app
 from app.models import AuditLog, User
+from app.schemas.user import RegisterIn
 from app.services.rate_limit import login_limits
+from app.services.users import EmailTaken, create_user
 
 REGISTER = {"email": "new@example.com", "password": PASSWORD, "full_name": "New"}
 
@@ -22,25 +25,29 @@ def copy_session(client) -> TestClient:
     return other
 
 
-def test_register_always_creates_a_student(client):
-    assert client.post("/api/auth/register", json=REGISTER).json()["role"] == "student"
-    assert client.post("/api/auth/register", json=REGISTER | {"role": "admin"}).status_code == 422
+def test_strangers_cannot_create_accounts(client):
+    """ถ้าสมัครเองได้ คนนอกจองอีเมลของอาจารย์ไว้ก่อนได้"""
+    assert client.post("/api/auth/register", json=REGISTER).status_code == 404
 
 
-def test_register_refuses_duplicate_email_in_any_case(client):
-    client.post("/api/auth/register", json=REGISTER)
-    again = client.post("/api/auth/register", json=REGISTER | {"email": "NEW@example.com"})
-    assert again.status_code == 409
+def test_duplicate_email_in_any_case_is_refused(db):
+    create_user(db, RegisterIn(**REGISTER), "student")
+    with pytest.raises(EmailTaken):
+        create_user(db, RegisterIn(**REGISTER | {"email": "NEW@example.com"}), "student")
 
 
 @pytest.mark.parametrize("change", [
     {"password": "short"}, {"password": "x" * 73}, {"password": "ก" * 25},
     {"email": "not-an-email"}, {"full_name": "   "}, {"full_name": "a\x00b"},
 ])
-def test_register_validation(client, change):
-    response = client.post("/api/auth/register", json=REGISTER | change)
-    assert response.status_code == 422
-    assert "input" not in response.json()["detail"][0]
+def test_account_validation(change):
+    with pytest.raises(ValidationError):
+        RegisterIn(**REGISTER | change)
+
+
+def test_validation_errors_do_not_repeat_the_input(client):
+    seen = client.post("/api/auth/login", json={"email": "a", "password": "secret" * 200})
+    assert seen.status_code == 422 and "secretsecret" not in seen.text
 
 
 def test_login_cookie_is_protected(login_as, client):
@@ -56,8 +63,8 @@ def test_wrong_password_never_causes_a_server_error(login_as, client, password):
     assert login(client, password=password).status_code == expected
 
 
-def test_long_password_with_a_correct_prefix_is_refused(client):
-    client.post("/api/auth/register", json=REGISTER | {"password": "p" * 72})
+def test_long_password_with_a_correct_prefix_is_refused(client, db):
+    create_user(db, RegisterIn(**REGISTER | {"password": "p" * 72}), "student")
     assert login(client, REGISTER["email"], "p" * 73).status_code == 401
     assert login(client, REGISTER["email"], "p" * 72).status_code == 200
 

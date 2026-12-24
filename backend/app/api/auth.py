@@ -4,10 +4,9 @@ from app.api.deps import SESSION_COOKIE, CurrentUser, Db, Ip, MaybeSession, Sign
 from app.core.config import settings
 from app.core.security import revoke_token
 from app.models import User
-from app.schemas.user import LoginIn, PasswordIn, ProfileIn, RegisterIn, UserOut
+from app.schemas.user import LoginIn, PasswordIn, ProfileIn, UserOut
 from app.services import audit
 from app.services import auth as auth_service
-from app.services import users as user_service
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -22,12 +21,6 @@ def set_session_cookie(response: Response, token: str) -> None:
         secure=settings.cookie_secure,
         samesite="strict",
     )
-
-
-@router.post("/register", response_model=UserOut, status_code=201)
-def register(data: RegisterIn, db: Db):
-    # สมัครเองได้เฉพาะ student ส่วน teacher และ admin ต้องให้ admin เปลี่ยนให้
-    return user_service.create_user(db, data, role="student")
 
 
 @router.post("/login", response_model=UserOut)

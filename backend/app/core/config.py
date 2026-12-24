@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     redis_url: SecretStr
     allowed_origins: list[str]
     cookie_secure: bool = False
+    api_docs: bool = False
     session_minutes: int = 60 * 8
     # ไฟล์ที่นักศึกษาส่ง ห้ามตั้งเป็นโฟลเดอร์ที่ web server เปิดให้อ่าน
     storage_dir: Path = BACKEND_DIR / "storage"
