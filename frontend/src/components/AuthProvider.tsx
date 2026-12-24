@@ -27,6 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser,
       logout: async () => {
         await api('/auth/logout', { method: 'POST' })
+        sessionStorage.clear() // โค้ดที่เขียนค้างไว้ต้องไม่ตกไปถึงผู้ใช้คนถัดไป
         setUser(null)
       },
     }),

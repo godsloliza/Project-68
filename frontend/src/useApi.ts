@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, errorText } from './api'
+import { api, errorStatus, errorText } from './api'
 
 /**
  * โหลดข้อมูลจาก API และโหลดใหม่เมื่อ path เปลี่ยน
@@ -7,14 +7,14 @@ import { api, errorText } from './api'
  * load ต้องเป็นฟังก์ชันที่ประกาศนอก component
  */
 export function useApi<T>(path: string, load: (path: string) => Promise<T> = api) {
-  const [result, setResult] = useState<{ path: string; data?: T; error?: string } | null>(null)
+  const [result, setResult] = useState<{ path: string; data?: T; error?: string; status?: number } | null>(null)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let current = true
     load(path).then(
       (data) => current && setResult({ path, data }),
-      (error) => current && setResult({ path, error: errorText(error) }),
+      (error) => current && setResult({ path, error: errorText(error), status: errorStatus(error) }),
     )
     return () => {
       current = false
@@ -27,5 +27,5 @@ export function useApi<T>(path: string, load: (path: string) => Promise<T> = api
     reload()
   }, [reload])
   const ready = result?.path === path ? result : null
-  return { data: ready?.data, error: ready?.error, loading: ready === null, retry, reload }
+  return { data: ready?.data, error: ready?.error, status: ready?.status, loading: ready === null, retry, reload }
 }

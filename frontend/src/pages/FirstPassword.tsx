@@ -1,6 +1,7 @@
 import { errorText } from '../api'
 import { useAuth, useUser } from '../auth'
 import { PasswordForm } from '../components/PasswordForm'
+import { useTitle } from '../page'
 import { useToast } from '../toast'
 
 /** ผู้ใช้ที่ได้รหัสผ่านชั่วคราวต้องผ่านหน้านี้ก่อน API ส่วนอื่นจะปฏิเสธจนกว่าจะตั้งรหัสใหม่ */
@@ -8,11 +9,12 @@ export function FirstPassword() {
   const user = useUser()
   const { setUser, logout } = useAuth()
   const toast = useToast()
+  useTitle('ตั้งรหัสผ่านใหม่')
   return (
     <main className="full-page">
       <section className="panel narrow">
         <h1>ตั้งรหัสผ่านใหม่</h1>
-        <p>คุณกำลังใช้รหัสผ่านชั่วคราวของบัญชี {user.email} กรุณาตั้งรหัสผ่านของคุณเองก่อนใช้งาน</p>
+        <p className="mt-2">คุณกำลังใช้รหัสผ่านชั่วคราวของบัญชี {user.email} กรุณาตั้งรหัสผ่านของคุณเองก่อนใช้งาน</p>
         <PasswordForm
           currentLabel="รหัสผ่านชั่วคราว"
           onChanged={() => {

@@ -2,11 +2,14 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type Course, type Section } from '../api'
 import { useUser } from '../auth'
+import { ClosedBadge } from '../components/Badge'
 import { CourseFields } from '../components/CourseFields'
 import { Field } from '../components/Field'
 import { FormDialog } from '../components/FormDialog'
+import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { SearchBox } from '../components/SearchBox'
+import { EmptyState } from '../components/States'
 import { courseBody } from '../courseBody'
 import { useToast } from '../toast'
 
@@ -27,28 +30,27 @@ function MyCourses() {
 
   return (
     <>
-      <div className="page-head">
-        <h1>รายวิชาของฉัน</h1>
-        <button type="button" className="btn btn-primary" onClick={() => setJoining(true)}>เข้าร่วมวิชา</button>
-      </div>
-      <section className="panel">
-        <PagedList<Section> path="/sections" version={version} icon="bi-journal" empty="คุณยังไม่ได้เข้าร่วมวิชาใด ขอรหัสเข้าร่วมจากอาจารย์ผู้สอน">
+      <PageHeader title="รายวิชาของฉัน" actions={<button type="button" className="btn btn-primary" onClick={() => setJoining(true)}>เข้าร่วมวิชา</button>} />
+        <PagedList<Section>
+          path="/sections"
+          version={version}
+          empty={<EmptyState title="คุณยังไม่ได้เข้าร่วมวิชาใด">ขอรหัสเข้าร่วม 10 ตัวจากอาจารย์ผู้สอน แล้วกดเข้าร่วมวิชา</EmptyState>}
+        >
           {(sections) => (
-            <ul className="courses">
+            <ul className="ledger">
               {sections.map((section) => (
                 <li key={section.id}>
-                  <span className="code">{section.course_code}</span>
-                  <span className="title">
-                    {section.course_name}
-                    <small>กลุ่ม {section.name} ภาคเรียน {section.term} ผู้สอน {section.teacher.full_name}</small>
-                  </span>
-                  {(section.is_closed || section.course_closed) && <span className="off">ปิดแล้ว</span>}
+                  <div className="gutter"><b>{section.course_code}</b></div>
+                  <div className="line">
+                    <Link to={`/assignments?course=${section.course_id}`}>{section.course_name}</Link>
+                    <small><span>กลุ่ม {section.name}</span><span>ภาคเรียน {section.term}</span><span>ผู้สอน {section.teacher.full_name}</span></small>
+                  </div>
+                  <div className="end">{(section.is_closed || section.course_closed) && <ClosedBadge />}</div>
                 </li>
               ))}
             </ul>
           )}
         </PagedList>
-      </section>
       {joining && (
         <FormDialog title="เข้าร่วมวิชา" submitLabel="เข้าร่วม" onSubmit={join} onClose={() => setJoining(false)}>
           <Field label="รหัสเข้าร่วม" help="รหัส 10 ตัวที่ได้จากอาจารย์ผู้สอน" name="join_code" maxLength={16} autoComplete="off" autoCapitalize="characters" required autoFocus />
@@ -74,31 +76,32 @@ function ManageCourses() {
 
   return (
     <>
-      <div className="page-head">
-        <h1>รายวิชา</h1>
-        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>สร้างวิชา</button>
-      </div>
+      <PageHeader title="รายวิชา" actions={<button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>สร้างวิชา</button>} />
       <div className="filter">
         <SearchBox label="ค้นหารหัสหรือชื่อวิชา" onSearch={setSearch} />
       </div>
-      <section className="panel">
-        <PagedList<Course> key={path} path={path} icon="bi-journal" empty={search ? 'ไม่พบวิชาที่ค้นหา' : 'ยังไม่มีรายวิชา กดสร้างวิชาเพื่อเริ่มต้น'}>
+        <PagedList<Course>
+          key={path}
+          path={path}
+          empty={search
+            ? <EmptyState title="ไม่พบวิชาที่ค้นหา">ลองค้นด้วยรหัสวิชา</EmptyState>
+            : <EmptyState title="ยังไม่มีรายวิชา">สร้างวิชา แล้วเพิ่มกลุ่มเรียนเพื่อรับรหัสเข้าร่วมให้นักศึกษา</EmptyState>}
+        >
           {(courses) => (
-            <ul className="courses">
+            <ul className="ledger">
               {courses.map((course) => (
                 <li key={course.id}>
-                  <span className="code">{course.code}</span>
-                  <span className="title">
+                  <div className="gutter"><b>{course.code}</b></div>
+                  <div className="line">
                     <Link to={`/courses/${course.id}`}>{course.name}</Link>
                     <small>ผู้รับผิดชอบ {course.teacher.full_name}</small>
-                  </span>
-                  {course.is_closed && <span className="off">ปิดแล้ว</span>}
+                  </div>
+                  <div className="end">{course.is_closed && <ClosedBadge />}</div>
                 </li>
               ))}
             </ul>
           )}
         </PagedList>
-      </section>
       {creating && (
         <FormDialog title="สร้างวิชา" submitLabel="สร้างวิชา" onSubmit={create} onClose={() => setCreating(false)}>
           <CourseFields teacher={user} />

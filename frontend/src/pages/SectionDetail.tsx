@@ -2,12 +2,14 @@ import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, errorText, type Section, type Student } from '../api'
 import { useUser } from '../auth'
+import { ClosedBadge } from '../components/Badge'
 import { SectionFields } from '../components/CourseFields'
 import { Field } from '../components/Field'
 import { FormDialog } from '../components/FormDialog'
+import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { SearchBox } from '../components/SearchBox'
-import { ErrorState, Loading } from '../components/States'
+import { EmptyState, ErrorState, Loading } from '../components/States'
 import { courseBody } from '../courseBody'
 import { useToast } from '../toast'
 import { useApi } from '../useApi'
@@ -19,12 +21,12 @@ export function SectionDetail() {
   const user = useUser()
   const toast = useToast()
   const path = `/sections/${id}`
-  const { data: section, error, retry, reload } = useApi<Section>(path)
+  const { data: section, error, status, retry, reload } = useApi<Section>(path)
   const [search, setSearch] = useState('')
   const [version, setVersion] = useState(0)
   const [dialog, setDialog] = useState<Dialog | null>(null)
 
-  if (error) return <ErrorState message={error} onRetry={retry} />
+  if (error) return <ErrorState message={error} status={status} onRetry={retry} />
   if (!section) return <Loading />
 
   const closed = section.is_closed || section.course_closed
@@ -40,30 +42,32 @@ export function SectionDetail() {
 
   return (
     <>
-      <p className="crumb">
-        <Link to="/courses">รายวิชา</Link> / <Link to={`/courses/${section.course_id}`}>{section.course_code} {section.course_name}</Link>
-      </p>
-      <div className="page-head">
-        <h1>
-          กลุ่ม {section.name} {closed && <span className="off">ปิดแล้ว</span>}
-          <small>ภาคเรียน {section.term} ผู้สอน {section.teacher.full_name}</small>
-        </h1>
-        <button type="button" className="btn btn-outline-primary" onClick={() => setDialog('edit')}>แก้ไขกลุ่ม</button>
-        <button type="button" className={`btn ${section.is_closed ? 'btn-outline-primary' : 'btn-outline-danger'}`} onClick={() => setDialog('status')}>
-          {section.is_closed ? 'เปิดกลุ่ม' : 'ปิดกลุ่ม'}
-        </button>
-      </div>
+      <PageHeader
+        title={`กลุ่ม ${section.name}`}
+        badge={closed && <ClosedBadge />}
+        description={`ภาคเรียน ${section.term} ผู้สอน ${section.teacher.full_name}`}
+        crumbs={[
+          { to: '/courses', label: 'รายวิชา' },
+          { to: `/courses/${section.course_id}`, label: `${section.course_code} ${section.course_name}` },
+        ]}
+        actions={
+          <>
+            <button type="button" className="btn btn-quiet" onClick={() => setDialog('edit')}>แก้ไขกลุ่ม</button>
+            <button type="button" className="btn btn-quiet" onClick={() => setDialog('status')}>{section.is_closed ? 'เปิดกลุ่ม' : 'ปิดกลุ่ม'}</button>
+          </>
+        }
+      />
 
-      <div className="section-tools">
+      <div className="columns">
         <section className="panel">
           <h2>รหัสเข้าร่วม</h2>
           {section.join_code ? (
             <>
               <p className="secret"><code>{section.join_code}</code></p>
               <div className="buttons">
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => navigator.clipboard.writeText(section.join_code ?? '').then(() => toast('คัดลอกรหัสแล้ว'))}>คัดลอก</button>
-                <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setDialog('new-code')}>เปลี่ยนรหัส</button>
-                <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => setDialog('no-code')}>ปิดรหัส</button>
+                <button type="button" className="btn btn-quiet btn-sm" onClick={() => navigator.clipboard.writeText(section.join_code ?? '').then(() => toast('คัดลอกรหัสแล้ว'))}>คัดลอก</button>
+                <button type="button" className="btn btn-quiet btn-sm" onClick={() => setDialog('new-code')}>เปลี่ยนรหัส</button>
+                <button type="button" className="btn btn-quiet btn-sm" onClick={() => setDialog('no-code')}>ปิดรหัส</button>
               </div>
             </>
           ) : (
@@ -76,14 +80,14 @@ export function SectionDetail() {
         <AddStudent path={path} closed={closed} showImport={user.role === 'admin'} sectionId={section.id} onAdded={(name) => done(`เพิ่ม ${name} แล้ว`)} />
       </div>
 
-      <section className="panel">
-        <div className="page-head">
+      <section className="block">
+        <div className="section-head">
           <h2>นักศึกษา {section.student_count} คน</h2>
           <SearchBox label="ค้นหานักศึกษา" onSearch={setSearch} />
         </div>
-        <PagedList<Student> key={students} path={students} version={version} icon="bi-people" empty={search ? 'ไม่พบนักศึกษาที่ค้นหา' : 'ยังไม่มีนักศึกษาในกลุ่มนี้'}>
+        <PagedList<Student> key={students} path={students} version={version} empty={search ? <EmptyState title="ไม่พบนักศึกษาที่ค้นหา" /> : <EmptyState title="ยังไม่มีนักศึกษาในกลุ่มนี้">แจ้งรหัสเข้าร่วมให้นักศึกษา หรือเพิ่มทีละคนด้วยอีเมลหรือรหัสนักศึกษา</EmptyState>}>
           {(items) => (
-            <table className="table rows">
+            <div className="sheet"><table className="rows">
               <thead>
                 <tr>
                   <th scope="col">รหัสนักศึกษา</th>
@@ -99,12 +103,12 @@ export function SectionDetail() {
                     <td data-label="ชื่อ">{student.full_name}{!student.is_active && <small>บัญชีปิดใช้งาน</small>}</td>
                     <td data-label="อีเมล">{student.email}</td>
                     <td className="actions">
-                      <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => setDialog(student)}>นำออก</button>
+                      <div><button type="button" className="btn btn-quiet btn-sm" onClick={() => setDialog(student)}>นำออก</button></div>
                     </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </PagedList>
       </section>
@@ -184,7 +188,7 @@ function AddStudent({ path, sectionId, closed, showImport, onAdded }: AddProps) 
           <Field label="อีเมลหรือรหัสนักศึกษา" name="student" maxLength={255} autoComplete="off" required />
           <div className="buttons">
             <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>เพิ่ม</button>
-            {showImport && <Link className="btn btn-outline-primary btn-sm" to={`/users/import?section=${sectionId}`}>สร้างบัญชีใหม่จาก CSV</Link>}
+            {showImport && <Link className="btn btn-quiet btn-sm" to={`/users/import?section=${sectionId}`}>สร้างบัญชีใหม่จาก CSV</Link>}
           </div>
         </form>
       )}

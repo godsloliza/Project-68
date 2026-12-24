@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { expectNoSideScroll, menu, setFirstPassword } from './helpers'
+import { expectNoSideScroll, login, menu, NO_PERMISSION, setFirstPassword } from './helpers'
 
 test('new student sets a password, then joins with a code on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
@@ -12,7 +12,7 @@ test('new student sets a password, then joins with a code on a phone', async ({ 
   await setFirstPassword(page, 'e2e-temporary', 'รายวิชาของฉัน')
 
   await page.getByRole('button', { name: 'เปิดเมนู' }).click()
-  await expect(menu(page)).toHaveText(['ภาพรวม', 'รายวิชา', 'บัญชีของฉัน'])
+  await expect(menu(page)).toHaveText(['ภาพรวม', 'งาน', 'การส่ง', 'รายวิชา'])
   await menu(page).filter({ hasText: 'รายวิชา' }).click()
   await expect(page.getByText('คุณยังไม่ได้เข้าร่วมวิชาใด')).toBeVisible()
   const dialog = page.getByRole('dialog')
@@ -23,10 +23,58 @@ test('new student sets a password, then joins with a code on a phone', async ({ 
   await dialog.getByLabel('รหัสเข้าร่วม').fill('e2ejoincde')
   await dialog.getByRole('button', { name: 'เข้าร่วม' }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(page.getByRole('listitem')).toContainText('SEED1')
+  await expect(page.locator('.ledger li')).toContainText('SEED1')
   await expect(page.locator('#content')).not.toContainText('E2EJOINCDE')
   await expectNoSideScroll(page)
 
   await page.goto('/sections/2')
-  await expect(page.getByRole('heading', { name: 'ภาพรวม' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: NO_PERMISSION })).toBeVisible()
+})
+
+test('student submits files, then pasted code, and reads both back', async ({ page }) => {
+  await login(page, 'fah@example.com')
+  await page.getByRole('link', { name: 'แบบฝึกหัด 5 วนซ้ำ' }).click()
+  await expect(page.getByText('มีข้อมูลทดสอบที่ซ่อนไว้อีก 1 ชุด')).toBeVisible()
+  await expect(page.locator('#content')).not.toContainText('-5 5')
+  await page.getByRole('link', { name: 'ส่งโค้ด' }).click()
+
+  const review = page.getByRole('button', { name: 'ตรวจรายการก่อนส่ง' })
+  const files = page.getByLabel('ไฟล์โค้ด')
+  const file = (name: string, text: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })
+  await review.click()
+  await expect(page.getByRole('alert')).toContainText('เลือกไฟล์หรือเขียนโค้ดก่อนส่ง')
+  await files.setInputFiles([file('main.py', 'print("หนึ่ง")\n'), file('run.exe', 'x')])
+  await review.click()
+  await expect(page.getByRole('alert')).toContainText('run.exe ไม่ใช่ไฟล์ของภาษา Python')
+  await page.getByRole('button', { name: 'เอา run.exe ออก' }).click()
+  await review.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('listitem')).toHaveText([/main\.py/])
+  await dialog.getByRole('button', { name: 'ส่งโค้ด' }).click()
+  await expect(page.getByRole('heading', { name: /การส่งครั้งที่ 1/ })).toContainText('รอระบบตรวจ')
+  await expect(page.getByRole('textbox', { name: 'โค้ดในไฟล์ main.py' })).toContainText('print("หนึ่ง")')
+  await expect(page.getByText('ยังไม่ได้ตรวจ')).toBeVisible()
+
+  await page.goBack()
+  await page.getByRole('button', { name: 'เขียนหรือวางโค้ด' }).click()
+  await page.getByLabel('C', { exact: true }).check()
+  const editor = page.getByRole('textbox', { name: 'โค้ดภาษา C' })
+  await editor.click()
+  await page.keyboard.type('int main(void) { return 0; }')
+  await page.reload() // โค้ดที่เขียนค้างไว้ต้องไม่หาย
+  await expect(page.getByRole('textbox', { name: /โค้ดภาษา/ })).toContainText('return 0;')
+  await page.getByLabel('C', { exact: true }).check()
+  await page.getByRole('button', { name: 'ตรวจรายการก่อนส่ง' }).click()
+  await dialog.getByRole('button', { name: 'ส่งโค้ด' }).click()
+  await expect(page.getByRole('heading', { name: /การส่งครั้งที่ 2/ })).toBeVisible()
+  await page.locator('.ledger').getByRole('link').click()
+  await expect(page.getByRole('heading', { name: /การส่งครั้งที่ 1/ })).toBeVisible()
+})
+
+test('student cannot open another student\'s submission', async ({ page }) => {
+  await login(page, 'fah@example.com')
+  await page.goto('/submissions/1')
+  await expect(page.getByRole('heading', { name: NO_PERMISSION })).toBeVisible()
+  await page.goto('/assignments/9999')
+  await expect(page.getByRole('heading', { name: 'ไม่พบหน้านี้' })).toBeVisible()
 })

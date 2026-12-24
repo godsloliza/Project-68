@@ -2,10 +2,15 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Role, type TemporaryPassword, type User } from '../api'
 import { ROLE_NAMES, useAuth, useUser } from '../auth'
+import { Badge } from '../components/Badge'
 import { Field, Select } from '../components/Field'
 import { FormDialog } from '../components/FormDialog'
+import { RowMenu } from '../components/Menu'
+import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { SearchBox } from '../components/SearchBox'
+import { SortHeader } from '../components/SortHeader'
+import { EmptyState } from '../components/States'
 import { useToast } from '../toast'
 
 type Action = 'edit' | 'status' | 'password'
@@ -21,12 +26,14 @@ export function Users() {
   const [search, setSearch] = useState('')
   const [role, setRole] = useState('')
   const [status, setStatus] = useState('')
+  const [sort, setSort] = useState('')
   const [version, setVersion] = useState(0)
   const [creating, setCreating] = useState(false)
   const [selected, setSelected] = useState<{ user: User; action: Action } | null>(null)
   const [issued, setIssued] = useState<TemporaryPassword | null>(null)
 
   const query = new URLSearchParams()
+  if (sort) query.set('sort', sort)
   if (search) query.set('search', search)
   if (role) query.set('role', role)
   if (status) query.set('status', status)
@@ -64,11 +71,16 @@ export function Users() {
 
   return (
     <>
-      <div className="page-head">
-        <h1>ผู้ใช้</h1>
-        <Link className="btn btn-outline-primary" to="/users/import">นำเข้าจาก CSV</Link>
-        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>เพิ่มผู้ใช้</button>
-      </div>
+      <PageHeader
+        title="ผู้ใช้"
+        description="บัญชีทั้งหมดในระบบ บัญชีที่ไม่ใช้แล้วให้ปิดใช้งานเพื่อเก็บประวัติไว้"
+        actions={
+          <>
+            <Link className="btn btn-quiet" to="/users/import">นำเข้าจาก CSV</Link>
+            <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>เพิ่มผู้ใช้</button>
+          </>
+        }
+      />
       <div className="filter">
         <SearchBox label="ค้นหาชื่อ อีเมล หรือรหัสนักศึกษา" onSearch={setSearch} />
         <select className="form-select" aria-label="สิทธิ์" value={role} onChange={(event) => setRole(event.target.value)}>
@@ -81,14 +93,13 @@ export function Users() {
           <option value="disabled">ปิดใช้งาน</option>
         </select>
       </div>
-      <section className="panel">
-        <PagedList<User> key={path} path={path} version={version} icon="bi-people" empty="ไม่พบผู้ใช้ที่ตรงกับตัวกรองนี้">
+      <PagedList<User> key={path} path={path} version={version} empty={<EmptyState title="ไม่พบผู้ใช้ที่ตรงกับตัวกรองนี้">ลองลดตัวกรอง หรือค้นหาด้วยอีเมล</EmptyState>}>
           {(users) => (
-            <table className="table rows">
+            <div className="sheet"><table className="rows">
               <thead>
                 <tr>
-                  <th scope="col">ชื่อ</th>
-                  <th scope="col">รหัสนักศึกษา</th>
+                  <SortHeader label="ชื่อ" value="name" sort={sort} onSort={setSort} />
+                  <SortHeader label="รหัสนักศึกษา" value="student_code" sort={sort} onSort={setSort} />
                   <th scope="col">สิทธิ์</th>
                   <th scope="col">สถานะ</th>
                   <th scope="col"><span className="visually-hidden">จัดการ</span></th>
@@ -101,27 +112,28 @@ export function Users() {
                     <td data-label="รหัสนักศึกษา">{user.student_code ?? '-'}</td>
                     <td data-label="สิทธิ์">{ROLE_NAMES[user.role]}</td>
                     <td data-label="สถานะ">
-                      {user.is_active ? 'ใช้งานได้' : <span className="off">ปิดใช้งาน</span>}
+                      {user.is_active ? <Badge tone="good" icon="bi-check-circle">ใช้งานได้</Badge> : <Badge icon="bi-slash-circle">ปิดใช้งาน</Badge>}
                       {user.must_change_password && <small>ยังไม่ได้ตั้งรหัสผ่านเอง</small>}
                     </td>
                     <td className="actions">
-                      <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setSelected({ user, action: 'edit' })}>แก้ไข</button>
-                      {user.id !== me.id && (
-                        <>
-                          <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setSelected({ user, action: 'password' })}>ออกรหัสผ่านใหม่</button>
-                          <button type="button" className={`btn btn-sm ${user.is_active ? 'btn-outline-danger' : 'btn-outline-primary'}`} onClick={() => setSelected({ user, action: 'status' })}>
-                            {user.is_active ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
-                          </button>
-                        </>
-                      )}
+                      <div>
+                        <button type="button" className="btn btn-quiet btn-sm" onClick={() => setSelected({ user, action: 'edit' })}>แก้ไข</button>
+                        {user.id !== me.id && (
+                          <RowMenu label={`คำสั่งอื่นของ ${user.full_name}`}>
+                            <button type="button" onClick={() => setSelected({ user, action: 'password' })}>ออกรหัสผ่านใหม่</button>
+                            <button type="button" className={user.is_active ? 'danger' : ''} onClick={() => setSelected({ user, action: 'status' })}>
+                              {user.is_active ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
+                            </button>
+                          </RowMenu>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </PagedList>
-      </section>
 
       {creating && (
         <FormDialog title="เพิ่มผู้ใช้" submitLabel="สร้างบัญชี" onSubmit={create} onClose={() => setCreating(false)}>

@@ -1,23 +1,38 @@
-import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { errorText, type Role } from '../api'
 import { ROLE_NAMES, useAuth, useUser } from '../auth'
+import { CrumbHost } from '../page'
+import { useToast } from '../toast'
+import { Menu } from './Menu'
 
 const MENU: { to: string; label: string; icon: string; roles?: Role[] }[] = [
-  { to: '/', label: 'ภาพรวม', icon: 'bi-grid' },
+  { to: '/', label: 'ภาพรวม', icon: 'bi-house' },
+  { to: '/assignments', label: 'งาน', icon: 'bi-file-earmark-code' },
+  { to: '/submissions', label: 'การส่ง', icon: 'bi-send' },
+  { to: '/courses', label: 'รายวิชา', icon: 'bi-journals' },
   { to: '/users', label: 'ผู้ใช้', icon: 'bi-people', roles: ['admin'] },
-  { to: '/courses', label: 'รายวิชา', icon: 'bi-journal-code' },
-  { to: '/audit-logs', label: 'บันทึกการใช้งาน', icon: 'bi-journal-text', roles: ['admin'] },
-  { to: '/profile', label: 'บัญชีของฉัน', icon: 'bi-person' },
+  { to: '/audit-logs', label: 'บันทึกการใช้งาน', icon: 'bi-clock-history', roles: ['admin'] },
 ]
 
 export function Shell() {
   const user = useUser()
   const { logout } = useAuth()
+  const toast = useToast()
   const { pathname } = useLocation()
   const [openAt, setOpenAt] = useState<string | null>(null)
-  const [error, setError] = useState<string>()
+  const [crumbHost, setCrumbHost] = useState<HTMLElement | null>(null)
+  const content = useRef<HTMLElement>(null)
+  const previous = useRef(pathname)
   const open = openAt === pathname // เปลี่ยนหน้าแล้วเมนูบนมือถือปิดเอง
+
+  // เปลี่ยนหน้าแล้วเริ่มอ่านจากต้นหน้า ทั้งสายตาและโปรแกรมอ่านจอ
+  useEffect(() => {
+    if (previous.current === pathname) return
+    previous.current = pathname
+    window.scrollTo(0, 0)
+    content.current?.focus({ preventScroll: true })
+  }, [pathname])
 
   useEffect(() => {
     if (!open) return
@@ -28,11 +43,9 @@ export function Shell() {
 
   return (
     <div className="shell">
-      <a className="visually-hidden-focusable skip-link" href="#content">
-        ข้ามไปที่เนื้อหา
-      </a>
+      <a className="visually-hidden-focusable skip-link" href="#content">ข้ามไปที่เนื้อหา</a>
       <aside id="sidebar" className={open ? 'sidebar open' : 'sidebar'}>
-        <p className="brand">ระบบตรวจโค้ด</p>
+        <div className="brand"><img src="/favicon.svg" alt="" /> ระบบตรวจโค้ด</div>
         <nav aria-label="เมนูหลัก">
           {MENU.filter((item) => !item.roles || item.roles.includes(user.role)).map((item) => (
             <NavLink
@@ -40,7 +53,7 @@ export function Shell() {
               to={item.to}
               end={item.to === '/'}
               onClick={(event) => {
-                // คลิกด้วยเมาส์ไม่ต้องคง focus ไว้ ไม่งั้นกรอบสีส้มจะขึ้นเมื่อกดแป้นใดก็ตาม
+                // คลิกด้วยเมาส์ไม่ต้องคง focus ไว้ ไม่งั้นกรอบ focus จะขึ้นเมื่อกดแป้นใดก็ตาม
                 if (event.detail > 0) event.currentTarget.blur()
                 setOpenAt(null)
               }}
@@ -65,21 +78,28 @@ export function Shell() {
           >
             <i className="bi bi-list" aria-hidden="true" />
           </button>
-          <div className="who">
-            <span className="name">{user.full_name}</span>
-            <span className="role">{ROLE_NAMES[user.role]}</span>
-          </div>
-          <button
-            type="button"
-            className="btn btn-outline-secondary btn-sm"
-            onClick={() => logout().catch((problem) => setError(errorText(problem)))}
+          <nav className="crumbs" aria-label="ตำแหน่งปัจจุบัน" ref={setCrumbHost} />
+          <Menu
+            className="user-button"
+            button={
+              <>
+                <span>
+                  <span className="visually-hidden">บัญชีของ </span>
+                  <span className="name">{user.full_name}</span>
+                  <span className="role">{ROLE_NAMES[user.role]}</span>
+                </span>
+                <i className="bi bi-chevron-down" aria-hidden="true" />
+              </>
+            }
           >
-            ออกจากระบบ
-          </button>
+            <Link to="/profile">บัญชีของฉัน</Link>
+            <button type="button" onClick={() => logout().catch((problem) => toast(errorText(problem)))}>ออกจากระบบ</button>
+          </Menu>
         </header>
-        <main id="content" tabIndex={-1}>
-          {error && <div className="alert alert-danger" role="alert">{error}</div>}
-          <Outlet />
+        <main id="content" tabIndex={-1} ref={content}>
+          <CrumbHost value={crumbHost}>
+            <Outlet />
+          </CrumbHost>
         </main>
       </div>
     </div>

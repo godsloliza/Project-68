@@ -1,8 +1,11 @@
 """API สำหรับเทสต์ในเบราว์เซอร์: ฐานข้อมูล judge_e2e ใหม่ทุกครั้ง พร้อมบัญชีทดสอบ"""
+import io
 import os
 import secrets
 import sys
 import tempfile
+import zipfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -19,6 +22,7 @@ import guard
 import uvicorn
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from app.core import security
@@ -31,6 +35,30 @@ from app.services.users import get_role
 guard.check(*(os.environ[name] for name in ("SECRET_KEY", "DATABASE_URL", "REDIS_URL")))
 security.BCRYPT_ROUNDS = 4
 PASSWORD = "e2e only password"  # ตรงกับ frontend/e2e/helpers.ts
+
+
+# ชื่อสมมติทั้งหมด
+STUDENTS = [
+    ("mek", "ก้อนเมฆ ตัวอย่าง"), ("nam", "น้ำใส ตัวอย่าง"), ("din", "ดินสอ ตัวอย่าง"),
+    ("fah", "ฟ้าใส ตัวอย่าง"), ("lom", "สายลม ตัวอย่าง"),
+]
+ADD = """def main():
+    # อ่านเลขสองจำนวน
+    a, b = map(int, input().split())
+    total = a + b
+    print(total)
+
+
+if __name__ == "__main__":
+    main()
+""".encode()
+PROBLEM = """อ่านจำนวนเต็มสองจำนวนจากบรรทัดเดียวกัน แล้วพิมพ์ผลบวก
+
+ข้อมูลเข้า
+จำนวนเต็ม a และ b คั่นด้วยช่องว่าง (-1000000 ถึง 1000000)
+
+ผลลัพธ์
+ผลบวกของ a และ b หนึ่งบรรทัด"""
 
 
 def prepare() -> None:
@@ -71,10 +99,80 @@ def seed() -> None:
                 join_code=code,
             ))
             db.flush()
+        add("teacher", "demo@example.com").full_name = "อาจารย์ใบไม้ ตัวอย่าง"
+        for number, (name, full_name) in enumerate(STUDENTS, 1):
+            student = add("student", f"{name}@example.com", student_code=f"99000{number}")
+            student.full_name = full_name
         db.commit()
+
+
+def ok(response):
+    assert response.is_success, response.text
+    return response.json()
+
+
+def demo() -> None:
+    """วิชาที่มีงานทุกสถานะ สร้างผ่าน API จริงเพื่อให้ข้อมูลและบันทึกการใช้งานสอดคล้องกัน"""
+    def login(name: str) -> TestClient:
+        c = TestClient(app, base_url="http://127.0.0.1:5174")
+        c.headers["Origin"] = "http://127.0.0.1:5174"
+        ok(c.post("/api/auth/login", json={"email": f"{name}@example.com", "password": PASSWORD}))
+        return c
+
+    def at(hours: float) -> str:
+        return (datetime.now(UTC) + timedelta(hours=hours)).isoformat()
+
+    teacher = login("demo")
+    course = ok(teacher.post(
+        "/api/courses", json={"code": "DEMO101", "name": "การเขียนโปรแกรมเบื้องต้น"}))["id"]
+    sections = [ok(teacher.post(f"/api/courses/{course}/sections", json={
+        "name": name, "term": "1/2569"})) for name in ("01", "02")]
+    students = [login(name) for name, _ in STUDENTS]
+    for student in students:
+        ok(student.post("/api/sections/join", json={"join_code": sections[0]["join_code"]}))
+
+    def assignment(title: str, opens: float | None, due: float | None = None,
+                   late: float | None = None, publish: bool = True, shared: int = 2,
+                   **values) -> int:
+        work = ok(teacher.post(f"/api/courses/{course}/assignments", json={
+            "title": title, "description": PROBLEM, "allowed_languages": ["python", "c"],
+        } | values))["id"]
+        for case in ({"input_data": "3 4", "expected_output": "7"},
+                     {"input_data": "-5 5", "expected_output": "0", "is_hidden": True,
+                      "weight": 3}):
+            ok(teacher.post(f"/api/assignments/{work}/test-cases", json=case))
+        for section in sections[:shared] if opens is not None else []:
+            ok(teacher.put(f"/api/assignments/{work}/schedules/{section['id']}", json={
+                "opens_at": at(opens), "due_at": at(due) if due else None,
+                "late_until": at(late) if late else None}))
+        if publish:
+            ok(teacher.patch(f"/api/assignments/{work}/status", json={"status": "published"}))
+        return work
+
+    def send(student: TestClient, work: int, *files) -> None:
+        ok(student.post(
+            f"/api/assignments/{work}/submissions", data={"language": "python"},
+            files=[("files", file) for file in files or (("main.py", ADD),)]))
+
+    package = io.BytesIO()
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("src/main.py", ADD)
+        archive.writestr("README.md", "# วิธีรัน\npython src/main.py\n")
+    assignment("แบบฝึกหัด 1 แสดงข้อความ", -300, -100)
+    late = assignment("แบบฝึกหัด 2 รับข้อมูล", -200, -2, 20, late_penalty_percent=20)
+    add = assignment("แบบฝึกหัด 3 ผลบวก", -48, 5.5)
+    assignment("แบบฝึกหัด 4 เงื่อนไข", -24, 75, shared=1)
+    assignment("แบบฝึกหัด 5 วนซ้ำ", -1, 200, max_attempts=3)
+    assignment("แบบทดสอบย่อย ฟังก์ชัน", None, publish=False)
+    send(students[0], late)
+    send(students[1], add)
+    send(students[2], add, ("main.py", ADD), ("notes.txt", b"note"))
+    send(students[1], add, ("work.zip", package.getvalue()))
+    redis_client.flushdb()
 
 
 if __name__ == "__main__":
     prepare()
     seed()
+    demo()
     uvicorn.run(app, host="127.0.0.1", port=8100, log_level="warning")

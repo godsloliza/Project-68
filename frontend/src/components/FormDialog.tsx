@@ -6,6 +6,7 @@ interface Props {
   submitLabel: string
   cancelLabel?: string
   danger?: boolean
+  wide?: boolean
   /** ปิดหน้าต่างเองเมื่อทำสำเร็จ ถ้าเกิดข้อผิดพลาดหน้าต่างจะค้างไว้พร้อมข้อความ */
   onSubmit: (values: Record<string, string>) => Promise<unknown>
   onClose: () => void
@@ -13,7 +14,7 @@ interface Props {
 }
 
 /** หน้าต่างฟอร์มสั้นและหน้าต่างยืนยัน ใช้ <dialog> ของเบราว์เซอร์ซึ่งดูแล focus และปุ่ม Esc ให้ */
-export function FormDialog({ title, submitLabel, cancelLabel = 'ยกเลิก', danger, onSubmit, onClose, children }: Props) {
+export function FormDialog({ title, submitLabel, cancelLabel = 'ยกเลิก', danger, wide, onSubmit, onClose, children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const [error, setError] = useState<string>()
@@ -42,7 +43,7 @@ export function FormDialog({ title, submitLabel, cancelLabel = 'ยกเลิ�
   return (
     <dialog
       ref={dialog}
-      className="dialog"
+      className={wide ? 'dialog wide' : 'dialog'}
       aria-labelledby={titleId}
       onCancel={(event) => busy && event.preventDefault()}
       onClose={() => dialog.current?.open || onClose()}
@@ -52,7 +53,7 @@ export function FormDialog({ title, submitLabel, cancelLabel = 'ยกเลิ�
         {error && <div className="alert alert-danger" role="alert">{error}</div>}
         {children}
         <div className="dialog-actions">
-          <button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={onClose}>{cancelLabel}</button>
+          <button type="button" className="btn btn-quiet" disabled={busy} onClick={onClose}>{cancelLabel}</button>
           <button type="submit" className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy}>{submitLabel}</button>
         </div>
       </form>

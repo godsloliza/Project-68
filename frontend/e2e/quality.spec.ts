@@ -1,0 +1,59 @@
+import { expect, test } from '@playwright/test'
+import { expectAccessible, expectNoSideScroll, login, settled } from './helpers'
+
+// ทุกหน้า: ตรวจการเข้าถึงด้วย axe ทั้งจอใหญ่และมือถือ และต้องไม่เลื่อนไปด้านข้างที่ 360 px
+const PAGES: Record<string, string[]> = {
+  admin: ['/', '/users', '/users/import', '/courses', '/courses/1', '/sections/1', '/assignments', '/submissions', '/audit-logs', '/profile', '/nope'],
+  demo: ['/', '/courses/2', '/sections/3', '/assignments', '/assignments/new', '/assignments/3', '/assignments/3?tab=problem', '/assignments/3?tab=schedule',
+    '/assignments/3/edit', '/assignments/3/edit?step=schedule', '/assignments/3/edit?step=cases', '/assignments/6/edit?step=review', '/submissions', '/submissions/4'],
+  nam: ['/', '/courses', '/assignments', '/assignments/2', '/assignments/3', '/assignments/2/submit', '/assignments/3/submit', '/submissions', '/submissions/4', '/users'],
+  student: ['/', '/courses', '/assignments', '/submissions'], // ยังไม่มีข้อมูล
+}
+
+for (const [name, paths] of Object.entries(PAGES)) {
+  for (const width of [1440, 360]) {
+    test(`${name} pages are accessible at ${width}`, async ({ page }) => {
+      test.setTimeout(60_000)
+      await page.setViewportSize({ width, height: 900 })
+      await login(page, `${name}@example.com`)
+      for (const path of paths) {
+        await page.goto(path)
+        await settled(page)
+        await expectNoSideScroll(page)
+        await expectAccessible(page, `${path} at ${width}`)
+      }
+    })
+  }
+}
+
+test('login, menus and dialogs are accessible', async ({ page }) => {
+  await page.goto('/login')
+  await expectAccessible(page, 'login')
+  await page.setViewportSize({ width: 360, height: 740 })
+  await expectNoSideScroll(page)
+  await expectAccessible(page, 'login on a phone')
+  await login(page, 'demo@example.com')
+  await page.getByRole('button', { name: 'เปิดเมนู' }).click()
+  await page.waitForTimeout(250) // เมนูเลื่อนเข้ามาให้เสร็จก่อนวัดสี
+  await expectAccessible(page, 'phone menu')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^บัญชีของ/ }).click()
+  await expect(page.getByRole('link', { name: 'บัญชีของฉัน' })).toBeVisible()
+  await expectAccessible(page, 'account menu')
+  await page.goto('/assignments/3/edit?step=cases')
+  await page.getByRole('button', { name: 'เพิ่ม test case' }).click()
+  await page.waitForTimeout(250)
+  await expectAccessible(page, 'test case dialog')
+  await expectNoSideScroll(page)
+})
+
+test('the code editor does not trap the keyboard', async ({ page }) => {
+  await login(page, 'nam@example.com')
+  await page.goto('/assignments/3/submit')
+  await page.getByRole('button', { name: 'เขียนหรือวางโค้ด' }).click()
+  const editor = page.getByRole('textbox', { name: /โค้ดภาษา/ })
+  await editor.focus()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'ตรวจรายการก่อนส่ง' })).toBeFocused()
+})

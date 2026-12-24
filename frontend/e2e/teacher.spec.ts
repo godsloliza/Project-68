@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { expectNoSideScroll, login, menu } from './helpers'
+import { expectNoSideScroll, login, menu, NO_PERMISSION } from './helpers'
 
 test('teacher runs a course from creation to closing', async ({ page }) => {
   await login(page, 'teacher@example.com')
-  await expect(menu(page)).toHaveText(['ภาพรวม', 'รายวิชา', 'บัญชีของฉัน'])
+  await expect(menu(page)).toHaveText(['ภาพรวม', 'งาน', 'การส่ง', 'รายวิชา'])
   await menu(page).filter({ hasText: 'รายวิชา' }).click()
   await page.getByRole('button', { name: 'สร้างวิชา' }).click()
   const dialog = page.getByRole('dialog')
@@ -53,8 +53,63 @@ test('teacher runs a course from creation to closing', async ({ page }) => {
 test('teacher cannot open another teacher\'s section or the user page', async ({ page }) => {
   await login(page, 'teacher@example.com')
   await page.goto('/sections/1')
-  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('heading', { name: NO_PERMISSION })).toBeVisible()
   await expect(page.locator('.secret')).toHaveCount(0)
   await page.goto('/users')
-  await expect(page.getByRole('heading', { name: 'ภาพรวม' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: NO_PERMISSION })).toBeVisible()
+})
+
+test('teacher creates an assignment step by step and publishes it', async ({ page }) => {
+  await login(page, 'demo@example.com')
+  await page.goto('/assignments/new')
+  await page.getByLabel('ชื่องาน').fill('งานจากเบราว์เซอร์')
+  await page.getByLabel('โจทย์').fill('พิมพ์คำว่า ok')
+  await page.getByLabel('Java').uncheck()
+  await page.getByRole('button', { name: 'บันทึกฉบับร่างและไปต่อ' }).click()
+
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: 'กำหนดเวลากลุ่ม 02' }).click()
+  await dialog.getByLabel('เปิดให้เห็นและส่ง').fill('2026-01-05T09:00')
+  await dialog.getByLabel('กำหนดส่ง').fill('2026-01-04T09:00')
+  await dialog.getByRole('button', { name: 'บันทึกเวลา' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('ต้องอยู่หลังเวลาเปิด')
+  await dialog.getByLabel('กำหนดส่ง').fill('2099-01-05T18:30')
+  await dialog.getByRole('button', { name: 'บันทึกเวลา' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('row').filter({ hasText: 'กลุ่ม 02' })).toContainText('18:30')
+
+  await page.getByRole('link', { name: 'ถัดไป: Test case' }).click()
+  for (const [output, visibility] of [['ok', 'sample'], ['ok2', 'hidden']]) {
+    await page.getByRole('button', { name: 'เพิ่ม test case' }).click()
+    await dialog.getByLabel('ผลลัพธ์ที่ถูกต้อง').fill(output)
+    await dialog.getByLabel('ให้นักศึกษาเห็นหรือไม่').selectOption(visibility)
+    await dialog.getByRole('button', { name: 'บันทึก' }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  await page.getByRole('button', { name: 'คำสั่งอื่นของชุดที่ 2' }).click()
+  await page.getByRole('button', { name: 'เลื่อนขึ้น' }).click()
+  await expect(page.getByRole('article').first()).toContainText('ซ่อนจากนักศึกษา')
+
+  await page.getByRole('link', { name: 'ถัดไป: ตรวจทาน' }).click()
+  await expect(page.getByText('ตัวอย่าง 1 ชุด ซ่อนไว้ 1 ชุด')).toBeVisible()
+  await page.getByRole('button', { name: 'เผยแพร่งาน' }).click()
+  await expect(page.getByRole('heading', { name: 'งานจากเบราว์เซอร์' })).toContainText('เผยแพร่แล้ว')
+  await expect(page.getByText('ยังไม่มีนักศึกษาที่ได้รับงานนี้')).toBeVisible()
+})
+
+test('teacher sees who has not submitted and reads the code', async ({ page }) => {
+  await login(page, 'demo@example.com')
+  await page.goto('/assignments?q=ผลบวก')
+  await page.getByRole('link', { name: 'แบบฝึกหัด 3 ผลบวก' }).click()
+  const rows = page.getByRole('row')
+  await expect(rows).toHaveCount(6)
+  await page.getByLabel('สถานะการส่ง').selectOption('false')
+  await expect(page.getByRole('row').filter({ hasText: 'น้ำใส' })).toHaveCount(0)
+  await page.getByLabel('สถานะการส่ง').selectOption('true')
+  await page.getByRole('link', { name: /^ดูโค้ด.*น้ำใส/ }).click()
+  await expect(page.getByRole('textbox', { name: 'โค้ดในไฟล์ src/main.py' })).toContainText('total = a + b')
+  await expect(page.getByText('ระบบตรวจอัตโนมัติยังไม่เปิดใช้งาน')).toBeVisible()
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'ดาวน์โหลดทั้งหมด' }).click()
+  expect((await downloading).suggestedFilename()).toMatch(/\.zip$/)
 })

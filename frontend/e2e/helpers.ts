@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
 
 export const PASSWORD = 'e2e only password' // ตรงกับ backend/tests/e2e_server.py
@@ -7,7 +8,7 @@ export async function login(page: Page, email: string, password = PASSWORD) {
   await page.getByLabel('อีเมล').fill(email)
   await page.getByLabel('รหัสผ่าน').fill(password)
   await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
-  await expect(page.getByRole('button', { name: 'ออกจากระบบ' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^บัญชีของ/ })).toBeVisible()
 }
 
 export const menu = (page: Page) => page.getByRole('navigation', { name: 'เมนูหลัก' }).getByRole('link')
@@ -25,4 +26,17 @@ export async function setFirstPassword(page: Page, temporary: string, landing = 
 export async function expectNoSideScroll(page: Page) {
   const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(extra).toBe(0)
+}
+
+export const NO_PERMISSION = 'บัญชีนี้ไม่มีสิทธิ์เปิดหน้านี้'
+
+/** ตรวจการเข้าถึงระดับ WCAG 2.2 AA */
+export async function expectAccessible(page: Page, what: string) {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+  expect.soft(violations.map((item) => `${item.id}: ${item.nodes.map((node) => node.target.join(' ')).join(', ')}`), what).toEqual([])
+}
+
+export async function settled(page: Page) {
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.getByText('กำลังโหลดข้อมูล')).toHaveCount(0)
 }

@@ -58,6 +58,89 @@ export interface Dashboard {
   sections: Section[]
 }
 
+export type Language = 'python' | 'c' | 'cpp' | 'java' | 'csharp'
+export type Phase = 'upcoming' | 'open' | 'late' | 'ended'
+
+export interface Assignment {
+  id: number
+  course_id: number
+  course_code: string
+  course_name: string
+  title: string
+  description: string
+  allowed_languages: Language[]
+  status: 'draft' | 'published' | 'closed'
+  max_score: number
+  late_penalty_percent: number
+  max_attempts: number | null
+  time_limit_ms: number
+  memory_limit_mb: number
+  can_edit: boolean
+  opens_at: string | null
+  due_at: string | null
+  late_until: string | null
+  phase: Phase | null
+  attempts: number
+  last_submitted_at: string | null
+  student_count: number
+  submitted_count: number
+  unscheduled_sections: number
+}
+
+export interface Schedule {
+  section_id: number
+  section_name: string
+  term: string
+  student_count: number
+  submitted_count: number
+  opens_at: string | null
+  due_at: string | null
+  late_until: string | null
+  phase: Phase | null
+}
+
+export interface TestCase {
+  id: number
+  position: number
+  input_data: string | null
+  expected_output: string | null
+  is_hidden: boolean
+  weight: number
+  compare_mode: 'trim' | 'exact' | 'numeric'
+  tolerance: number | null
+}
+
+export interface Submission {
+  id: number
+  assignment_id: number
+  assignment_title: string
+  course_code: string
+  max_score: number
+  section_name: string | null
+  student: Student
+  attempt: number
+  is_latest: boolean
+  language: Language
+  status: string
+  score: number | null
+  is_late: boolean
+  late_penalty_percent: number
+  submitted_at: string
+}
+
+export interface SubmissionDetail extends Submission {
+  files: { id: number; path: string; size: number; sha256: string }[]
+}
+
+export interface RosterRow {
+  student: Student
+  section_name: string
+  attempts: number
+  submission_id: number | null
+  submitted_at: string | null
+  is_late: boolean | null
+}
+
 export interface AuditLog {
   id: number
   created_at: string
@@ -114,13 +197,15 @@ export async function apiAll<T>(path: string): Promise<T[]> {
 }
 
 async function send(path: string, { method = 'GET', body }: Options): Promise<Response> {
-  const isFile = body instanceof Blob
+  // ไฟล์และฟอร์มส่งตามเดิม โดยให้เบราว์เซอร์ใส่ Content-Type ของฟอร์มเอง
+  const raw = body instanceof Blob || body instanceof FormData
+  const type = body instanceof Blob ? 'text/csv' : raw ? undefined : 'application/json'
   let response: Response
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': isFile ? 'text/csv' : 'application/json' },
-      body: body === undefined || isFile ? body : JSON.stringify(body),
+      headers: body !== undefined && type ? { 'Content-Type': type } : undefined,
+      body: body === undefined || raw ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, OFFLINE)
@@ -149,3 +234,5 @@ function fallback(status: number): string {
 export function errorText(error: unknown): string {
   return error instanceof ApiError ? error.message : fallback(500)
 }
+
+export const errorStatus = (error: unknown) => (error instanceof ApiError ? error.status : 500)

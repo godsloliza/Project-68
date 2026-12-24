@@ -1,0 +1,145 @@
+import { useState } from 'react'
+import { api, ApiError, type TestCase } from '../api'
+import { useToast } from '../toast'
+import { Badge } from './Badge'
+import { Area, Field, Select } from './Field'
+import { FormDialog } from './FormDialog'
+import { RowMenu } from './Menu'
+import { EmptyState } from './States'
+
+const COMPARE = {
+  trim: 'ไม่สนใจช่องว่างท้ายบรรทัด',
+  exact: 'ต้องตรงทุกตัวอักษร',
+  numeric: 'เทียบเป็นตัวเลข',
+}
+
+export function CaseData({ input, output }: { input: string; output: string }) {
+  return (
+    <div className="case-data">
+      <div><h4>ข้อมูลเข้า</h4><pre tabIndex={0} aria-label="ข้อมูลเข้า">{input || '(ไม่มี)'}</pre></div>
+      <div><h4>ผลลัพธ์ที่ถูกต้อง</h4><pre tabIndex={0} aria-label="ผลลัพธ์ที่ถูกต้อง">{output || '(ไม่มี)'}</pre></div>
+    </div>
+  )
+}
+
+interface Props {
+  assignmentId: number
+  cases: TestCase[]
+  canEdit: boolean
+  onChanged: () => void
+}
+
+export function TestCases({ assignmentId, cases, canEdit, onChanged }: Props) {
+  const toast = useToast()
+  const [editing, setEditing] = useState<TestCase | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<TestCase | null>(null)
+  const [moving, setMoving] = useState(false)
+  const path = `/assignments/${assignmentId}/test-cases`
+  const total = cases.reduce((sum, item) => sum + item.weight, 0)
+
+  async function save(values: Record<string, string>) {
+    const numeric = values.compare_mode === 'numeric'
+    const tolerance = Number(values.tolerance)
+    if (numeric && !(tolerance > 0)) throw new ApiError(0, 'กรอกค่าคลาดเคลื่อนที่มากกว่า 0 เช่น 0.001')
+    const body = {
+      input_data: values.input_data,
+      expected_output: values.expected_output,
+      is_hidden: values.visibility === 'hidden',
+      weight: Number(values.weight),
+      compare_mode: values.compare_mode,
+      tolerance: numeric ? tolerance : null,
+    }
+    if (editing === 'new') await api(path, { method: 'POST', body })
+    else await api(`/test-cases/${editing!.id}`, { method: 'PUT', body })
+    toast('บันทึก test case แล้ว')
+    onChanged()
+  }
+
+  async function move(index: number, step: number) {
+    const ids = cases.map((item) => item.id)
+    ids.splice(index + step, 0, ...ids.splice(index, 1))
+    setMoving(true)
+    try {
+      await api(`${path}/order`, { method: 'PUT', body: { ids } })
+    } catch {
+      toast('เรียงลำดับไม่สำเร็จ โหลดรายการล่าสุดให้แล้ว')
+    } finally {
+      setMoving(false)
+      onChanged()
+    }
+  }
+
+  return (
+    <section className="block">
+      <div className="section-head">
+        <h2>Test case {cases.length > 0 && `${cases.length} ชุด`}</h2>
+        {canEdit && <button type="button" className="btn btn-quiet btn-sm" onClick={() => setEditing('new')}>เพิ่ม test case</button>}
+      </div>
+      {cases.length === 0 && (
+        <EmptyState title="ยังไม่มี test case">เพิ่มชุดตัวอย่างให้นักศึกษาเห็นรูปแบบข้อมูล และชุดที่ซ่อนไว้สำหรับให้คะแนน</EmptyState>
+      )}
+      {cases.map((item, index) => (
+        <article className="case" key={item.id} aria-label={`Test case ${index + 1}`}>
+          <div className="case-head">
+            <h3>ชุดที่ {index + 1}</h3>
+            {item.is_hidden ? <Badge icon="bi-eye-slash">ซ่อนจากนักศึกษา</Badge> : <Badge tone="wait" icon="bi-eye">ตัวอย่าง</Badge>}
+            <span>น้ำหนัก {item.weight} จาก {total}</span>
+            <span>{COMPARE[item.compare_mode]}{item.tolerance !== null && ` คลาดเคลื่อนได้ ${item.tolerance}`}</span>
+            {canEdit && (
+              <div className="buttons">
+                <button type="button" className="btn btn-quiet btn-sm" onClick={() => setEditing(item)}>แก้ไข</button>
+                <RowMenu label={`คำสั่งอื่นของชุดที่ ${index + 1}`}>
+                  {index > 0 && <button type="button" disabled={moving} onClick={() => move(index, -1)}>เลื่อนขึ้น</button>}
+                  {index < cases.length - 1 && <button type="button" disabled={moving} onClick={() => move(index, 1)}>เลื่อนลง</button>}
+                  <button type="button" className="danger" onClick={() => setDeleting(item)}>ลบ</button>
+                </RowMenu>
+              </div>
+            )}
+          </div>
+          <CaseData input={item.input_data ?? ''} output={item.expected_output ?? ''} />
+        </article>
+      ))}
+      {editing && (
+        <FormDialog wide title={editing === 'new' ? 'เพิ่ม test case' : 'แก้ไข test case'} submitLabel="บันทึก" onSubmit={save} onClose={() => setEditing(null)}>
+          <CaseFields item={editing === 'new' ? undefined : editing} />
+        </FormDialog>
+      )}
+      {deleting && (
+        <FormDialog
+          title="ลบ test case นี้?"
+          submitLabel="ลบ"
+          danger
+          onSubmit={() => api(`/test-cases/${deleting.id}`, { method: 'DELETE' }).then(() => { toast('ลบ test case แล้ว'); onChanged() })}
+          onClose={() => setDeleting(null)}
+        >
+          <p>ข้อมูลเข้าและผลลัพธ์ของชุดนี้จะหายไปถาวร</p>
+        </FormDialog>
+      )}
+    </section>
+  )
+}
+
+function CaseFields({ item }: { item?: TestCase }) {
+  const [mode, setMode] = useState<string>(item?.compare_mode ?? 'trim')
+  return (
+    <>
+      <div className="field-row">
+        <Area className="data" label="ข้อมูลเข้า" name="input_data" rows={6} defaultValue={item?.input_data ?? ''} spellCheck={false} autoFocus />
+        <Area className="data" label="ผลลัพธ์ที่ถูกต้อง" name="expected_output" rows={6} defaultValue={item?.expected_output ?? ''} spellCheck={false} />
+      </div>
+      <div className="field-row">
+        <Select label="ให้นักศึกษาเห็นหรือไม่" name="visibility" defaultValue={item?.is_hidden ? 'hidden' : 'sample'}>
+          <option value="sample">เห็นเป็นตัวอย่าง</option>
+          <option value="hidden">ซ่อนไว้</option>
+        </Select>
+        <Field label="น้ำหนักคะแนน" name="weight" type="number" min={0} max={100} defaultValue={item?.weight ?? 1} required />
+      </div>
+      <div className="field-row">
+        <Select label="วิธีเทียบผลลัพธ์" name="compare_mode" value={mode} onChange={(event) => setMode(event.target.value)}>
+          {Object.entries(COMPARE).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </Select>
+        {mode === 'numeric' && <Field label="คลาดเคลื่อนได้ไม่เกิน" name="tolerance" type="number" step="any" min={0} defaultValue={item?.tolerance ?? 0.001} required />}
+      </div>
+    </>
+  )
+}

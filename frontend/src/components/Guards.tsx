@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 import type { Role } from '../api'
 import { useAuth, useUser } from '../auth'
 import { FirstPassword } from '../pages/FirstPassword'
+import { NoPermission } from './States'
 
 export function RequireUser() {
   const { user } = useAuth()
@@ -12,5 +13,5 @@ export function RequireUser() {
 
 /** ซ่อนหน้าให้ใช้งานสะดวกเท่านั้น สิทธิ์จริงตรวจที่ API ทุกครั้ง */
 export function RequireRole({ roles }: { roles: Role[] }) {
-  return roles.includes(useUser().role) ? <Outlet /> : <Navigate to="/" replace />
+  return roles.includes(useUser().role) ? <Outlet /> : <NoPermission />
 }

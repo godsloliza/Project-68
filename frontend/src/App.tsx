@@ -1,8 +1,12 @@
-import { BrowserRouter, Link, Route, Routes } from 'react-router'
+import { BrowserRouter, Route, Routes } from 'react-router'
 import { AuthProvider } from './components/AuthProvider'
 import { RequireRole, RequireUser } from './components/Guards'
 import { Shell } from './components/Shell'
+import { NotFound } from './components/States'
 import { ToastProvider } from './components/Toasts'
+import { AssignmentDetail } from './pages/AssignmentDetail'
+import { AssignmentEdit } from './pages/AssignmentEdit'
+import { Assignments } from './pages/Assignments'
 import { AuditLogs } from './pages/AuditLogs'
 import { CourseDetail } from './pages/CourseDetail'
 import { Courses } from './pages/Courses'
@@ -11,16 +15,10 @@ import { ImportUsers } from './pages/ImportUsers'
 import { Login } from './pages/Login'
 import { Profile } from './pages/Profile'
 import { SectionDetail } from './pages/SectionDetail'
+import { SubmissionDetail } from './pages/SubmissionDetail'
+import { Submissions } from './pages/Submissions'
+import { Submit } from './pages/Submit'
 import { Users } from './pages/Users'
-
-function NotFound() {
-  return (
-    <div className="state">
-      <h1>ไม่พบหน้านี้</h1>
-      <Link to="/">กลับไปหน้าภาพรวม</Link>
-    </div>
-  )
-}
 
 export default function App() {
   return (
@@ -34,8 +32,17 @@ export default function App() {
                 <Route index element={<Dashboard />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/courses" element={<Courses />} />
+                <Route path="/assignments" element={<Assignments />} />
+                <Route path="/assignments/:id" element={<AssignmentDetail />} />
+                <Route path="/submissions" element={<Submissions />} />
+                <Route path="/submissions/:id" element={<SubmissionDetail />} />
+                <Route element={<RequireRole roles={['student']} />}>
+                  <Route path="/assignments/:id/submit" element={<Submit />} />
+                </Route>
                 <Route element={<RequireRole roles={['teacher', 'admin']} />}>
                   <Route path="/courses/:id" element={<CourseDetail />} />
+                  <Route path="/assignments/new" element={<AssignmentEdit />} />
+                  <Route path="/assignments/:id/edit" element={<AssignmentEdit />} />
                   <Route path="/sections/:id" element={<SectionDetail />} />
                 </Route>
                 <Route element={<RequireRole roles={['admin']} />}>

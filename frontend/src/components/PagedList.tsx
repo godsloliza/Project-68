@@ -1,24 +1,24 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Page } from '../api'
 import { useApi } from '../useApi'
-import { EmptyState, ErrorState, Loading } from './States'
+import { ErrorState, Loading } from './States'
 
 const LIMIT = 20
 
 interface Props<T> {
   /** ใส่ key เป็น path เดียวกัน เพื่อกลับไปหน้าแรกเมื่อเปลี่ยนตัวกรอง */
   path: string
-  icon: string
+  /** แสดงเมื่อไม่มีรายการ ปกติใช้ EmptyState */
   empty: ReactNode
   /** เพิ่มค่าเมื่อแก้ข้อมูลแล้ว เพื่อโหลดรายการใหม่ */
   version?: number
   children: (items: T[]) => ReactNode
 }
 
-export function PagedList<T>({ path, icon, empty, version = 0, children }: Props<T>) {
+export function PagedList<T>({ path, empty, version = 0, children }: Props<T>) {
   const [offset, setOffset] = useState(0)
   const separator = path.includes('?') ? '&' : '?'
-  const { data, error, retry, reload } = useApi<Page<T>>(
+  const { data, error, status, retry, reload } = useApi<Page<T>>(
     `${path}${separator}limit=${LIMIT}&offset=${offset}`,
   )
   useEffect(() => {
@@ -28,9 +28,9 @@ export function PagedList<T>({ path, icon, empty, version = 0, children }: Props
   // รายการสุดท้ายของหน้าถูกลบไปแล้ว
   if (data && data.items.length === 0 && offset > 0) setOffset(Math.max(0, offset - LIMIT))
 
-  if (error) return <ErrorState message={error} onRetry={retry} />
+  if (error) return <ErrorState message={error} status={status} onRetry={retry} />
   if (!data) return <Loading />
-  if (data.items.length === 0) return <EmptyState icon={icon}>{empty}</EmptyState>
+  if (data.items.length === 0) return empty
   return (
     <>
       {children(data.items)}
@@ -39,10 +39,10 @@ export function PagedList<T>({ path, icon, empty, version = 0, children }: Props
           <span>
             {offset + 1}-{offset + data.items.length} จาก {data.total.toLocaleString('th-TH')}
           </span>
-          <button type="button" className="btn btn-outline-primary btn-sm" disabled={offset === 0} onClick={() => setOffset(offset - LIMIT)}>
+          <button type="button" className="btn btn-quiet btn-sm" disabled={offset === 0} onClick={() => setOffset(offset - LIMIT)}>
             ก่อนหน้า
           </button>
-          <button type="button" className="btn btn-outline-primary btn-sm" disabled={offset + LIMIT >= data.total} onClick={() => setOffset(offset + LIMIT)}>
+          <button type="button" className="btn btn-quiet btn-sm" disabled={offset + LIMIT >= data.total} onClick={() => setOffset(offset + LIMIT)}>
             ถัดไป
           </button>
         </nav>

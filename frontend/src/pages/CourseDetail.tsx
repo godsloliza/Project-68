@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { api, type Course, type Section } from '../api'
+import { api, type Assignment, type Course, type Section } from '../api'
 import { useUser } from '../auth'
+import { AssignmentTable } from '../components/AssignmentTable'
+import { Badge, ClosedBadge } from '../components/Badge'
 import { CourseFields, SectionFields } from '../components/CourseFields'
 import { FormDialog } from '../components/FormDialog'
+import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
-import { ErrorState, Loading } from '../components/States'
+import { EmptyState, ErrorState, Loading } from '../components/States'
 import { courseBody } from '../courseBody'
 import { useToast } from '../toast'
 import { useApi } from '../useApi'
@@ -15,11 +18,11 @@ export function CourseDetail() {
   const user = useUser()
   const toast = useToast()
   const path = `/courses/${id}`
-  const { data: course, error, retry, reload } = useApi<Course>(path)
+  const { data: course, error, status, retry, reload } = useApi<Course>(path)
   const [version, setVersion] = useState(0)
   const [dialog, setDialog] = useState<'edit' | 'status' | 'section' | null>(null)
 
-  if (error) return <ErrorState message={error} onRetry={retry} />
+  if (error) return <ErrorState message={error} status={status} onRetry={retry} />
   if (!course) return <Loading />
 
   const done = (text: string) => {
@@ -38,29 +41,29 @@ export function CourseDetail() {
 
   return (
     <>
-      <p className="crumb"><Link to="/courses">รายวิชา</Link></p>
-      <div className="page-head">
-        <h1>
-          {course.code} {course.name} {course.is_closed && <span className="off">ปิดแล้ว</span>}
-          <small>ผู้รับผิดชอบ {course.teacher.full_name}</small>
-        </h1>
-        {course.can_edit && (
-          <>
-            <button type="button" className="btn btn-outline-primary" onClick={() => setDialog('edit')}>แก้ไขวิชา</button>
-            <button type="button" className={`btn ${course.is_closed ? 'btn-outline-primary' : 'btn-outline-danger'}`} onClick={() => setDialog('status')}>
-              {course.is_closed ? 'เปิดวิชา' : 'ปิดวิชา'}
-            </button>
-          </>
-        )}
-      </div>
-      <section className="panel">
-        <div className="page-head">
+      <PageHeader
+        title={`${course.code} ${course.name}`}
+        badge={course.is_closed && <ClosedBadge />}
+        description={`ผู้รับผิดชอบ ${course.teacher.full_name}`}
+        crumbs={[{ to: '/courses', label: 'รายวิชา' }]}
+        actions={
+          course.can_edit && (
+            <>
+              <button type="button" className="btn btn-quiet" onClick={() => setDialog('edit')}>แก้ไขวิชา</button>
+              <button type="button" className="btn btn-quiet" onClick={() => setDialog('status')}>{course.is_closed ? 'เปิดวิชา' : 'ปิดวิชา'}</button>
+              {!course.is_closed && <Link className="btn btn-primary" to={`/assignments/new?course=${course.id}`}>สร้างงาน</Link>}
+            </>
+          )
+        }
+      />
+      <section className="block">
+        <div className="section-head">
           <h2>กลุ่มเรียน</h2>
-          {course.can_edit && <button type="button" className="btn btn-primary" onClick={() => setDialog('section')}>เพิ่มกลุ่มเรียน</button>}
+          {course.can_edit && <button type="button" className="btn btn-quiet btn-sm" onClick={() => setDialog('section')}>เพิ่มกลุ่มเรียน</button>}
         </div>
-        <PagedList<Section> path={`${path}/sections`} version={version} icon="bi-people" empty="ยังไม่มีกลุ่มเรียนที่คุณสอนในวิชานี้">
+        <PagedList<Section> path={`${path}/sections`} version={version} empty={<EmptyState title="ยังไม่มีกลุ่มเรียนที่คุณสอนในวิชานี้">เพิ่มกลุ่มเรียนเพื่อรับรหัสเข้าร่วมและมอบหมายงาน</EmptyState>}>
           {(sections) => (
-            <table className="table rows">
+            <div className="sheet"><table className="rows">
               <thead>
                 <tr>
                   <th scope="col">กลุ่ม</th>
@@ -77,12 +80,24 @@ export function CourseDetail() {
                     <td data-label="ภาคเรียน">{section.term}</td>
                     <td data-label="ผู้สอน">{section.teacher.full_name}</td>
                     <td data-label="นักศึกษา">{section.student_count} คน</td>
-                    <td data-label="สถานะ">{section.is_closed ? <span className="off">ปิดแล้ว</span> : 'เปิดอยู่'}</td>
+                    <td data-label="สถานะ">{section.is_closed ? <ClosedBadge /> : <Badge tone="good" icon="bi-unlock">เปิดอยู่</Badge>}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
+        </PagedList>
+      </section>
+      <section className="block">
+        <div className="section-head">
+          <h2>งาน</h2>
+          <Link to={`/assignments?course=${course.id}`}>ดูงานทั้งหมด</Link>
+        </div>
+        <PagedList<Assignment>
+          path={`/assignments?course_id=${course.id}`}
+          empty={<EmptyState title="ยังไม่มีงานในวิชานี้">{course.can_edit ? 'สร้างงานเป็นฉบับร่างไว้ก่อนได้ นักศึกษาจะยังไม่เห็นจนกว่าจะเผยแพร่' : undefined}</EmptyState>}
+        >
+          {(items) => <AssignmentTable items={items} />}
         </PagedList>
       </section>
 

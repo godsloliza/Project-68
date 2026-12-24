@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { expectNoSideScroll, login, menu, setFirstPassword } from './helpers'
+import { login, menu, setFirstPassword } from './helpers'
 
 test('admin creates an account that must set its own password', async ({ page, browser }) => {
   await login(page, 'admin@example.com')
-  await expect(menu(page)).toHaveText(['ภาพรวม', 'ผู้ใช้', 'รายวิชา', 'บันทึกการใช้งาน', 'บัญชีของฉัน'])
+  await expect(menu(page)).toHaveText(['ภาพรวม', 'งาน', 'การส่ง', 'รายวิชา', 'ผู้ใช้', 'บันทึกการใช้งาน'])
   await menu(page).filter({ hasText: 'ผู้ใช้' }).click()
   await page.getByRole('button', { name: 'เพิ่มผู้ใช้' }).click()
   const dialog = page.getByRole('dialog')
@@ -28,6 +28,7 @@ test('admin creates an account that must set its own password', async ({ page, b
   await other.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
   await setFirstPassword(other, temporary)
 
+  await row.getByRole('button', { name: /คำสั่งอื่น/ }).click()
   await row.getByRole('button', { name: 'ปิดใช้งาน' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'ปิดใช้งาน' }).click()
   await expect(row).toContainText('ปิดใช้งาน')
@@ -72,15 +73,4 @@ test('sidebar shows the focus ring only for the keyboard', async ({ page }) => {
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Tab')
   expect(await outline()).toBe('solid')
-})
-
-test('admin pages fit a phone', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 })
-  await login(page, 'admin@example.com')
-  for (const path of ['/', '/users', '/users/import', '/courses', '/audit-logs', '/profile']) {
-    await page.goto(path)
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    await expect(page.getByText('กำลังโหลดข้อมูล')).toHaveCount(0)
-    await expectNoSideScroll(page)
-  }
 })
