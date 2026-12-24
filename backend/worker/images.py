@@ -19,7 +19,9 @@ FOLDERS = ("python", "c-cpp", "java", "csharp", "quality", "jplag", "report")
 
 def image(folder: str) -> str:
     recipe = hashlib.sha256()
-    for path in sorted(path for path in (SANDBOX / folder).iterdir() if path.is_file()):
+    # Windows กับ Linux เรียงตัวพิมพ์ใหญ่เล็กต่างกัน ถ้าไม่กำหนดเองจะได้ tag คนละตัว
+    files = [path for path in (SANDBOX / folder).iterdir() if path.is_file()]
+    for path in sorted(files, key=lambda path: path.name.lower()):
         recipe.update(path.read_bytes().replace(b"\r\n", b"\n"))
     return f"oj-sandbox-{folder}:{recipe.hexdigest()[:12]}"
 

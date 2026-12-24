@@ -7,7 +7,7 @@ RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
     && install -d -o app -g app -m 700 /data
 WORKDIR /srv/backend
 COPY backend/requirements.txt ./
-RUN pip install --no-cache-dir --only-binary :all: -r requirements.txt
+RUN pip install --no-cache-dir --only-binary :all: -r requirements.txt && pip uninstall -y pip
 COPY backend/ ./
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 STORAGE_DIR=/data
 USER app

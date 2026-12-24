@@ -18,8 +18,7 @@ def main() -> int:
             return 2
         if missing := images.missing():
             print(f"ไม่พบ image ของ {', '.join(missing)}")
-            print("สร้างด้วยคำสั่งนี้ในโฟลเดอร์ backend แล้วลองใหม่")
-            print(r"  .\.venv\Scripts\python -m worker.images")
+            print("สร้างด้วยคำสั่ง  python -m worker.images  แล้วลองใหม่")
             return 3
         worker = Worker(settings.judge_concurrency)
         for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
