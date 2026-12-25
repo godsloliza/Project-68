@@ -112,6 +112,17 @@ def reset_password(user_id: Id, admin: Admin, db: Db, ip: Ip, response: Response
     return {"user": result[0], "temporary_password": result[1]}
 
 
+@router.delete("/{user_id}", status_code=204)
+def delete_user(user_id: Id, admin: Admin, db: Db, ip: Ip) -> None:
+    if user_id == admin.id:
+        raise HTTPException(409, "ลบบัญชีของตัวเองไม่ได้")
+    try:
+        _found(_keep_an_admin(lambda: user_service.delete_user(db, admin, user_id, ip)))
+    except user_service.HasHistory as error:
+        raise HTTPException(
+            409, f"ลบไม่ได้ เพราะบัญชีนี้มี{error} ที่ต้องเก็บไว้ ให้ปิดใช้งานแทน") from None
+
+
 def _keep_an_admin(change: Callable[[], User | None]) -> User | None:
     try:
         return change()

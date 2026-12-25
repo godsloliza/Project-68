@@ -81,8 +81,8 @@ def list_pairs(
     run_id: Id, user: Teacher, db: Db, page: Paging, group: Group = "similar",
     minimum: Annotated[int, Query(ge=0, le=100)] = 0,
     section: Annotated[str | None, Query(max_length=100, pattern=r"^[^\x00]*$")] = None,
-    review: Review | None = None, sort: Annotated[str, Query(pattern="^(average|maximum)$")]
-    = "average",
+    review: Review | None = None,
+    sort: Annotated[str, Query(pattern="^(average|maximum|structure)$")] = "average",
 ):
     items, total = service.list_pairs(
         db, user, run_id, page, group=group, minimum=minimum, section=section, review=review,

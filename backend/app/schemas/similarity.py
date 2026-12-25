@@ -58,7 +58,8 @@ class MemberOut(BaseModel):
 
 
 class ProblemOut(MemberOut):
-    state: MemberState
+    state: MemberState  # ของ JPlag
+    structure: MemberState | None  # ว่างเมื่อไม่ได้เทียบโครงสร้าง
 
 
 class ClusterOut(BaseModel):
@@ -72,11 +73,13 @@ class RunDetailOut(RunOut):
     course_code: str
     tool_version: str
     min_tokens: int
+    structure_version: str
+    min_nodes: int
     short_tokens: int
     has_base_code: bool
     problems: list[ProblemOut]
     clusters: list[ClusterOut]
-    # จำนวนคู่ในแต่ละช่วง 0-10, 10-20, ... 90-100
+    # จำนวนคู่ในแต่ละช่วงของค่าเฉลี่ยจาก JPlag 0-10, 10-20, ... 90-100
     distribution: list[int]
     groups: dict[Group, int]
     sections: list[str]
@@ -88,6 +91,8 @@ class PairOut(BaseModel):
     second: MemberOut
     average: float | None
     maximum: float | None
+    structure: float | None
+    structure_partial: bool
     is_identical: bool
     is_short: bool
     is_partial: bool

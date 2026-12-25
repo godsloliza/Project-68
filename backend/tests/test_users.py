@@ -1,7 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 
 from conftest import PASSWORD
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models import AuditLog, User
 
@@ -93,3 +93,47 @@ def test_audit_log_has_no_write_methods(login_as):
     for method in ("POST", "PUT", "PATCH", "DELETE"):
         assert admin.request(method, "/api/audit-logs").status_code == 405
         assert admin.request(method, "/api/audit-logs/1").status_code == 404
+
+
+def test_only_an_account_without_history_can_be_deleted(login_as, db):
+    admin, used = login_as("admin"), login_as("student", "used@example.com")
+    teacher = login_as("teacher", "t@example.com")
+    course = teacher.post("/api/courses", json={"code": "C", "name": "n"}).json()["id"]
+    section = teacher.post(f"/api/courses/{course}/sections",
+                           json={"name": "A", "term": "1"}).json()["id"]
+
+    def make(name: str) -> int:
+        made = admin.post("/api/users", json={
+            "email": f"{name}@example.com", "full_name": f"<b>{name}</b>", "role": "student"})
+        return made.json()["user"]["id"]
+
+    wrong, enrolled = make("wrong"), make("enrolled")
+    seat = f"/api/sections/{section}/students"
+    assert teacher.post(seat, json={"student": "enrolled@example.com"}).is_success
+    logs = db.scalar(select(func.count()).select_from(AuditLog))
+    for user_id, reason in ((used.user["id"], "ประวัติการใช้งาน"), (enrolled, "กลุ่มเรียน"),
+                            (teacher.user["id"], "วิชาที่รับผิดชอบ"), (admin.user["id"], "ตัวเอง")):
+        refused = admin.delete(f"/api/users/{user_id}")
+        assert refused.status_code == 409 and reason in refused.json()["detail"], refused.text
+    db.rollback()
+    assert db.scalar(select(func.count()).select_from(AuditLog)) == logs
+
+    assert admin.delete(f"/api/users/{wrong}").status_code == 204
+    assert admin.delete(f"/api/users/{wrong}").status_code == 404
+    assert teacher.delete(f"{seat}/{enrolled}").is_success
+    assert admin.delete(f"/api/users/{enrolled}").status_code == 204
+    db.rollback()
+    assert db.get(User, wrong) is None and db.get(User, used.user["id"]) is not None
+    # บันทึกเดิมอยู่ครบ และยังบอกได้ว่าเป็นบัญชีใด
+    gone = [log for log in db.scalars(select(AuditLog).order_by(AuditLog.id))
+            if log.detail.get("deleted_user", {}).get("id") == wrong]
+    assert [log.action for log in gone] == ["user_created", "user_deleted"]
+    assert gone[1].actor_id == admin.user["id"] and "wrong@example.com" not in str(gone[1].detail)
+    assert make("wrong") != wrong  # อีเมลเดิมใช้สร้างใหม่ได้
+
+
+def test_an_admin_who_was_never_used_can_be_deleted_but_not_the_last(login_as, db):
+    admin = login_as("admin")
+    made = admin.post("/api/users", json={
+        "email": "spare@example.com", "full_name": "s", "role": "admin"}).json()["user"]["id"]
+    assert admin.delete(f"/api/users/{made}").status_code == 204

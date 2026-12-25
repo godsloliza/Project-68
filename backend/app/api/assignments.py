@@ -61,6 +61,12 @@ def set_status(assignment_id: Id, data: StatusIn, user: Teacher, db: Db, ip: Ip)
     return service.out(db, user, assignment_id)
 
 
+@router.delete("/assignments/{assignment_id}", status_code=204)
+def delete_assignment(assignment_id: Id, user: Teacher, db: Db, ip: Ip) -> None:
+    assignment = service.get_assignment(db, user, assignment_id, manage=True)
+    service.delete_assignment(db, user, assignment, ip)
+
+
 # ---------- กำหนดเวลา ----------
 
 @router.get("/assignments/{assignment_id}/schedules", response_model=list[ScheduleOut])

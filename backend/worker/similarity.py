@@ -1,9 +1,12 @@
-"""ความคล้ายของโค้ดด้วย JPlag ใน sandbox เดียวกับการตรวจ JPlag อ่านโค้ดเท่านั้น ไม่รัน
+"""ความคล้ายของโค้ดสองวิธีใน sandbox เดียวกับการตรวจ: token (JPlag) และโครงสร้าง (AST)
+
+ทั้งสองวิธีอ่านโค้ดเท่านั้น ไม่รัน และเก็บเป็นคนละตัวเลข ไม่รวมกัน
 
 การส่งแต่ละชุดเข้าไปในชื่อโฟลเดอร์แบบสุ่ม และไฟล์เปลี่ยนชื่อเป็นตัวเลข เพราะชื่อไฟล์อาจเป็นชื่อคน
 """
 import io
 import json
+import logging
 import re
 import time
 import uuid
@@ -19,6 +22,8 @@ from app.services.uploads import SOURCES
 from worker.images import image
 from worker.sandbox import MB, Sandbox, pack
 
+log = logging.getLogger("worker")
+
 SECONDS = 120.0  # ต่อการเปิด JPlag หนึ่งครั้ง
 TOTAL_SECONDS = 600.0  # รวมการหาไฟล์ที่ทำให้ JPlag หยุด
 MEMORY_MB = 1024
@@ -31,6 +36,9 @@ LANGUAGES = {"python": "python3", "c": "c", "cpp": "cpp", "java": "java", "cshar
 MIN_TOKENS = {"python": 9, "c": 9, "cpp": 9, "java": 9, "csharp": 9}
 # โค้ดที่เขียนเองสั้นกว่านี้มักเหมือนกันโดยบังเอิญ จึงไม่จัดอันดับรวมกับคู่อื่น
 SHORT_TOKENS = 30
+# กิ่งของต้นไม้ที่เล็กกว่านี้ไม่นับ และโปรแกรมที่เล็กกว่านี้ถือว่าสั้นเมื่อ JPlag อ่านไม่ออก
+MIN_NODES = 7
+SHORT_NODES = 60
 
 # JPlag ไม่ออกรายงานถ้าเหลืองานที่อ่านได้ไม่ถึงสองงาน จึงใส่โปรแกรมของเราไปด้วยสองชุดเสมอ
 _LINES = "a = 1;" * 12
@@ -71,6 +79,8 @@ class Pair:
     second: int
     average: Decimal | None = None
     maximum: Decimal | None = None
+    structure: Decimal | None = None
+    structure_partial: bool = False
     identical: bool = False
     short: bool = False
     partial: bool = False
@@ -83,6 +93,8 @@ class Outcome:
     members: dict[int, tuple[str, int]]  # สถานะ, token ที่เขียนเอง
     pairs: list[Pair]
     clusters: list[dict]
+    structure_version: str = ""  # ว่างเมื่อเทียบโครงสร้างไม่สำเร็จ
+    structure_members: dict[int, tuple[str, int]] = field(default_factory=dict)
 
 
 type Files = dict[str, bytes]
@@ -119,19 +131,36 @@ def analyse(
     pairs = {(pair.first, pair.second): pair for pair in report.pairs}
     for key in _identical(programs, base):
         pairs.setdefault(key, Pair(*key)).identical = True
+    trees = _structure(language, {
+        key: files for key, files in programs.items() if members[key][0] != "too_large"},
+        base, {key for key, (state, _) in members.items() if state == "unparsable"},
+        labels, cancelled) or _Trees("", {}, [])
+    for tree in trees.pairs:
+        pair = pairs.setdefault((tree.first, tree.second), tree)
+        pair.structure, pair.matches = tree.structure, pair.matches or tree.matches
+        pair.structure_partial = any(
+            trees.members[key][0] == "partial" for key in (pair.first, pair.second))
+
+    def is_short(key: int) -> bool:
+        state, tokens = members[key]
+        if state in ("unparsable", "partial") and key in trees.members:
+            # token ที่นับได้ขาดไป จึงดูขนาดของโครงสร้างแทน
+            return trees.members[key][1] < SHORT_NODES
+        return state in ("ok", "partial", "short") and tokens < SHORT_TOKENS
+
     for pair in pairs.values():
-        states = [members[pair.first], members[pair.second]]
-        pair.partial = any(state == "partial" for state, _ in states)
-        pair.short = any(state in ("ok", "partial", "short") and tokens < SHORT_TOKENS
-                         for state, tokens in states)
+        pair.partial = any(members[key][0] == "partial" for key in (pair.first, pair.second))
+        pair.short = is_short(pair.first) or is_short(pair.second)
     ranked = sorted(pairs.values(), key=lambda pair: (
-        not pair.identical, -(pair.average or 0), -(pair.maximum or 0), pair.first, pair.second))
+        not pair.identical, pair.short, -max(pair.average or 0, pair.structure or 0),
+        -(pair.maximum or 0), pair.first, pair.second))
     clusters = []
     for average, keys in report.clusters:
         keys = [key for key in keys if members[key][1] >= SHORT_TOKENS]
         if len(keys) > 1:
             clusters.append({"average": average, "members": sorted(keys)})
-    return Outcome(report.version, members, ranked[:MAX_PAIRS], clusters)
+    return Outcome(report.version, members, ranked[:MAX_PAIRS], clusters,
+                   trees.version, trees.members)
 
 
 def _sources(language: str, files: Files) -> Files:
@@ -268,6 +297,62 @@ def _pair(data: dict, folders: dict[str, int], paths: dict[str, str]) -> Pair:
                   tokens=max(match["lengthOfFirst"], match["lengthOfSecond"]))
             for match in sorted(data["matches"], key=lambda item: -item["lengthOfFirst"])
         ])
+
+
+# ---------- โครงสร้าง (AST) ----------
+
+@dataclass
+class _Trees:
+    version: str
+    members: dict[int, tuple[str, int]]
+    pairs: list[Pair]
+
+
+def _structure(
+    language: str, programs: dict[int, Files], base: Files, unread: set[int],
+    labels: tuple[str, ...], cancelled: Callable[[], bool],
+) -> _Trees | None:
+    """คืน None เมื่อไม่สำเร็จ ผลของ JPlag ยังใช้ได้ตามปกติ
+
+    unread คือการส่งที่ JPlag อ่านไม่ออก คู่ของคนเหล่านี้ใช้บรรทัดที่ตรงกันจากวิธีนี้แทน
+    """
+    folders = {uuid.uuid4().hex: key for key in programs}
+    packed: Files = {}
+    for folder, key in folders.items():
+        for number, content in enumerate(programs[key].values(), 1):
+            packed[f"new/{folder}/{number}"] = content
+    for number, content in enumerate(base.values(), 1):
+        packed[f"base/{number}"] = content
+    box = Sandbox(
+        image("ast"),
+        ["python", "/opt/oj/compare.py", language, str(MIN_NODES),
+         *(folder for folder, key in folders.items() if key in unread)],
+        pack(packed), seconds=SECONDS, memory_mb=MEMORY_MB, result="/work/result.json",
+        result_limit=64 * MB, labels=labels)
+    try:
+        ran = box.run(cancelled=cancelled)
+    finally:
+        box.close()
+    if ran.timed_out or ran.out_of_memory or ran.output_exceeded or ran.exit_code or not ran.stdout:
+        log.warning("เทียบโครงสร้างไม่สำเร็จ: %s", ran.stderr.decode(errors="replace")[-300:])
+        return None
+    data = json.loads(ran.stdout)
+    names = {key: list(files) for key, files in programs.items()}
+    pairs = []
+    for one, two, percent, lines in data["pairs"]:
+        first, second = folders[one], folders[two]
+        swapped = first > second
+        matches = []
+        for file_1, start_1, end_1, file_2, start_2, end_2, nodes in lines:
+            sides = [(names[first][file_1 - 1], (start_1, end_1)),
+                     (names[second][file_2 - 1], (start_2, end_2))]
+            if swapped:
+                sides.reverse()
+            matches.append(Match(*sides[0], *sides[1], tokens=nodes))
+        pairs.append(Pair(min(first, second), max(first, second), matches=matches,
+                          structure=Decimal(str(percent))))
+    return _Trees(data["version"], {folders[name]: (state, nodes) for name, (state, nodes)
+                                    in data["members"].items()}, pairs)
 
 
 def _percent(value: float) -> Decimal:

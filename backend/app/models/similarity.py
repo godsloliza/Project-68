@@ -62,7 +62,11 @@ class SimilarityRun(Base):
     tool_version: Mapped[str] = mapped_column(String(40), default="", server_default="")
     min_tokens: Mapped[int] = mapped_column(default=0, server_default="0")
     base_sha: Mapped[str | None] = mapped_column(String(64))
-    # submission_id, state (ok / partial / short / unparsable / too_large), tokens
+    structure_version: Mapped[str] = mapped_column(  # ว่างเมื่อไม่ได้เทียบโครงสร้าง
+        String(40), default="", server_default="")
+    min_nodes: Mapped[int] = mapped_column(default=0, server_default="0")
+    # submission_id, state (ok / partial / short / unparsable / too_large), tokens,
+    # structure (ok / partial / unparsable หรือว่างเมื่อไม่ได้เทียบ)
     members: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'"))
     # average, members (เลขการส่ง)
@@ -88,6 +92,9 @@ class SimilarityResult(Base):
     # ร้อยละ ว่างเมื่อ JPlag เทียบคู่นี้ไม่ได้
     average: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     maximum: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    # ร้อยละของโครงสร้าง (AST) ที่ตรงกัน แยกจาก JPlag เสมอ
+    structure: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    structure_partial: Mapped[bool] = mapped_column(default=False, server_default=false())
     is_identical: Mapped[bool] = mapped_column(default=False, server_default=false())
     is_short: Mapped[bool] = mapped_column(default=False, server_default=false())
     is_partial: Mapped[bool] = mapped_column(default=False, server_default=false())

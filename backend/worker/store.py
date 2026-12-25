@@ -30,7 +30,7 @@ from app.services import judging, notifications, similarity, storage, system_set
 from app.services.courses import Forbidden, NotFound
 from worker import reports
 from worker.judge import Case, Result, shorten
-from worker.similarity import Outcome
+from worker.similarity import MIN_NODES, Outcome
 
 LEASE = timedelta(seconds=30)
 MAX_TRIES = 3
@@ -402,7 +402,8 @@ def finish_comparison(claimed: Comparison, outcome: Outcome, min_tokens: int) ->
             row = {"run_id": run.id, "first_id": pair.first, "second_id": pair.second,
                    "average": pair.average, "maximum": pair.maximum,
                    "is_identical": pair.identical, "is_short": pair.short,
-                   "is_partial": pair.partial, "review": "new", "note": "",
+                   "is_partial": pair.partial, "structure": pair.structure,
+                   "structure_partial": pair.structure_partial, "review": "new", "note": "",
                    "reviewed_by": None, "reviewed_at": None}
             if old := reviewed.get((pair.first, pair.second)):
                 row |= {name: getattr(old, name)
@@ -429,8 +430,13 @@ def finish_comparison(claimed: Comparison, outcome: Outcome, min_tokens: int) ->
         run.finished_at = func.now()
         run.tool_version, run.min_tokens = outcome.version, min_tokens
         run.base_sha = claimed.base_sha
-        run.members = [{"submission_id": key, "state": state, "tokens": tokens}
-                       for key, (state, tokens) in sorted(outcome.members.items())]
+        run.structure_version = outcome.structure_version
+        run.min_nodes = MIN_NODES if outcome.structure_version else 0
+        run.members = [
+            {"submission_id": key, "state": state, "tokens": tokens,
+             "structure": outcome.structure_members.get(key, (None, 0))[0]}
+            for key, (state, tokens) in sorted(outcome.members.items())
+        ]
         run.clusters = outcome.clusters
         notifications.similarity_finished(db, run)
         db.commit()

@@ -297,3 +297,52 @@ def test_storage_names_cannot_be_paths():
     for name in ("../x", "a" * 31, "A" * 32, ""):
         with pytest.raises(ValueError):
             storage.path(name)
+
+
+# ---------- ลบงาน ----------
+
+def test_only_an_assignment_nobody_sent_can_be_deleted(world, db):
+    before = on_disk()
+    sent, unused = world.assignment(), world.assignment()
+    send(world.sa, sent)
+    kept = on_disk()
+    files = {"data": {"language": "python"}, "files": [("files", ("main.py", CODE))]}
+    path = f"/api/assignments/{unused}"
+    assert world.owner.post(f"{path}/base-code", **files).status_code == 200
+    assert world.owner.post(f"{path}/trial", **files).status_code == 201
+    exported = world.owner.post(
+        "/api/reports/exports", json={"format": "xlsx", "assignment_id": unused})
+    assert exported.status_code == 202, exported.text
+    assert on_disk() == kept + 2
+
+    refused = world.owner.delete(f"/api/assignments/{sent}")
+    assert refused.status_code == 409 and "ปิดงานแทน" in refused.json()["detail"]
+    for client in (world.other, world.outsider, world.sa):
+        assert client.delete(path).status_code in (403, 404)
+    assert world.owner.delete(path).status_code == 409  # ยังทดลองรันและสร้างไฟล์อยู่
+    db.execute(text("UPDATE execution_jobs SET status = 'done'"))
+    db.execute(text("UPDATE report_exports SET status = 'done', storage_name = :name"),
+               {"name": storage.save(b"PK")})
+    db.commit()
+    assert world.owner.delete(path).status_code == 204
+    assert world.owner.delete(path).status_code == 404
+    assert world.sa.get(path).status_code == 404
+    assert on_disk() == kept == before + 1  # ไฟล์ของงานที่ลบหายไป ไฟล์ที่ส่งแล้วยังอยู่
+    for table in ("assignment_schedules", "test_cases", "base_files", "trial_runs",
+                  "report_exports"):
+        assert db.scalar(text(f"SELECT count(*) FROM {table} WHERE assignment_id = :id"),
+                         {"id": unused}) == 0, table
+    log = db.scalar(select(AuditLog).order_by(AuditLog.id.desc()))
+    assert (log.action, log.actor_id) == ("assignment_deleted", world.owner.user["id"])
+    assert log.detail == {"course": "CS1", "assignment": "ผลบวก"}
+    assert world.sa.get("/api/submissions").json()["total"] == 1
+
+
+def test_sending_and_deleting_at_the_same_time_never_loses_a_submission(world, db):
+    for _ in range(6):
+        work = world.assignment()
+        with ThreadPoolExecutor(2) as pool:
+            sending = pool.submit(send, world.sa, work)
+            deleting = pool.submit(world.owner.delete, f"/api/assignments/{work}")
+        result = sending.result().status_code, deleting.result().status_code
+        assert result in ((201, 409), (404, 204)), result

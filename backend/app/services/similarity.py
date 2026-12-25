@@ -260,7 +260,8 @@ def _in_sections(user: User, first: Any, second: Any) -> ColumnElement[bool]:
 
 def _group(name: str) -> ColumnElement[bool]:
     return {
-        "similar": and_(~SimilarityResult.is_short, SimilarityResult.average.is_not(None)),
+        "similar": and_(~SimilarityResult.is_short, or_(
+            SimilarityResult.average.is_not(None), SimilarityResult.structure.is_not(None))),
         "identical": SimilarityResult.is_identical,
         "short": SimilarityResult.is_short,
     }[name]
@@ -279,7 +280,7 @@ def totals(
             select(Schedule.assignment_id)
             .where(Schedule.section_id.in_(visible_section_ids(user)))))
     first, second = aliased(Submission), aliased(Submission)
-    high = and_(~SimilarityResult.is_short, SimilarityResult.average >= HIGH_PERCENT)
+    high = and_(~SimilarityResult.is_short, _at_least(HIGH_PERCENT))
     stmt = (
         select(func.count().filter(high), func.count().filter(SimilarityResult.is_identical),
                func.count().filter(high, SimilarityResult.review == "new"),
@@ -310,15 +311,17 @@ def run_detail(db: Session, user: User, run_id: int) -> RunDetailOut:
     pairs, _, _ = _visible_pairs(user, run.id)
     bucket = func.least(func.floor(SimilarityResult.average / 10), 9)
     counts = dict(db.execute(
-        pairs.where(_group("similar")).with_only_columns(bucket, func.count())
+        pairs.where(_group("similar"), SimilarityResult.average.is_not(None))
+        .with_only_columns(bucket, func.count())
         .group_by(bucket)).all())
     groups = db.execute(pairs.with_only_columns(*(
         func.count().filter(_group(name)) for name in ("similar", "identical", "short")))).one()
     problems = [
         ProblemOut(**viewer.member(submissions[member["submission_id"]]).model_dump(),
-                   state=member["state"])
+                   state=member["state"], structure=member.get("structure"))
         for member in run.members
-        if member["state"] != "ok" and viewer.teaches(submissions[member["submission_id"]])
+        if (member["state"] != "ok" or member.get("structure") not in (None, "ok"))
+        and viewer.teaches(submissions[member["submission_id"]])
     ]
     clusters = [
         ClusterOut(average=cluster["average"], members=[
@@ -331,12 +334,18 @@ def run_detail(db: Session, user: User, run_id: int) -> RunDetailOut:
         **_run_out(run, found, base).model_dump(),
         course_id=assignment.course_id, assignment_title=assignment.title,
         course_code=assignment.course.code, tool_version=run.tool_version,
-        min_tokens=run.min_tokens, short_tokens=SHORT_TOKENS, has_base_code=bool(run.base_sha),
+        min_tokens=run.min_tokens, structure_version=run.structure_version,
+        min_nodes=run.min_nodes, short_tokens=SHORT_TOKENS, has_base_code=bool(run.base_sha),
         problems=problems, clusters=clusters,
         distribution=[counts.get(number, 0) for number in range(10)],
         groups=dict(zip(("similar", "identical", "short"), groups, strict=True)),
         sections=sorted({item.section.name for item in submissions.values() if item.section}),
     )
+
+
+def _at_least(percent: int) -> ColumnElement[bool]:
+    """วิธีใดวิธีหนึ่งก็พอ เพราะแต่ละวิธีมองข้ามคนละแบบ"""
+    return or_(SimilarityResult.average >= percent, SimilarityResult.structure >= percent)
 
 
 def list_pairs(
@@ -346,14 +355,17 @@ def list_pairs(
     run = get_run(db, user, run_id)
     stmt, first, second = _visible_pairs(user, run.id)
     stmt = stmt.where(_group(group))
+    # คู่ที่ JPlag อ่านไม่ออกจัดอันดับด้วยโครงสร้างแทน ไม่เช่นนั้นจะไม่มีใครเห็น
+    measure = SimilarityResult.structure if sort == "structure" else func.coalesce(
+        SimilarityResult.average, SimilarityResult.structure)
     if group == "similar" and minimum:
-        stmt = stmt.where(SimilarityResult.average >= minimum)
+        stmt = stmt.where(_at_least(minimum))
     if section:
         named = select(Section.id).where(Section.name == section)
         stmt = stmt.where(or_(first.section_id.in_(named), second.section_id.in_(named)))
     if review:
         stmt = stmt.where(SimilarityResult.review == review)
-    orders = [SimilarityResult.average.desc().nulls_last(),
+    orders = [measure.desc().nulls_last(),
               SimilarityResult.maximum.desc().nulls_last()]
     if sort == "maximum":
         orders.reverse()
@@ -370,6 +382,7 @@ def _pair_out(item: SimilarityResult, viewer: _Viewer) -> PairOut:
     return PairOut(
         id=item.id, first=viewer.member(item.first), second=viewer.member(item.second),
         average=_number(item.average), maximum=_number(item.maximum),
+        structure=_number(item.structure), structure_partial=item.structure_partial,
         is_identical=item.is_identical, is_short=item.is_short, is_partial=item.is_partial,
         review=item.review)
 

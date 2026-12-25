@@ -62,6 +62,52 @@ def test_what_counts_as_similar(language):
     assert longest.second_lines[1] <= len(code.renamed(language).split("\n"))
 
 
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_structure_of_programs(language):
+    first, second = code.independent(language)
+    outcome = analyse(language, {
+        1: files(language, code.original(language)), 2: files(language, code.renamed(language)),
+        3: files(language, code.reordered(language)),
+        4: files(language, code.other_loops(language)), 5: files(language, first),
+        6: files(language, second), 7: files(language, 'def ((( {{{ \n "'),
+    }, {})
+    pairs = by_pair(outcome)
+    print(f"\n{language}:", *(f"{key} {pair.average}/{pair.structure}" 
+          for key, pair in pairs.items() if key[0] in (1, 5)))
+    assert outcome.structure_version
+    assert pairs[1, 2].structure == 100
+    assert pairs[1, 3].structure >= 95  # สลับลำดับฟังก์ชัน
+    assert pairs[1, 4].structure >= 50  # for เป็น while
+    independent = [pairs[key].structure for key in ((1, 5), (1, 6), (5, 6))]
+    assert max(independent) < 25, independent
+    assert outcome.structure_members[7][0] == "unparsable"
+    assert not any(7 in key for key in pairs)
+
+
+@pytest.mark.parametrize("language", list(code.MODERN))
+def test_modern_programs_get_a_structure_result(language):
+    one, two = code.modern(language)
+    outcome = analyse(language, {1: files(language, one), 2: files(language, two),
+                                 3: files(language, code.original(language))}, {})
+    pairs = by_pair(outcome)
+    print(f"\n{language}: JPlag {outcome.members[1]} {pairs[1, 2].average}, "
+          f"AST {outcome.structure_members[1]} {pairs[1, 2].structure}")
+    assert outcome.structure_members[1][0] == outcome.structure_members[2][0] == "ok"
+    assert pairs[1, 2].structure == 100 and not pairs[1, 2].structure_partial
+    assert pairs[1, 3].structure < 25
+    assert not pairs[1, 2].short
+    if outcome.members[1][0] == "unparsable":  # บรรทัดที่ตรงกันต้องมาจากโครงสร้าง
+        assert pairs[1, 2].average is None and pairs[1, 2].matches
+
+
+def test_the_result_survives_when_structure_fails(monkeypatch):
+    monkeypatch.setattr(similarity, "MIN_NODES", "x")  # โปรแกรมใน container จบด้วยข้อผิดพลาด
+    outcome = analyse("python", {1: files("python", code.original("python")),
+                                 2: files("python", code.renamed("python"))}, {})
+    assert outcome.structure_version == "" and outcome.structure_members == {}
+    assert by_pair(outcome)[1, 2].average == 100 and by_pair(outcome)[1, 2].structure is None
+
+
 def test_starter_code_is_not_counted():
     parts = code._read("python", "one")
     starter = "\n".join(parts[:3])
@@ -72,6 +118,7 @@ def test_starter_code_is_not_counted():
         "python", programs, files("python", starter))
     assert by_pair(without)[1, 2].average > 30
     assert by_pair(given)[1, 2].average < 15
+    assert by_pair(without)[1, 2].structure > 30 > 15 > by_pair(given)[1, 2].structure
     assert given.members[3][0] == "short"
     assert given.members[1][1] < without.members[1][1]
     with pytest.raises(SimilarityError, match="base_code"):
@@ -118,7 +165,7 @@ def test_the_container_never_sees_names(monkeypatch):
     monkeypatch.setattr(similarity, "pack", lambda items: seen.update(items) or real(items))
     analyse("python", {71: {"somchai/main.py": code.original("python").encode()},
                        72: {"somsri.py": code.renamed("python").encode()}}, {})
-    assert len(seen) == 4 and FILLERS["python"].encode() in seen.values()
+    assert len(seen) == 6 and FILLERS["python"].encode() in seen.values()
     assert not any(word in " ".join(seen) for word in ("som", "main"))
 
 
@@ -196,6 +243,34 @@ def test_a_teacher_sees_only_pairs_of_their_students(world, login_as, db):
                  "/api/dashboard"):
         assert "similar" not in world.sa.get(path).text
     assert world.sa.post(url, json={"language": "python"}).status_code == 403
+
+
+def test_structure_is_shown_beside_tokens_and_never_to_students(world, db):
+    work = world.assignment()
+    for c, body in zip((world.sa, world.sb), code.modern("python"), strict=True):
+        send(c, work, ("main.py", body.encode()))
+    world.owner.post(f"/api/assignments/{work}/similarity", json={"language": "python"})
+    run = compare(work)
+    detail = world.owner.get(f"/api/similarity/runs/{run}").json()
+    assert detail["structure_version"] and detail["min_nodes"] == similarity.MIN_NODES
+    assert detail["groups"]["similar"] == 1
+    url = f"/api/similarity/runs/{run}/pairs"
+    for sort in ("average", "maximum", "structure"):
+        items = world.owner.get(url, params={"minimum": 90, "sort": sort}).json()["items"]
+        assert [item["structure"] for item in items] == [100], sort
+    pair = f"/api/similarity/pairs/{items[0]['id']}"
+    assert world.owner.get(pair).json()["structure"] == 100
+    for path in (url, pair, f"/api/similarity/runs/{run}"):
+        assert world.sa.get(path).status_code == 403
+    # ผลจากก่อนมีวิธีนี้ยังเปิดได้
+    db.execute(text("UPDATE similarity_results SET structure = NULL, average = 50"))
+    db.execute(text("UPDATE similarity_runs SET structure_version = '', members = "
+                    "(SELECT jsonb_agg(m - 'structure') FROM jsonb_array_elements(members) m)"))
+    db.commit()
+    old = world.owner.get(f"/api/similarity/runs/{run}").json()
+    assert old["structure_version"] == "" and all(
+        item["structure"] is None for item in old["problems"])
+    assert world.owner.get(url).json()["items"][0]["structure"] is None
 
 
 def test_reviews_are_kept_and_scores_never_change(world, db):

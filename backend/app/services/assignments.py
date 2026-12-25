@@ -7,19 +7,25 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Select, and_, case, exists, false, func, or_, select
+from sqlalchemy import Select, and_, case, delete, exists, false, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import (
     Assignment,
+    BaseFile,
     Course,
     Enrollment,
+    ExecutionJob,
     Grade,
+    Notification,
+    ReportExport,
     Schedule,
     Section,
     Submission,
     TestCase,
+    TrialRun,
     User,
 )
 from app.schemas.assignment import (
@@ -31,7 +37,7 @@ from app.schemas.assignment import (
     TestCaseOut,
 )
 from app.schemas.common import PageParams
-from app.services import audit
+from app.services import audit, storage
 from app.services.audit import Action
 from app.services.courses import (
     Forbidden,
@@ -336,6 +342,46 @@ def set_status(db: Session, user: User, assignment: Assignment, status: str, ip:
     _record(db, Action.ASSIGNMENT_STATUS_CHANGED, user, assignment, ip,
             status_from=before, status_to=status)
     db.commit()
+
+
+def delete_assignment(db: Session, user: User, assignment: Assignment, ip: str) -> None:
+    """ลบถาวรเฉพาะงานที่ไม่มีใครส่ง ไม่เช่นนั้นคะแนนและประวัติจะหายไปด้วย
+
+    การส่งล็อกแถวงานเดียวกันก่อนบันทึก จึงไม่มีการส่งใดแทรกเข้ามาระหว่างตรวจกับลบ
+    """
+    db.refresh(assignment, with_for_update=True)
+    if db.scalar(select(exists().where(Submission.assignment_id == assignment.id))):
+        raise Rejected("งานนี้มีคนส่งแล้ว จึงลบไม่ได้ เพราะคะแนนและประวัติจะหายไปด้วย "
+                       "ให้ปิดงานแทน")
+    waiting = ("queued", "compiling", "running")
+    if db.scalar(select(
+        exists().where(TrialRun.assignment_id == assignment.id,
+                       ExecutionJob.trial_id == TrialRun.id, ExecutionJob.status.in_(waiting))
+        | exists().where(ReportExport.assignment_id == assignment.id,
+                         ReportExport.status.in_(waiting)))):
+        raise Rejected("กำลังทดลองรันหรือสร้างไฟล์รายงานของงานนี้อยู่ รอให้เสร็จแล้วลองอีกครั้ง")
+    files = list(db.scalars(delete(BaseFile).where(BaseFile.assignment_id == assignment.id)
+                            .returning(BaseFile.storage_name)))
+    for trial_files in db.scalars(delete(TrialRun).where(TrialRun.assignment_id == assignment.id)
+                                  .returning(TrialRun.files)):
+        files += [file["storage_name"] for file in trial_files]
+    files += [name for name in db.scalars(
+        delete(ReportExport).where(ReportExport.assignment_id == assignment.id)
+        .returning(ReportExport.storage_name)) if name]
+    for table in (Schedule, TestCase):
+        db.execute(delete(table).where(table.assignment_id == assignment.id))
+    db.execute(delete(Notification).where(
+        Notification.kind.in_(("assignment", "deadline")),
+        Notification.target_id == assignment.id))
+    _record(db, Action.ASSIGNMENT_DELETED, user, assignment, ip)
+    try:
+        db.execute(delete(Assignment).where(Assignment.id == assignment.id)
+                   .execution_options(synchronize_session=False))
+        db.commit()
+    except IntegrityError as error:  # มีข้อมูลอื่นอ้างถึงงานนี้ ฐานข้อมูลเป็นด่านสุดท้าย
+        db.rollback()
+        raise Rejected("งานนี้มีข้อมูลอื่นที่ต้องเก็บไว้ จึงลบไม่ได้ ให้ปิดงานแทน") from error
+    storage.discard(files)
 
 
 # ---------- กำหนดเวลา ----------

@@ -171,6 +171,29 @@ def test_new_tables_leave_everything_alone(scratch_engine, before_it, revision):
         assert rows(connection) == before
 
 
+def test_structure_columns_do_not_change_old_results(scratch_engine):
+    results = "SELECT id, average, maximum, review, note FROM similarity_results"
+    with scratch_engine.begin() as connection:
+        alembic(connection, command.upgrade, "0001")
+        connection.execute(text(OLD_DATA))
+        alembic(connection, command.upgrade, "0008")
+        connection.execute(text(
+            "INSERT INTO submissions (assignment_id, user_id, language, attempt) "
+            "SELECT assignment_id, user_id, language, 99 FROM submissions LIMIT 1; "
+            "INSERT INTO similarity_runs (id, assignment_id, language) "
+            "SELECT 1, assignment_id, 'python' FROM submissions LIMIT 1; "
+            "INSERT INTO similarity_results (run_id, first_id, second_id, average, maximum, note) "
+            "SELECT 1, min(id), max(id), 40, 60, 'x' FROM submissions"))
+        before = connection.execute(text(results)).all()
+        assert before
+        alembic(connection, command.upgrade, "0009")
+        assert connection.execute(text(results)).all() == before
+        assert connection.execute(text(
+            "SELECT structure, structure_partial FROM similarity_results")).all() == [(None, False)]
+        alembic(connection, command.downgrade, "0008")
+        assert connection.execute(text(results)).all() == before
+
+
 def test_unknown_role_stops_the_migration(scratch_engine):
     with scratch_engine.begin() as connection:
         alembic(connection, command.upgrade, "0001")

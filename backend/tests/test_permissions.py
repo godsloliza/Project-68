@@ -41,6 +41,7 @@ TABLE: dict[str, tuple[str, dict]] = {
     "PATCH /api/users/{user_id}/role": (ADMIN, {"json": {"role": "admin"}}),
     "PATCH /api/users/{user_id}/status": (ADMIN, {"json": {"is_active": False}}),
     "POST /api/users/{user_id}/temporary-password": (ADMIN, {}),
+    "DELETE /api/users/{user_id}": (ADMIN, {}),
     "POST /api/courses": (TEACHERS, {"json": {"code": "X", "name": "X"}}),
     "GET /api/courses": (EVERYONE, {}),
     "GET /api/courses/{course_id}": (CLASS, {}),
@@ -63,6 +64,7 @@ TABLE: dict[str, tuple[str, dict]] = {
     "GET /api/assignments/{assignment_id}": (CLASS, {}),
     "PUT /api/assignments/{assignment_id}": (OWNER, {"json": ASSIGNMENT}),
     "PATCH /api/assignments/{assignment_id}/status": (OWNER, {"json": {"status": "closed"}}),
+    "DELETE /api/assignments/{assignment_id}": (OWNER, {}),
     "GET /api/assignments/{assignment_id}/schedules": (STAFF, {}),
     "PUT /api/assignments/{assignment_id}/schedules/{section_id}": (
         OWNER, {"json": {"opens_at": at(hours=-1)}}),

@@ -117,7 +117,7 @@ def _similarity(item: SimilarityTotals) -> Table:
     if not item.runs:
         return Table("ความคล้าย", columns, [["ยังไม่ได้วิเคราะห์", None]])
     return Table("ความคล้าย", columns, [
-        [f"คล้ายกันตั้งแต่ {item.high_percent}%", item.pairs],
+        [f"คล้ายกันตั้งแต่ {item.high_percent}% (token หรือโครงสร้าง)", item.pairs],
         ["ในจำนวนนี้ยังไม่ได้พิจารณา", item.unreviewed],
         ["ไฟล์ตรงกันทั้งหมด", item.identical],
         ["ผู้สอนเห็นว่าควรคุยเพิ่มเติม", item.suspected],
