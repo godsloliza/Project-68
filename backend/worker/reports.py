@@ -39,6 +39,7 @@ class Column:
     name: str
     width: int  # ความกว้างใน Excel
     number: bool = False
+    whole: bool = False  # คำเดียว ห้ามตัดขึ้นบรรทัดใหม่ใน PDF
 
 
 @dataclass
@@ -46,8 +47,9 @@ class Table:
     title: str
     columns: list[Column]
     rows: list[list[Value]]
-    # ตำแหน่งคอลัมน์ที่แสดงเป็นแท่งใน PDF เทียบกับค่ามากที่สุด
+    # ตำแหน่งคอลัมน์ที่แสดงเป็นแท่งใน PDF เทียบกับ full หรือค่ามากที่สุด
     bar: int | None = None
+    full: int | None = None
 
 
 @dataclass
@@ -87,7 +89,7 @@ def _assignment(report: ReportOut, rows: list[ReportRow], sections: list) -> Con
             Table("คะแนนรายคน", [
                 Column("รหัสนักศึกษา", 16), Column("ชื่อ", 30), Column("กลุ่ม", 12),
                 Column("การส่ง", 12), Column("ครั้งที่", 8, True), Column("เวลาที่ส่ง", 18),
-                Column("ภาษา", 10), Column("ผลตรวจ", 22), Column("คะแนน", 10, True),
+                Column("ภาษา", 10, whole=True), Column("ผลตรวจ", 22), Column("คะแนน", 10, True),
             ], [[
                 row.student.student_code, row.student.full_name, row.section_name,
                 STATES[row.state], row.attempts or None, _local(row.submitted_at),
@@ -100,7 +102,7 @@ def _assignment(report: ReportOut, rows: list[ReportRow], sections: list) -> Con
             ], [[
                 case.position, "ซ่อน" if case.is_hidden else "ตัวอย่าง", case.weight, case.passed,
                 case.total, round(case.passed * 100 / case.total, 1) if case.total else None,
-            ] for case in report.cases], bar=5),
+            ] for case in report.cases], bar=5, full=100),
             Table("การกระจายของคะแนน", [
                 Column("ช่วงคะแนน (% ของคะแนนเต็ม)", 28), Column("จำนวนคน", 12, True),
             ], [[f"{n * 10} ถึง {n * 10 + 10}" if n == 9 else f"{n * 10} ถึงน้อยกว่า {n * 10 + 10}",
@@ -238,12 +240,13 @@ def to_html(content: Content) -> str:
 def _table_html(table: Table) -> str:
     def cells(tag: str, values: Iterable[str]) -> str:
         return "".join(
-            f'<{tag}{" class=n" if column.number else ""}>{value}</{tag}>'
+            f'<{tag}{" class=n" if column.number else ""}'
+            f'{' style="white-space:nowrap"' if column.whole else ""}>{value}</{tag}>'
             for column, value in zip(table.columns, values, strict=True))
 
     top = 0
     if table.bar is not None:
-        top = max((row[table.bar] or 0 for row in table.rows), default=0)
+        top = table.full or max((row[table.bar] or 0 for row in table.rows), default=0)
     body = []
     for row in table.rows:
         line = cells("td", map(_text, row))

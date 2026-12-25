@@ -245,3 +245,14 @@ def test_someone_who_left_is_not_counted(world, db):
     totals = get(world.owner, f"reports/assignments/{world.open}")["totals"]
     assert (totals["expected"], totals["submitted"]) == (2, 1)
     assert db.query(Submission).count() == 5
+
+
+def test_pdf_keeps_language_names_whole_and_draws_percentages_out_of_100():
+    from worker.reports import Column, Table, _table_html
+
+    names = _table_html(Table("ก", [Column("ภาษา", 10, whole=True)], [["Python"]]))
+    assert '<td style="white-space:nowrap">Python</td>' in names
+    percents = Table("ก", [Column("ผ่าน (%)", 12, True)], [[80.0], [40.0]], bar=0, full=100)
+    assert "width:80.0%" in _table_html(percents)
+    counts = Table("ก", [Column("จำนวนคน", 12, True)], [[8], [4]], bar=0)
+    assert "width:100.0%" in _table_html(counts)
