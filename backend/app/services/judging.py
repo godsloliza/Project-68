@@ -220,7 +220,7 @@ def create_trial(
     if language not in assignment.allowed_languages.split(","):
         raise Rejected("งานนี้ไม่รับภาษาที่เลือก")
     if not db.scalar(select(exists().where(TestCase.assignment_id == assignment.id))):
-        raise Rejected("เพิ่ม test case อย่างน้อยหนึ่งชุดก่อนทดลองรัน")
+        raise Rejected("เพิ่มชุดทดสอบอย่างน้อยหนึ่งชุดก่อนทดลองรัน")
     # เก็บเฉพาะครั้งล่าสุดของแต่ละคนในแต่ละงาน
     old = db.scalars(select(TrialRun).where(
         TrialRun.assignment_id == assignment.id, TrialRun.user_id == user.id)).all()

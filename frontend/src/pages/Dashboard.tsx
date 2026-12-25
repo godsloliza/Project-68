@@ -6,11 +6,12 @@ import { Agenda } from '../components/Agenda'
 import { AssignmentTable } from '../components/AssignmentTable'
 import { JudgeOffline } from '../components/CheckView'
 import { Bars, WorkScores, WorkShare } from '../components/Charts'
-import { Console, Tiles, Turnout } from '../components/Console'
+import { Console, Tiles, Turnout, type Tile } from '../components/Console'
 import { Gauge } from '../components/Gauge'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { SubmissionLedger } from '../components/SubmissionLedger'
+import { courseName, courseTitle } from '../course'
 import { isPending } from '../judging'
 import { LANGUAGES } from '../languages'
 import { clock, dayMonth, timeLeft } from '../time'
@@ -27,8 +28,9 @@ function Overview({ work, trend, scores, unit }: Pick<Data, 'work' | 'trend' | '
   return (
     <div className={scores.length ? 'columns overview three' : 'columns overview'}>
       <section className="panel" data-aos="fade-up">
-        <div className="section-head"><h2>งานทั้งหมดที่เปิดแล้ว</h2><Link to="/reports">ดูรายงาน</Link></div>
+        <div className="section-head"><h2>{mine ? 'งานของฉัน' : 'การส่งงานของนักศึกษา'}</h2><Link to="/reports">ดูรายงาน</Link></div>
         <WorkShare work={work} unit={unit} />
+        {!mine && <p className="form-text mb-0">1 รายการ คือนักศึกษา 1 คนใน 1 งานที่เปิดแล้ว นับเฉพาะการส่งครั้งล่าสุด</p>}
       </section>
       <section className="panel" data-aos="fade-up">
         <h2>การส่ง 14 วันล่าสุด</h2>
@@ -45,6 +47,17 @@ function Overview({ work, trend, scores, unit }: Pick<Data, 'work' | 'trend' | '
 }
 
 const average = (work: Data['work']) => (work.average_percent === null ? 'ยังไม่มี' : `${Math.round(work.average_percent)}%`)
+
+/** การ์ดที่อาจารย์และผู้ดูแลระบบเห็นเหมือนกัน ทุกใบเปิดรายการที่มีจำนวนเท่ากัน */
+const classTiles = (work: Data['work'], similarity: Data['similarity']): Tile[] => [
+  { label: 'นักศึกษาที่ส่งงานแล้ว', value: work.submitters, unit: 'คน', note: 'ส่งอย่างน้อย 1 งาน', icon: 'bi-send-check', to: '/students?sent=true' },
+  { label: 'คะแนนเฉลี่ย', value: average(work), note: 'จากการส่งครั้งล่าสุด', icon: 'bi-bullseye', to: '/students' },
+  { label: 'ผ่านทุกชุดทดสอบ', value: work.passed, unit: 'รายการ', note: `จากที่ส่งแล้ว ${work.submitted.toLocaleString('th-TH')} รายการ`, icon: 'bi-check-circle', to: '/submissions?state=passed' },
+  { label: 'ยังไม่ผ่านทุกชุด', value: work.failed, unit: 'รายการ', note: `จากที่ส่งแล้ว ${work.submitted.toLocaleString('th-TH')} รายการ`, icon: 'bi-x-circle', to: '/submissions?state=failed' },
+  { label: 'คู่ที่โค้ดคล้ายกัน', value: similarity?.runs ? similarity.notable : 'ยังไม่วิเคราะห์', unit: 'คู่', note: similarity?.runs ? 'ควรเปิดดู จากผลวิเคราะห์ล่าสุด' : undefined, icon: 'bi-files', to: '/similarity' },
+]
+const WAITING = (stats: Data['stats']): Tile => ({ label: 'รอตรวจ', value: stats.waiting ?? 0, unit: 'รายการ', icon: 'bi-hourglass', to: '/submissions?state=waiting' })
+const BROKEN = (stats: Data['stats']): Tile => ({ label: 'ระบบตรวจไม่สำเร็จ', value: stats.failed ?? 0, unit: 'รายการ', icon: 'bi-tools', to: '/submissions?state=error', alert: true })
 
 const VIEWS = { student: StudentHome, teacher: TeacherHome, admin: AdminHome }
 
@@ -68,21 +81,21 @@ function StudentHome({ stats, sections, work, trend, scores }: Data) {
   const now = useNow()
   const next = todo.data?.items.find((item) => item.phase === 'open' || item.phase === 'late')
   const deadline = next && (next.phase === 'late' ? next.late_until : next.due_at)
-  const left = stats.assignments - stats.submitted
   return (
     <>
       <Console
         headline={next ? `งานถัดไป ${next.title}` : stats.courses === 0 ? 'เข้าร่วมวิชาแรกของคุณ' : todo.data ? 'ไม่มีงานที่ต้องส่งตอนนี้' : 'กำลังหางานถัดไป'}
-        detail={next ? <>{next.course_code} {next.course_name} <b>{deadline ? timeLeft(deadline, now) : 'ไม่มีกำหนดส่ง'}</b></> : undefined}
+        detail={next ? <>{courseTitle(next.course_code, next.course_name)} <b>{deadline ? timeLeft(deadline, now) : 'ไม่มีกำหนดส่ง'}</b></> : undefined}
         action={next && <Link className="btn btn-amber" to={`/assignments/${next.id}`}>เปิดงานนี้</Link>}
       >
         {stats.assignments > 0 && <Gauge part={stats.submitted / stats.assignments}><p className="gauge-text"><b>{stats.submitted}</b> จาก {stats.assignments}<span>งานที่ส่งแล้ว</span></p></Gauge>}
       </Console>
       <Tiles items={[
-        { label: 'ยังไม่ได้ส่ง', value: left, icon: 'bi-inbox', to: '/assignments?state=todo' },
-        { label: 'ส่งแล้ว', value: stats.submitted, icon: 'bi-send-check', to: '/assignments?state=submitted' },
-        { label: 'คะแนนเฉลี่ย', value: stats.average_percent === undefined ? 'ยังไม่มี' : `${stats.average_percent}%`, icon: 'bi-bullseye' },
-        { label: 'วิชาที่เรียน', value: stats.courses, icon: 'bi-journals', to: '/courses' },
+        { label: 'งานที่ต้องส่ง', value: stats.todo, unit: 'งาน', icon: 'bi-inbox', to: '/assignments?state=todo' },
+        { label: 'งานที่ส่งแล้ว', value: stats.submitted, unit: 'งาน', icon: 'bi-send-check', to: '/assignments?state=submitted' },
+        ...(stats.missed ? [{ label: 'งานที่ขาดส่ง', value: stats.missed, unit: 'งาน', icon: 'bi-calendar-x', to: '/assignments?state=missed' }] : []),
+        { label: 'คะแนนเฉลี่ย', value: stats.average_percent === undefined ? 'ยังไม่มี' : `${stats.average_percent}%`, icon: 'bi-bullseye', to: '/reports' },
+        { label: 'วิชาที่เรียน', value: stats.courses, unit: 'วิชา', icon: 'bi-journals', to: '/courses' },
       ]} />
       {stats.assignments > 0 && <Overview work={work} trend={trend} scores={scores} unit="งาน" />}
       <div className="split">
@@ -95,7 +108,7 @@ function StudentHome({ stats, sections, work, trend, scores }: Data) {
             <Agenda items={todo.data.items} />
           ) : stats.courses === 0 ? (
             <EmptyState art="people" title="เริ่มจากเข้าร่วมวิชา" action={<Link className="btn btn-primary" to="/courses">ไปหน้ารายวิชา</Link>}>
-              ขอรหัสเข้าร่วม 10 ตัวจากอาจารย์ผู้สอน แล้วงานของวิชาจะขึ้นที่นี่
+              ขอรหัสเข้าร่วม 10 ตัวจากอาจารย์ แล้วงานของวิชาจะขึ้นที่นี่
             </EmptyState>
           ) : (
             <EmptyState art="done" title="ไม่มีงานค้างส่ง">เมื่ออาจารย์เปิดงานใหม่ งานจะขึ้นที่นี่เรียงตามกำหนดส่ง</EmptyState>
@@ -135,24 +148,20 @@ function TeacherHome({ stats, sections, work, trend, scores, similarity }: Data)
   return (
     <>
       <Console
-        headline={stats.courses === 0 ? 'เริ่มจากสร้างวิชาแรก' : total > 0 ? `ได้รับงานแล้ว ${done} จาก ${total} ชิ้น` : 'ยังไม่มีงานที่รอรับ'}
-        detail={total > 0 ? `นับจากงานที่เผยแพร่ล่าสุด ${shown.length} งาน` : undefined}
+        headline={stats.courses === 0 ? 'เริ่มจากสร้างวิชาแรก' : total > 0 ? `นักศึกษาส่งงานแล้ว ${done} จาก ${total} รายการ` : 'ยังไม่มีงานที่เปิดให้ส่ง'}
+        detail={total > 0 ? `รวมงานที่เผยแพร่ล่าสุด ${shown.length} งาน นักศึกษา 1 คนใน 1 งานนับเป็น 1 รายการ` : undefined}
         action={stats.courses > 0 && <Link className="btn btn-amber" to="/assignments/new">สร้างงาน</Link>}
       >
         {shown.length > 0 && <Turnout items={shown.toReversed().map((item) => ({ id: item.id, title: item.title, done: item.submitted_count, total: item.student_count }))} />}
       </Console>
       {stats.courses > 0 && (
         <Tiles items={[
-          { label: 'นักศึกษา', value: stats.students, icon: 'bi-people', to: '/courses' },
-          { label: 'ผู้ส่งงานแล้ว', value: work.submitters, icon: 'bi-send-check', to: '/submissions' },
-          { label: 'คะแนนเฉลี่ย', value: average(work), icon: 'bi-bullseye', to: '/reports' },
-          { label: 'ผ่านทุกชุด', value: work.passed, icon: 'bi-check-circle', to: '/reports' },
-          { label: 'ยังไม่ผ่าน', value: work.failed, icon: 'bi-x-circle', to: '/reports' },
-          { label: 'โค้ดคล้ายกัน', value: similarity?.runs ? similarity.notable : 'ยังไม่วิเคราะห์', icon: 'bi-files' },
-          { label: 'งาน', value: stats.assignments, icon: 'bi-file-earmark-code', to: '/assignments' },
-          { label: 'รอตรวจ', value: stats.waiting, icon: 'bi-hourglass', to: '/submissions' },
-          ...(stats.outdated ? [{ label: 'ผลไม่ล่าสุด', value: stats.outdated, icon: 'bi-arrow-repeat', alert: true }] : []),
-          ...(stats.failed ? [{ label: 'ระบบขัดข้อง', value: stats.failed, icon: 'bi-tools', alert: true }] : []),
+          { label: 'นักศึกษาในกลุ่มที่สอน', value: stats.students, unit: 'คน', icon: 'bi-people', to: '/students' },
+          ...classTiles(work, similarity),
+          { label: 'งานทั้งหมด', value: stats.assignments, unit: 'งาน', icon: 'bi-file-earmark-code', to: '/assignments' },
+          WAITING(stats),
+          ...(stats.outdated ? [{ label: 'ควรตรวจซ้ำ', value: stats.outdated, unit: 'รายการ', note: 'เกณฑ์เปลี่ยนหลังตรวจ', icon: 'bi-arrow-repeat', to: '/submissions?state=outdated', alert: true }] : []),
+          ...(stats.failed ? [BROKEN(stats)] : []),
         ]} />
       )}
       {stats.waiting > 0 && <JudgeOffline />}
@@ -193,7 +202,7 @@ function TeacherHome({ stats, sections, work, trend, scores, similarity }: Data)
               </ul>
             </section>
           )}
-          {similarity && similarity.runs > 0 && <SimilarityPanel totals={similarity} />}
+          {similarity && similarity.runs > 0 && <SimilarityPanel totals={similarity} to="/similarity" />}
           <section className="block" data-aos="fade-up">
             <h2 className="mb-3">กลุ่มที่สอน</h2>
             {sections.length > 0 ? <Sections items={sections} /> : <EmptyState art="people" title="ยังไม่มีกลุ่มเรียนที่สอน" />}
@@ -210,7 +219,7 @@ function AdminHome({ stats, sections, work, trend, scores, similarity }: Data) {
   return (
     <>
       <Console
-        headline={stats.failed > 0 ? `ตรวจไม่สำเร็จ ${stats.failed} งาน` : stats.waiting > 0 ? `รอตรวจ ${stats.waiting} งาน` : 'ไม่มีโค้ดค้างตรวจ'}
+        headline={stats.failed > 0 ? `ระบบตรวจไม่สำเร็จ ${stats.failed} รายการ` : stats.waiting > 0 ? `รอตรวจ ${stats.waiting} รายการ` : 'ตรวจครบทุกงานแล้ว'}
         detail={judge && (judge.online ? 'ตัวตรวจทำงานอยู่' : 'ตัวตรวจหยุดอยู่ งานที่ส่งมาจะรอจนกว่าจะเปิดอีกครั้ง')}
         action={<Link className="btn btn-amber" to="/users">จัดการผู้ใช้</Link>}
       >
@@ -221,14 +230,10 @@ function AdminHome({ stats, sections, work, trend, scores, similarity }: Data) {
         )}
       </Console>
       <Tiles items={[
-        { label: 'นักศึกษา', value: stats.student_accounts ?? 0, icon: 'bi-mortarboard', to: '/users' },
-        { label: 'ผู้ส่งงานแล้ว', value: work.submitters, icon: 'bi-send-check', to: '/submissions' },
-        { label: 'คะแนนเฉลี่ย', value: average(work), icon: 'bi-bullseye', to: '/reports' },
-        { label: 'ผ่านทุกชุด', value: work.passed, icon: 'bi-check-circle', to: '/reports' },
-        { label: 'ยังไม่ผ่าน', value: work.failed, icon: 'bi-x-circle', to: '/reports' },
-        { label: 'โค้ดคล้ายกัน', value: similarity?.runs ? similarity.notable : 'ยังไม่วิเคราะห์', icon: 'bi-files' },
-        { label: 'โค้ดรอตรวจ', value: stats.waiting ?? 0, icon: 'bi-hourglass', to: '/submissions' },
-        { label: 'ตรวจไม่สำเร็จ', value: stats.failed ?? 0, icon: 'bi-tools', alert: true },
+        { label: 'บัญชีนักศึกษา', value: stats.student_accounts ?? 0, unit: 'บัญชี', icon: 'bi-mortarboard', to: '/users?role=student' },
+        ...classTiles(work, similarity),
+        WAITING(stats),
+        BROKEN(stats),
       ]} />
       {stats.waiting > 0 && <JudgeOffline />}
       {stats.assignments > 0 && <Overview work={work} trend={trend} scores={scores} unit="รายการ" />}
@@ -253,14 +258,14 @@ function AdminHome({ stats, sections, work, trend, scores, similarity }: Data) {
           <section className="panel" data-aos="fade-up">
             <h2>ในระบบ</h2>
             <dl className="facts counts">
-              <dt><Link to="/users">อาจารย์</Link></dt><dd>{stats.teacher_accounts ?? 0} คน</dd>
-              <dt><Link to="/users">ผู้ดูแลระบบ</Link></dt><dd>{stats.admin_accounts ?? 0} คน</dd>
-              <dt>บัญชีที่ปิดใช้งาน</dt><dd>{stats.disabled_accounts ?? 0} บัญชี</dd>
+              <dt><Link to="/users?role=teacher">อาจารย์</Link></dt><dd>{stats.teacher_accounts ?? 0} บัญชี</dd>
+              <dt><Link to="/users?role=admin">ผู้ดูแลระบบ</Link></dt><dd>{stats.admin_accounts ?? 0} บัญชี</dd>
+              <dt><Link to="/users?status=disabled">บัญชีที่ปิดใช้งาน</Link></dt><dd>{stats.disabled_accounts ?? 0} บัญชี</dd>
               <dt><Link to="/courses">รายวิชา</Link></dt><dd>{stats.courses ?? 0} วิชา</dd>
               <dt><Link to="/assignments">งาน</Link></dt><dd>{stats.assignments ?? 0} งาน</dd>
             </dl>
           </section>
-          {similarity && similarity.runs > 0 && <SimilarityPanel totals={similarity} />}
+          {similarity && similarity.runs > 0 && <SimilarityPanel totals={similarity} to="/similarity" />}
         <section className="block" data-aos="fade-up">
           <h2 className="mb-3">กลุ่มเรียนล่าสุด</h2>
           {sections.length > 0 ? <Sections items={sections} /> : (
@@ -280,7 +285,7 @@ function Sections({ items }: { items: Section[] }) {
         <li key={section.id}>
           <div className="gutter"><b>{section.course_code}</b></div>
           <div className="line">
-            <Link to={section.can_manage ? `/sections/${section.id}` : `/assignments?course=${section.course_id}`}>{section.course_name}</Link>
+            <Link to={section.can_manage ? `/sections/${section.id}` : `/assignments?course=${section.course_id}`}>{courseName(section.course_code, section.course_name)}</Link>
             <small><span>กลุ่ม {section.name}</span><span>ภาคเรียน {section.term}</span>{section.student_count !== null && <span>นักศึกษา {section.student_count} คน</span>}</small>
           </div>
         </li>

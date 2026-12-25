@@ -8,8 +8,11 @@ from app.api.deps import Db, Ip, Paging, Teacher
 from app.api.judging import may_try
 from app.api.submissions import parse_upload
 from app.schemas.assignment import Language
-from app.schemas.common import Id, Page
+from app.schemas.common import MAX_ID, Id, Page
 from app.schemas.similarity import (
+    FoundLevel,
+    FoundPair,
+    FoundSummary,
     Group,
     PairDetailOut,
     PairOut,
@@ -22,6 +25,8 @@ from app.schemas.similarity import (
 from app.services import similarity as service
 from app.services import uploads
 from app.services.assignments import get_assignment
+
+OptionalId = Annotated[int | None, Query(ge=1, le=MAX_ID)]
 
 router = APIRouter(prefix="/api", tags=["similarity"])
 
@@ -87,6 +92,21 @@ def list_pairs(
     items, total = service.list_pairs(
         db, user, run_id, page, group=group, minimum=minimum, section=section, review=review,
         sort=sort)
+    return {"items": items, "total": total, **page.model_dump()}
+
+
+@router.get("/similarity/summary", response_model=FoundSummary)
+def found_summary(user: Teacher, db: Db):
+    return service.found_summary(db, user)
+
+
+@router.get("/similarity/pairs", response_model=Page[FoundPair])
+def found_pairs(
+    user: Teacher, db: Db, page: Paging, course_id: OptionalId = None,
+    assignment_id: OptionalId = None, level: FoundLevel | None = None,
+):
+    items, total = service.found_pairs(
+        db, user, page, course_id=course_id, assignment_id=assignment_id, level=level)
     return {"items": items, "total": total, **page.model_dump()}
 
 

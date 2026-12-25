@@ -9,10 +9,10 @@ test('teacher reads a report, filters it and downloads both files', async ({ pag
   await expect(page.getByLabel('งาน', { exact: true })).toHaveValue('7')
   await settled(page)
   const filter = page.getByLabel('การส่ง', { exact: true })
-  await expect(filter).toContainText('ส่งแล้ว 5')
+  await expect(filter).toContainText('ส่งแล้ว (5 คน)')
   await expect(page.locator('table.rows tbody tr')).toHaveCount(5)
   await filter.selectOption('late')
-  await expect(page.getByText('ไม่มีผู้เรียนในรายการนี้')).toBeVisible()
+  await expect(page.getByText('ไม่มีนักศึกษาในรายการนี้')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'ความคล้ายของโค้ด' })).toBeVisible()
 
   for (const [name, end, magic] of [['Excel', 'xlsx', 'PK'], ['PDF', 'pdf', '%PDF']]) {

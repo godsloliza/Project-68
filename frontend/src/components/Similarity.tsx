@@ -17,11 +17,11 @@ export function RunBadge({ run }: { run: Run }) {
   if (run.status === 'failed') return <Badge tone="warn" icon="bi-tools">ไม่สำเร็จ</Badge>
   if (run.status === 'queued') return <Badge tone="wait" icon="bi-hourglass">รอวิเคราะห์</Badge>
   if (run.status === 'running') return <Badge tone="wait" icon="bi-arrow-repeat">กำลังวิเคราะห์</Badge>
-  return run.outdated ? <Badge tone="warn" icon="bi-clock-history">ไม่ล่าสุด</Badge> : <Badge tone="good" icon="bi-check-circle">ล่าสุด</Badge>
+  return run.outdated ? <Badge tone="warn" icon="bi-clock-history">ควรวิเคราะห์ใหม่</Badge> : <Badge tone="good" icon="bi-check-circle">ล่าสุด</Badge>
 }
 
 export function LevelBadge({ level }: { level: Level | null }) {
-  if (level === null) return <Badge icon="bi-question-circle">ยังไม่มีระดับ</Badge>
+  if (level === null) return <Badge icon="bi-question-circle">ยังไม่จัดระดับ</Badge>
   const { name, tone, icon } = LEVELS[level]
   return <Badge tone={tone} icon={icon}>{name}</Badge>
 }
@@ -106,7 +106,7 @@ export function Similarity({ assignmentId }: { assignmentId: number }) {
                   {run.status === 'done' ? <Link to={`/similarity/${run.id}`}>ผลวันที่ {dateTime(run.finished_at!)}</Link> : <span>{run.status === 'failed' ? `วิเคราะห์ไม่สำเร็จ ${dateTime(run.finished_at!)}` : `เริ่มเมื่อ ${dateTime(run.created_at)}`}</span>}
                   <small>
                     <span>{run.automatic ? 'ระบบเริ่มเองหลังปิดรับ' : `เริ่มโดย ${run.created_by?.full_name}`}</span>
-                    {run.notable !== null && <span>{run.notable ? `ควรดู ${run.notable} คู่` : NOTHING_FOUND}</span>}
+                    {run.notable !== null && <span>{run.notable ? `ควรเปิดดู ${run.notable} คู่` : NOTHING_FOUND}</span>}
                     {run.error && <span className="problem">{RUN_ERRORS[run.error] ?? RUN_ERRORS.system}</span>}
                   </small>
                 </div>

@@ -12,7 +12,7 @@ import { ErrorState, Loading } from './States'
 
 const unfinished = (trial?: Trial | null) => !!trial && !['done', 'failed'].includes(trial.check.status)
 
-/** ผู้สอนรันเฉลยกับ test case ของงาน เพื่อพบ test case ที่ผิดก่อนนักศึกษา */
+/** ผู้สอนรันเฉลยกับชุดทดสอบของงาน เพื่อพบชุดทดสอบที่ผิดก่อนนักศึกษา */
 export function TrialRun({ assignment, cases }: { assignment: Assignment; cases: TestCase[] }) {
   const user = useUser()
   const path = `/assignments/${assignment.id}/trial`
@@ -21,7 +21,7 @@ export function TrialRun({ assignment, cases }: { assignment: Assignment; cases:
   const [problem, setProblem] = useState<string>()
   const waiting = unfinished(trial)
   usePoll(waiting, reload)
-  useEffect(reload, [cases, reload]) // แก้ test case แล้วผลเดิมอาจไม่ล่าสุด
+  useEffect(reload, [cases, reload]) // แก้ชุดทดสอบแล้วผลเดิมอาจไม่ล่าสุด
 
   async function run(language: Language, files: File[]) {
     const body = new FormData()
@@ -42,8 +42,8 @@ export function TrialRun({ assignment, cases }: { assignment: Assignment; cases:
   return (
     <section className="block" data-aos="fade-up" aria-labelledby="trial-title">
       <h2 id="trial-title">ทดลองรันด้วยเฉลย</h2>
-      <p>เฉลยควรผ่านทุกชุด ถ้าไม่ผ่านแปลว่า test case หรือขีดจำกัดเวลาอาจผิด การทดลองไม่นับเป็นการส่งและนักศึกษาไม่เห็น</p>
-      {cases.length === 0 ? <p className="problem">เพิ่ม test case อย่างน้อยหนึ่งชุดก่อน</p> : (
+      <p>เฉลยควรผ่านทุกชุด ถ้าไม่ผ่านแปลว่าชุดทดสอบหรือขีดจำกัดเวลาอาจผิด การทดลองไม่นับเป็นการส่งและนักศึกษาไม่เห็น</p>
+      {cases.length === 0 ? <p className="problem">เพิ่มชุดทดสอบอย่างน้อยหนึ่งชุดก่อน</p> : (
           <>
             {problem && <div className="alert alert-danger" role="alert">{problem}</div>}
             <SourceInput languages={assignment.allowed_languages} draftKey={`oj:draft:${user.id}:trial-${assignment.id}`} submitLabel="ทดลองรัน" secondary busy={busy || waiting} onReady={run} />
@@ -54,7 +54,7 @@ export function TrialRun({ assignment, cases }: { assignment: Assignment; cases:
           <div className="case-head trial-head">
             <h3>ผลทดลองล่าสุด</h3>
             {!waiting && <ResultBadge status={trial.check.status === 'failed' ? 'system_error' : trial.check.verdict!} />}
-            {trial.check.outdated && !waiting && <Badge tone="warn" icon="bi-arrow-repeat">test case เปลี่ยนหลังทดลอง</Badge>}
+            {trial.check.outdated && !waiting && <Badge tone="warn" icon="bi-arrow-repeat">ชุดทดสอบเปลี่ยนหลังทดลอง</Badge>}
             <span>{LANGUAGES[trial.language].name}</span>
             <span>{dateTimeSeconds(trial.created_at)}</span>
           </div>

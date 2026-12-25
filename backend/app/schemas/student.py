@@ -6,6 +6,16 @@ from app.schemas.report import MyResult, WorkTotals
 from app.schemas.similarity import Level, MemberOut, Review
 
 
+class StudentRow(BaseModel):
+    """นักศึกษาหนึ่งคนในรายชื่อ นับจากการส่งครั้งล่าสุดของแต่ละงาน"""
+
+    student: StudentOut
+    expected: int  # งานที่เปิดให้แล้ว
+    submitted: int
+    passed: int
+    average_percent: float | None
+
+
 class StudentSection(BaseModel):
     id: int
     name: str

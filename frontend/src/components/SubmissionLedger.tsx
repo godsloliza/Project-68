@@ -43,7 +43,7 @@ export function SubmissionLedger({ items, showStudent, sameAssignment, current }
               {item.is_late && <LateBadge />}
               <ResultBadge status={item.status} />
             </div>
-            {item.score !== null && <small><b>{points(item.score)}</b> จาก {item.max_score}{item.outdated && ' ผลไม่ล่าสุด'}</small>}
+            {item.score !== null && <small><b>{points(item.score)}</b> จาก {item.max_score}{item.outdated && ' (เกณฑ์เดิม)'}</small>}
           </div>
         </li>
       ))}

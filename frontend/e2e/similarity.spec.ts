@@ -7,7 +7,7 @@ test('teacher ranks pairs, compares code and records a decision', async ({ page 
   await page.getByRole('link', { name: 'ความคล้ายของโค้ด' }).click()
   await page.getByRole('link', { name: /^ผลวันที่/ }).first().click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText('ความคล้ายของโค้ด Python')
-  await expect(page.getByText('token อ่านได้บางส่วน, โครงสร้าง อ่านได้ครบ')).toBeVisible()
+  await expect(page.getByText('ลำดับคำสั่ง อ่านได้บางส่วน, โครงสร้าง อ่านได้ครบ')).toBeVisible()
 
   // หน้าแรกแสดงเฉพาะคู่ที่ควรดู พร้อมระดับ
   const rows = page.locator('tbody tr')

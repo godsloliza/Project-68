@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 from app.models import (
     Assignment,
     BaseFile,
+    Course,
     Schedule,
     Section,
     SimilarityResult,
@@ -42,6 +43,9 @@ from app.schemas.course import PersonOut, StudentOut
 from app.schemas.report import SimilarityTotals
 from app.schemas.similarity import (
     ClusterOut,
+    FoundIn,
+    FoundPair,
+    FoundSummary,
     LanguageOut,
     MatchOut,
     MemberOut,
@@ -320,13 +324,7 @@ def totals(
     db: Session, user: User, assignment_id: int | None = None, section_id: int | None = None
 ) -> SimilarityTotals:
     """สรุปจากผลล่าสุดของแต่ละงานและภาษา เฉพาะคู่ที่ผู้ใช้เห็นได้"""
-    runs = latest_runs()
-    if assignment_id:
-        runs = runs.where(SimilarityRun.assignment_id == assignment_id)
-    elif user.role != "admin":
-        runs = runs.where(SimilarityRun.assignment_id.in_(
-            select(Schedule.assignment_id)
-            .where(Schedule.section_id.in_(visible_section_ids(user)))))
+    runs = _shown_runs(user, assignment_id)
     first, second = aliased(Submission), aliased(Submission)
     high = and_(~SimilarityResult.is_short, _at_least(HIGH_PERCENT))
     stmt = (
@@ -347,6 +345,89 @@ def totals(
         runs=db.scalar(select(func.count()).select_from(runs.subquery())) or 0,
         high_percent=HIGH_PERCENT, pairs=pairs, identical=identical,
         unreviewed=unreviewed, suspected=suspected, notable=worth_a_look)
+
+
+def _shown_runs(user: User, assignment_id: int | None = None) -> Select[Any]:
+    runs = latest_runs()
+    if assignment_id:
+        return runs.where(SimilarityRun.assignment_id == assignment_id)
+    if user.role == "admin":
+        return runs
+    return runs.where(SimilarityRun.assignment_id.in_(
+        select(Schedule.assignment_id)
+        .where(Schedule.section_id.in_(visible_section_ids(user)))))
+
+
+# ---------- ทุกงานรวมกัน ----------
+
+def _found(user: User) -> Select[Any]:
+    """ฐานของหน้ารวม ใช้ผลและเงื่อนไขชุดเดียวกับ totals ยอดบนการ์ดจึงเท่ากับรายการเสมอ"""
+    first, second = aliased(Submission), aliased(Submission)
+    return (
+        select(SimilarityResult, SimilarityRun).select_from(SimilarityResult)
+        .join(SimilarityRun, SimilarityRun.id == SimilarityResult.run_id)
+        .join(Assignment, Assignment.id == SimilarityRun.assignment_id)
+        .join(Course, Course.id == Assignment.course_id)
+        .join(first, first.id == SimilarityResult.first_id)
+        .join(second, second.id == SimilarityResult.second_id)
+        .where(SimilarityRun.id.in_(_shown_runs(user)), _in_sections(user, first, second))
+    )
+
+
+def _in_level(level: str) -> ColumnElement[bool]:
+    if level == "unrated":
+        return and_(SimilarityResult.level.is_(None), notable())
+    return SimilarityResult.level == level
+
+
+def found_summary(db: Session, user: User) -> FoundSummary:
+    names = ("check", "some", "unrated", "basic", "none")
+    rows = db.execute(
+        _found(user).with_only_columns(
+            Assignment.id, Assignment.title, Course.id, Course.code, Course.name,
+            *(func.count().filter(_in_level(name)) for name in names))
+        .group_by(Assignment.id, Course.id).order_by(Course.code, Assignment.title, Assignment.id))
+    return FoundSummary(
+        runs=db.scalar(select(func.count()).select_from(_shown_runs(user).subquery())) or 0,
+        high_percent=HIGH_PERCENT,
+        assignments=[
+            FoundIn(assignment_id=key, title=title, course_id=course, course_code=code,
+                    course_name=name, levels=dict(zip(names, counts, strict=True)))
+            for key, title, course, code, name, *counts in rows])
+
+
+def found_pairs(
+    db: Session, user: User, page: PageParams, *, course_id: int | None = None,
+    assignment_id: int | None = None, level: str | None = None,
+) -> tuple[list[FoundPair], int]:
+    """ไม่ระบุระดับคือคู่ที่ควรเปิดดูทั้งหมด"""
+    stmt = _found(user).where(_in_level(level) if level else notable())
+    if course_id:
+        stmt = stmt.where(Course.id == course_id)
+    if assignment_id:
+        stmt = stmt.where(Assignment.id == assignment_id)
+    total = db.scalar(select(func.count()).select_from(
+        stmt.with_only_columns(SimilarityResult.id).subquery())) or 0
+    rows = db.execute(
+        stmt.options(
+            joinedload(SimilarityRun.assignment).joinedload(Assignment.course),
+            *(joinedload(side).joinedload(part)
+              for side in (SimilarityResult.first, SimilarityResult.second)
+              for part in (Submission.user, Submission.section)))
+        .order_by(
+            by_level(),
+            func.greatest(SimilarityResult.average, SimilarityResult.structure)
+            .desc().nulls_last(), SimilarityResult.id)
+        .limit(page.limit).offset(page.offset))
+    viewer = Viewer.of(db, user)
+    return [
+        FoundPair(
+            **pair_out(pair, viewer).model_dump(), language=run.language,
+            assignment_id=run.assignment_id, assignment_title=run.assignment.title,
+            course_code=run.assignment.course.code, course_name=run.assignment.course.name,
+            signals=_signals(pair))
+        for pair, run in rows
+    ], total
 
 
 def run_detail(db: Session, user: User, run_id: int) -> RunDetailOut:
@@ -467,6 +548,12 @@ def get_pair(db: Session, user: User, pair_id: int) -> SimilarityResult:
     return pair
 
 
+def _signals(pair: SimilarityResult) -> SignalsOut | None:
+    return pair.signals and SignalsOut(**pair.signals | {"functions": [
+        dict(zip(("first", "first_line", "second", "second_line", "percent"), row, strict=True))
+        for row in pair.signals["functions"]]})
+
+
 def pair_detail(db: Session, user: User, pair_id: int) -> PairDetailOut:
     db.expire_all()
     pair = get_pair(db, user, pair_id)
@@ -483,11 +570,8 @@ def pair_detail(db: Session, user: User, pair_id: int) -> PairDetailOut:
             files=[SideFile(id=file.id, path=file.path, content=read_file(file).content)
                    for file in shown])
 
-    found = pair.signals and SignalsOut(**pair.signals | {"functions": [
-        dict(zip(("first", "first_line", "second", "second_line", "percent"), row, strict=True))
-        for row in pair.signals["functions"]]})
     return PairDetailOut(
-        signals=found,
+        signals=_signals(pair),
         **pair_out(pair, viewer).model_dump(exclude={"first", "second"}),
         run=_run_out(run, candidates(db, run.assignment_id), base_files(db, run.assignment_id)),
         assignment_title=run.assignment.title,

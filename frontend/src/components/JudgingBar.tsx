@@ -31,7 +31,7 @@ export function JudgingBar({ assignmentId, editing, version, onRecheck }: Props)
 
   const ask = () => confirm({
     title: 'ตรวจซ้ำทั้งหมด?',
-    text: `ตรวจการส่งครั้งล่าสุดของนักศึกษา ${latest} คนในกลุ่มที่คุณดูแลด้วย test case และเกณฑ์ปัจจุบัน คะแนนที่ผู้สอนแก้ไว้จะไม่เปลี่ยน`,
+    text: `ตรวจการส่งครั้งล่าสุดของนักศึกษา ${latest} คนในกลุ่มที่คุณดูแลด้วยชุดทดสอบและเกณฑ์ปัจจุบัน คะแนนที่อาจารย์แก้ไว้จะไม่เปลี่ยน`,
     action: 'ตรวจซ้ำ',
     run: recheck,
   })
@@ -42,11 +42,11 @@ export function JudgingBar({ assignmentId, editing, version, onRecheck }: Props)
       {data.waiting > 0 && <JudgeOffline />}
       {data.outdated > 0 ? (
         <div className="note warn mb-4 with-action">
-          <p><b>ผลของ {data.outdated} คนไม่ล่าสุด</b> มีการแก้ test case เกณฑ์คะแนน หรือขีดจำกัดหลังจากตรวจไปแล้ว</p>
+          <p><b>ผลของ {data.outdated} คนมาจากเกณฑ์เดิม</b> มีการแก้ชุดทดสอบ เกณฑ์คะแนน หรือขีดจำกัดหลังจากตรวจไปแล้ว</p>
           {button}
         </div>
       ) : editing ? (
-        <div className="note warn mb-4"><p><b>มีผู้ส่งงานนี้แล้ว {data.latest} คน</b> ถ้าแก้ test case เกณฑ์คะแนน หรือขีดจำกัด คะแนนเดิมจะไม่เปลี่ยนจนกว่าคุณจะสั่งตรวจซ้ำ</p></div>
+        <div className="note warn mb-4"><p><b>มีผู้ส่งงานนี้แล้ว {data.latest} คน</b> ถ้าแก้ชุดทดสอบ เกณฑ์คะแนน หรือขีดจำกัด คะแนนเดิมจะไม่เปลี่ยนจนกว่าคุณจะสั่งตรวจซ้ำ</p></div>
       ) : (
         <div className="judging mb-4">
           <p role="status">{summary(data)}</p>

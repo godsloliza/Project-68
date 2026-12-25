@@ -24,6 +24,7 @@ import { dateTime, timeLeft } from '../time'
 import { useApi } from '../useApi'
 import { useNow } from '../useNow'
 import { usePoll } from '../usePoll'
+import { courseTitle } from '../course'
 
 export function AssignmentDetail() {
   const { id } = useParams()
@@ -36,7 +37,7 @@ export function AssignmentDetail() {
 
 const crumbs = (assignment: Assignment, course: string) => [
   { to: '/assignments', label: 'งาน' },
-  { to: course, label: `${assignment.course_code} ${assignment.course_name}` },
+  { to: course, label: courseTitle(assignment.course_code, assignment.course_name) },
 ]
 
 function Limits({ assignment }: { assignment: Assignment }) {
@@ -121,7 +122,7 @@ function StudentView({ assignment }: { assignment: Assignment }) {
 
 // ---------- ผู้สอน ----------
 
-const TABS = [['', 'นักศึกษา'], ['problem', 'โจทย์และ test case'], ['schedule', 'กำหนดเวลา'], ['similarity', 'ความคล้ายของโค้ด']]
+const TABS = [['', 'นักศึกษา'], ['problem', 'โจทย์และชุดทดสอบ'], ['schedule', 'กำหนดเวลา'], ['similarity', 'ความคล้ายของโค้ด']]
 
 function StaffView({ assignment, reload }: { assignment: Assignment; reload: () => void }) {
   const [params] = useSearchParams()
@@ -151,7 +152,7 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
 
   const askRemove = () => confirm({
     title: 'ลบงานนี้ถาวร?',
-    text: 'โจทย์ test case กำหนดเวลา โค้ดตั้งต้น และไฟล์รายงานของงานนี้จะหายไปและกู้คืนไม่ได้ ถ้ามีคนส่งแล้วระบบจะไม่ลบ ให้ปิดงานแทน',
+    text: 'โจทย์ ชุดทดสอบ กำหนดเวลา โค้ดตั้งต้น และไฟล์รายงานของงานนี้จะหายไปและกู้คืนไม่ได้ ถ้ามีคนส่งแล้วระบบจะไม่ลบ ให้ปิดงานแทน',
     action: 'ลบถาวร',
     danger: true,
     run: async () => {
@@ -199,7 +200,7 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
               <dl className="facts">
                 <Limits assignment={assignment} />
                 <dt>ส่งช้า</dt><dd>หัก {assignment.late_penalty_percent}%</dd>
-                {!assignment.rubric && <><dt>วิธีคิดคะแนน</dt><dd>จาก test case อย่างเดียว</dd></>}
+                {!assignment.rubric && <><dt>วิธีคิดคะแนน</dt><dd>จากชุดทดสอบอย่างเดียว</dd></>}
               </dl>
             </section>
             {assignment.rubric && <RubricCard rubric={assignment.rubric} />}
@@ -234,7 +235,7 @@ function Roster({ assignment, schedules, version }: { assignment: Assignment; sc
           {schedules.filter((item) => item.opens_at).map((item) => <option key={item.section_id} value={item.section_id}>กลุ่ม {item.section_name}</option>)}
         </select>
         <select className="form-select" aria-label="สถานะการส่ง" value={submitted} onChange={(event) => setSubmitted(event.target.value)}>
-          <option value="">ส่งและยังไม่ส่ง</option>
+          <option value="">ทุกคน</option>
           <option value="true">ส่งแล้ว</option>
           <option value="false">ยังไม่ส่ง</option>
         </select>

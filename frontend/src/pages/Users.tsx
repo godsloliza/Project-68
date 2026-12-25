@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { confirm, toast } from '../alerts'
 import { api, type Role, type TemporaryPassword, type User } from '../api'
@@ -13,6 +13,7 @@ import { PagedList } from '../components/PagedList'
 import { SearchBox } from '../components/SearchBox'
 import { SortHeader } from '../components/SortHeader'
 import { EmptyState } from '../components/States'
+import { useFilters } from '../useFilters'
 
 const ROLE_OPTIONS = Object.entries(ROLE_NAMES).map(([value, label]) => (
   <option key={value} value={value}>{label}</option>
@@ -21,9 +22,9 @@ const ROLE_OPTIONS = Object.entries(ROLE_NAMES).map(([value, label]) => (
 export function Users() {
   const me = useUser()
   const { setUser } = useAuth()
-  const [search, setSearch] = useState('')
-  const [role, setRole] = useState('')
-  const [status, setStatus] = useState('')
+  const { get, set } = useFilters()
+  const [role, status, search] = [get('role'), get('status'), get('q')]
+  const setSearch = useCallback((q: string) => set({ q }), [set])
   const [sort, setSort] = useState('')
   const [version, setVersion] = useState(0)
   const [creating, setCreating] = useState(false)
@@ -116,18 +117,18 @@ export function Users() {
         }
       />
       <div className="filter">
-        <SearchBox label="ค้นหาชื่อ อีเมล หรือรหัสนักศึกษา" onSearch={setSearch} />
-        <select className="form-select" aria-label="สิทธิ์" value={role} onChange={(event) => setRole(event.target.value)}>
+        <SearchBox label="ค้นหาชื่อ อีเมล หรือรหัสนักศึกษา" onSearch={setSearch} initial={search} />
+        <select className="form-select" aria-label="สิทธิ์" value={role} onChange={(event) => set({ role: event.target.value })}>
           <option value="">ทุกสิทธิ์</option>
           {ROLE_OPTIONS}
         </select>
-        <select className="form-select" aria-label="สถานะ" value={status} onChange={(event) => setStatus(event.target.value)}>
+        <select className="form-select" aria-label="สถานะ" value={status} onChange={(event) => set({ status: event.target.value })}>
           <option value="">ทุกสถานะ</option>
           <option value="active">ใช้งานได้</option>
           <option value="disabled">ปิดใช้งาน</option>
         </select>
       </div>
-      <PagedList<User> key={path} path={path} version={version} empty={<EmptyState art="search" title="ไม่พบผู้ใช้ที่ตรงกับตัวกรองนี้">ลองลดตัวกรอง หรือค้นหาด้วยอีเมล</EmptyState>}>
+      <PagedList<User> key={path} path={path} unit="บัญชี" version={version} empty={<EmptyState art="search" title="ไม่พบผู้ใช้ที่ตรงกับตัวกรองนี้">ลองลดตัวกรอง หรือค้นหาด้วยอีเมล</EmptyState>}>
           {(users) => (
             <div className="sheet"><table className="rows">
               <thead>

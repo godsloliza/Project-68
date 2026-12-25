@@ -14,6 +14,7 @@ import { SearchBox } from '../components/SearchBox'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { courseBody } from '../courseBody'
 import { useApi } from '../useApi'
+import { courseTitle } from '../course'
 
 export function SectionDetail() {
   const { id } = useParams()
@@ -72,7 +73,7 @@ export function SectionDetail() {
         description={`ภาคเรียน ${section.term} ผู้สอน ${section.teacher.full_name}`}
         crumbs={[
           { to: '/courses', label: 'รายวิชา' },
-          { to: `/courses/${section.course_id}`, label: `${section.course_code} ${section.course_name}` },
+          { to: `/courses/${section.course_id}`, label: courseTitle(section.course_code, section.course_name) },
         ]}
         actions={
           <>

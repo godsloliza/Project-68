@@ -51,18 +51,18 @@ export function TestCases({ assignmentId, cases, canEdit, onChanged }: Props) {
     }
     if (editing === 'new') await api(path, { method: 'POST', body })
     else await api(`/test-cases/${editing!.id}`, { method: 'PUT', body })
-    toast('บันทึก test case แล้ว')
+    toast('บันทึกชุดทดสอบแล้ว')
     onChanged()
   }
 
   const remove = (item: TestCase, position: number) => confirm({
-    title: `ลบ test case ชุดที่ ${position}?`,
+    title: `ลบชุดทดสอบที่ ${position}?`,
     text: 'ข้อมูลเข้าและผลลัพธ์ของชุดนี้จะหายไปถาวร',
     action: 'ลบ',
     danger: true,
     run: async () => {
       await api(`/test-cases/${item.id}`, { method: 'DELETE' })
-      toast('ลบ test case แล้ว')
+      toast('ลบชุดทดสอบแล้ว')
       onChanged()
     },
   })
@@ -84,17 +84,17 @@ export function TestCases({ assignmentId, cases, canEdit, onChanged }: Props) {
   return (
     <section className="block" data-aos="fade-up">
       <div className="section-head">
-        <h2>Test case {cases.length > 0 && `${cases.length} ชุด`}</h2>
-        {canEdit && <button type="button" className="btn btn-quiet btn-sm" onClick={() => setEditing('new')}>เพิ่ม test case</button>}
+        <h2>ชุดทดสอบ{cases.length > 0 && ` (${cases.length} ชุด)`}</h2>
+        {canEdit && <button type="button" className="btn btn-quiet btn-sm" onClick={() => setEditing('new')}>เพิ่มชุดทดสอบ</button>}
       </div>
       {cases.length === 0 && (
-        <EmptyState title="ยังไม่มี test case">เพิ่มชุดตัวอย่างให้นักศึกษาเห็นรูปแบบข้อมูล และชุดที่ซ่อนไว้สำหรับให้คะแนน</EmptyState>
+        <EmptyState title="ยังไม่มีชุดทดสอบ">เพิ่มชุดที่เปิดเผยให้นักศึกษาเห็นรูปแบบข้อมูล และชุดที่ซ่อนไว้สำหรับให้คะแนน</EmptyState>
       )}
       {cases.map((item, index) => (
-        <m.article className="case" key={item.id} layout="position" layoutDependency={order} aria-label={`Test case ${index + 1}`}>
+        <m.article className="case" key={item.id} layout="position" layoutDependency={order} aria-label={`ชุดทดสอบ ${index + 1}`}>
           <div className="case-head">
             <h3>ชุดที่ {index + 1}</h3>
-            {item.is_hidden ? <Badge icon="bi-eye-slash">ซ่อนจากนักศึกษา</Badge> : <Badge tone="wait" icon="bi-eye">ตัวอย่าง</Badge>}
+            {item.is_hidden ? <Badge icon="bi-eye-slash">ซ่อนจากนักศึกษา</Badge> : <Badge tone="wait" icon="bi-eye">เปิดเผย</Badge>}
             <span>น้ำหนัก {item.weight} จาก {total}</span>
             <span>{COMPARE[item.compare_mode]}{item.tolerance !== null && ` คลาดเคลื่อนได้ ${item.tolerance}`}</span>
             {canEdit && (
@@ -112,7 +112,7 @@ export function TestCases({ assignmentId, cases, canEdit, onChanged }: Props) {
         </m.article>
       ))}
       {editing && (
-        <FormDialog wide title={editing === 'new' ? 'เพิ่ม test case' : 'แก้ไข test case'} submitLabel="บันทึก" onSubmit={save} onClose={() => setEditing(null)}>
+        <FormDialog wide title={editing === 'new' ? 'เพิ่มชุดทดสอบ' : 'แก้ไขชุดทดสอบ'} submitLabel="บันทึก" onSubmit={save} onClose={() => setEditing(null)}>
           <CaseFields item={editing === 'new' ? undefined : editing} />
         </FormDialog>
       )}
@@ -129,7 +129,7 @@ function CaseFields({ item }: { item?: TestCase }) {
   const [input, setInput] = useState(item?.input_data ?? '')
   const [output, setOutput] = useState(item?.expected_output ?? '')
   const doubt = CODE.test(input)
-    ? 'ข้อมูลเข้าดูเหมือนโค้ด ช่องนี้ใส่เฉพาะสิ่งที่พิมพ์ให้โปรแกรม เช่น 3 4 ถ้าจะลองโค้ดเฉลย ให้ใช้ "ทดลองรันด้วยเฉลย" ด้านล่างรายการ test case'
+    ? 'ข้อมูลเข้าดูเหมือนโค้ด ช่องนี้ใส่เฉพาะสิ่งที่พิมพ์ให้โปรแกรม เช่น 3 4 ถ้าจะลองโค้ดเฉลย ให้ใช้ "ทดลองรันด้วยเฉลย" ด้านล่างรายการชุดทดสอบ'
     : LABELS.test(output) || LABELS.test(input)
       ? 'มีชื่อช่องปนอยู่ในข้อมูล ผลลัพธ์ที่ถูกต้องใส่เฉพาะสิ่งที่โปรแกรมต้องพิมพ์ เช่น 7'
       : ''
@@ -143,8 +143,8 @@ function CaseFields({ item }: { item?: TestCase }) {
       <div role="status">{doubt && <div className="note warn mb-3"><p>{doubt} ถ้าตั้งใจใส่แบบนี้ บันทึกได้ตามปกติ</p></div>}</div>
       <div className="field-row">
         <Select label="ให้นักศึกษาเห็นหรือไม่" name="visibility" defaultValue={item?.is_hidden ? 'hidden' : 'sample'}>
-          <option value="sample">เห็นเป็นตัวอย่าง</option>
-          <option value="hidden">ซ่อนไว้</option>
+          <option value="sample">เปิดเผย นักศึกษาเห็นเป็นตัวอย่าง</option>
+          <option value="hidden">ซ่อน นักศึกษาไม่เห็นข้อมูล</option>
         </Select>
         <Field label="น้ำหนักคะแนน" name="weight" type="number" min={0} max={100} defaultValue={item?.weight ?? 1} required />
       </div>

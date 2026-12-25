@@ -167,7 +167,7 @@ def test_publishing_needs_a_test_case_and_a_schedule(world):
     def publish():
         return world.owner.patch(f"{path}/status", json={"status": "published"})
 
-    assert "test case" in publish().json()["detail"]
+    assert "ชุดทดสอบ" in publish().json()["detail"]
     case = world.owner.post(f"{path}/test-cases", json=CASE).json()
     assert "กำหนดเวลา" in publish().json()["detail"]
     assert world.owner.patch(f"{path}/status", json={"status": "closed"}).status_code == 409
@@ -221,7 +221,7 @@ def test_lists_filter_by_state_and_put_the_nearest_deadline_first(world):
     assert ids(world.owner, course_id=9999) == []
     stats = world.sa.get("/api/dashboard").json()["stats"]
     idle = {"waiting": 0, "failed": 0, "outdated": 0}
-    assert stats == idle | {"courses": 1, "assignments": 4, "todo": 3, "submitted": 0}
+    assert stats == idle | {"courses": 1, "assignments": 4, "todo": 3, "missed": 1, "submitted": 0}
     stats = world.owner.get("/api/dashboard").json()["stats"]
     assert stats == idle | {"courses": 1, "assignments": 5, "students": 1, "drafts": 1}
     stats = world.admin.get("/api/dashboard").json()["stats"]

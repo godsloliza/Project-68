@@ -22,7 +22,8 @@ from worker.sandbox import MB, Sandbox, SandboxError, pack
 PDF_SECONDS = 60.0
 PDF_MEMORY_MB = 512
 
-STATES = {"on_time": "ส่งแล้ว", "late": "ส่งช้า", "missing": "ไม่ได้ส่ง", "not_yet": "ยังไม่ส่ง"}
+STATES = {"on_time": "ส่งตรงเวลา", "late": "ส่งช้า", "missing": "ขาดส่ง",
+          "not_yet": "ยังไม่ถึงกำหนด"}
 VERDICTS = {
     "queued": "รอตรวจ", "accepted": "ผ่านทุกชุด", "wrong_answer": "คำตอบไม่ตรง",
     "compile_error": "คอมไพล์ไม่ผ่าน", "runtime_error": "โปรแกรมหยุดผิดปกติ",
@@ -83,9 +84,9 @@ def _assignment(report: ReportOut, rows: list[ReportRow], sections: list) -> Con
     t = report.totals
     return Content(
         title=f"รายงานคะแนน {report.assignment_title}",
-        about=[f"{report.course_code} {report.course_name}",
+        about=[_course(report.course_code, report.course_name),
                "กลุ่ม " + ", ".join(f"{item.name} ({item.term})" for item in sections)],
-        totals=[*_counts(t, "ผู้เรียน"), ("คะแนนเฉลี่ย", report.average),
+        totals=[*_counts(t, "นักศึกษา"), ("คะแนนเฉลี่ย", report.average),
                 ("คะแนนเต็ม", report.max_score)],
         tables=[
             Table("คะแนนรายคน", [
@@ -98,17 +99,17 @@ def _assignment(report: ReportOut, rows: list[ReportRow], sections: list) -> Con
                 LANGUAGES.get(row.language), VERDICTS.get(row.status), row.score,
             ] for row in rows]),
             *_components(report, rows),
-            Table("ผลของแต่ละ test case", [
+            Table("ผลของแต่ละชุดทดสอบ", [
                 Column("ชุดที่", 10, True), Column("ชนิด", 14), Column("น้ำหนัก", 10, True),
                 Column("ผ่าน (คน)", 12, True), Column("ตรวจแล้ว (คน)", 14, True),
                 Column("ผ่าน (%)", 12, True),
             ], [[
-                case.position, "ซ่อน" if case.is_hidden else "ตัวอย่าง", case.weight, case.passed,
+                case.position, "ซ่อน" if case.is_hidden else "เปิดเผย", case.weight, case.passed,
                 case.total, round(case.passed * 100 / case.total, 1) if case.total else None,
             ] for case in report.cases], bar=5, full=100),
             Table("การกระจายของคะแนน", [
                 Column("ช่วงคะแนน (% ของคะแนนเต็ม)", 28), Column("จำนวนคน", 12, True),
-            ], [[f"{n * 10} ถึง {n * 10 + 10}" if n == 9 else f"{n * 10} ถึงน้อยกว่า {n * 10 + 10}",
+            ], [[f"{n * 10}–{100 if n == 9 else n * 10 + 9}",
                  count] for n, count in enumerate(report.distribution)], bar=1),
             _similarity(report.similarity),
         ],
@@ -145,10 +146,10 @@ def _similarity(item: SimilarityTotals) -> Table:
     if not item.runs:
         return Table("ความคล้าย", columns, [["ยังไม่ได้วิเคราะห์", None]])
     return Table("ความคล้าย", columns, [
-        [f"คล้ายกันตั้งแต่ {item.high_percent}% (token หรือโครงสร้าง)", item.pairs],
-        ["ในจำนวนนี้ยังไม่ได้พิจารณา", item.unreviewed],
-        ["ไฟล์ตรงกันทั้งหมด", item.identical],
-        ["ผู้สอนเห็นว่าควรคุยเพิ่มเติม", item.suspected],
+        [f"คล้ายกันตั้งแต่ {item.high_percent}% (ลำดับคำสั่งหรือโครงสร้าง)", item.pairs],
+        ["ในจำนวนนี้ อาจารย์ยังไม่พิจารณา", item.unreviewed],
+        ["ไฟล์เหมือนกันทุกตัวอักษร", item.identical],
+        ["อาจารย์เห็นว่าควรคุยเพิ่มเติม", item.suspected],
     ])
 
 
@@ -172,12 +173,18 @@ def _mine(db: Session, item: ReportExport) -> Content:
 
 def _counts(t: WorkTotals, everything: str) -> list[tuple[str, Value]]:
     return [(everything, t.expected), ("ส่งแล้ว", t.submitted), ("ส่งช้า", t.late),
-            ("ไม่ได้ส่ง", t.missing), ("ยังไม่ส่ง", t.not_yet), ("ผ่านทุกชุด", t.passed),
-            ("ยังไม่ผ่าน", t.failed), ("รอตรวจ", t.waiting)]
+            ("ขาดส่ง (เลยกำหนด)", t.missing),
+            ("ยังไม่ส่ง (ยังไม่ถึงกำหนด)", t.not_yet), ("ผ่านทุกชุดทดสอบ", t.passed),
+            ("ยังไม่ผ่านทุกชุด", t.failed), ("รอตรวจ", t.waiting)]
 
 
 def _local(value: datetime | None) -> datetime | None:
     return value and value.astimezone(THAI_TIME).replace(tzinfo=None, microsecond=0)
+
+
+def _course(code: str, name: str) -> str:
+    """ข้อมูลตัวอย่างขึ้นต้นทั้งรหัสและชื่อด้วยคำเดียวกัน แสดงคำนั้นครั้งเดียว"""
+    return f"{code} {name.removeprefix(code.split(' ')[0] + ': ')}"
 
 
 # ---------- เขียนไฟล์ ----------

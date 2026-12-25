@@ -101,15 +101,32 @@ def _work(
     )
 
 
+def _outcomes(c: Any) -> dict[str, Any]:
+    """เงื่อนไขเดียวกันทั้งตอนนับและตอนแสดงรายการ"""
+    return {
+        "submitted": c.submission_id.is_not(None),
+        "late": c.state == "late",
+        "passed": c.status == "accepted",
+        "failed": c.status.not_in(("accepted", *UNCHECKED)),
+    }
+
+
+def submission_ids(user: User, outcome: str) -> Select[Any]:
+    """การส่งครั้งล่าสุดที่นับอยู่ในยอดหนึ่งของ WorkTotals"""
+    work = _work(user)
+    return select(work.c.submission_id).where(_outcomes(work.c)[outcome])
+
+
 def _totals(db: Session, work: Any) -> WorkTotals:
     c = work.c
+    outcomes = _outcomes(c)
     row = db.execute(select(
         func.count().label("expected"),
         func.count(c.submission_id).label("submitted"),
         *(func.count().filter(c.state == state).label(state)
           for state in ("late", "missing", "not_yet")),
-        func.count().filter(c.status == "accepted").label("passed"),
-        func.count().filter(c.status.not_in(("accepted", *UNCHECKED))).label("failed"),
+        func.count().filter(outcomes["passed"]).label("passed"),
+        func.count().filter(outcomes["failed"]).label("failed"),
         func.count().filter(c.status.in_(UNCHECKED)).label("waiting"),
         func.count(c.user_id.distinct()).label("students"),
         func.count(c.user_id.distinct()).filter(c.submission_id.is_not(None))
@@ -122,6 +139,18 @@ def _totals(db: Session, work: Any) -> WorkTotals:
 def work_of(user: User, student_id: int) -> Any:
     """งานของนักศึกษาหนึ่งคนเท่าที่ผู้ดูเห็น"""
     return _work(user, student_id=student_id)
+
+
+def by_student(user: User) -> Any:
+    """ยอดของนักศึกษาแต่ละคนเท่าที่ผู้ดูเห็น"""
+    work = _work(user)
+    c = work.c
+    return (
+        select(c.user_id, func.count().label("expected"),
+               func.count(c.submission_id).label("submitted"),
+               func.count().filter(_outcomes(c)["passed"]).label("passed"),
+               func.round(func.avg(c.score * 100 / c.max_score), 1).label("average_percent"))
+        .group_by(c.user_id).subquery())
 
 
 def work_totals(db: Session, work: Any) -> WorkTotals:

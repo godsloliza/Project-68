@@ -42,7 +42,7 @@ function Form({ values }: { values: Settings }) {
   return (
     <form className="panel narrow" onSubmit={submit}>
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
-      <Field label="ส่งโค้ดได้ไม่เกินกี่ครั้งใน 15 นาที (ต่อคน)" name="submit_limit" type="number" min={5} max={300} required defaultValue={values.submit_limit} help="กันการส่งถี่จนคิวตรวจของคนอื่นช้า รวมการทดลองรันเฉลยของผู้สอน" />
+      <Field label="ส่งโค้ดได้ไม่เกินกี่ครั้งใน 15 นาที (ต่อคน)" name="submit_limit" type="number" min={5} max={300} required defaultValue={values.submit_limit} help="กันการส่งถี่จนคิวตรวจของคนอื่นช้า รวมการทดลองรันเฉลยของอาจารย์" />
       <Field label="เตือนก่อนถึงกำหนดส่งกี่ชั่วโมง" name="reminder_hours" type="number" min={1} max={168} required defaultValue={values.reminder_hours} help="เตือนเฉพาะนักศึกษาที่ยังไม่ส่ง" />
       <Field label="เก็บไฟล์รายงานไว้กี่วัน" name="export_days" type="number" min={1} max={60} required defaultValue={values.export_days} help="มีผลกับไฟล์ที่สร้างหลังจากนี้ ข้อมูลคะแนนไม่ถูกลบ" />
       <div className="form-check mb-4">

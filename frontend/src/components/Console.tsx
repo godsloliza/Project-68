@@ -33,7 +33,12 @@ export function Console({ headline, detail, action, children }: Props) {
 export interface Tile {
   label: string
   value: number | string
+  /** หน่วยของตัวเลข เช่น คน หรือ คู่ */
+  unit?: string
+  /** บอกว่านับอะไร เมื่อชื่อการ์ดบอกไม่หมด */
+  note?: string
   icon: string
+  /** ไปหารายการที่มีจำนวนเท่ากับตัวเลขนี้ ไม่ใส่เมื่อไม่มีรายการให้เปิด */
   to?: string
   /** ต้องสนใจเมื่อมากกว่าศูนย์ */
   alert?: boolean
@@ -43,12 +48,12 @@ export interface Tile {
 export function Tiles({ items, flat }: { items: Tile[]; flat?: boolean }) {
   return (
     <dl className={flat ? 'tiles flat' : 'tiles'}>
-      {items.map(({ label, value, icon, to, alert }) => {
+      {items.map(({ label, value, unit, note, icon, to, alert }) => {
         const shown = typeof value === 'number' ? <Count value={value} /> : value
         return (
           <div key={label} className={alert && value ? 'tile alert-tile' : 'tile'}>
-            <dt><i className={`bi ${icon}`} aria-hidden="true" />{to ? <Link to={to}>{label}</Link> : label}</dt>
-            <dd className={typeof value === 'string' && /^[ก-๙]/.test(value) ? 'words' : undefined}>{shown}</dd>
+            <dt><i className={`bi ${icon}`} aria-hidden="true" />{to ? <Link to={to}>{label}</Link> : label}{to && <i className="bi bi-chevron-right go" aria-hidden="true" />}</dt>
+            <dd className={typeof value === 'string' && /^[ก-๙]/.test(value) ? 'words' : undefined}>{shown}{unit && typeof value === 'number' && <small> {unit}</small>}{note && <small className="note-line">{note}</small>}</dd>
           </div>
         )
       })}

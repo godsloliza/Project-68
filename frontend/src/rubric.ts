@@ -69,7 +69,7 @@ export interface Preview {
 export const DEFAULT_RUBRIC: Rubric = { weights: { tests: 70, compile: 10, structure: 20, quality: 0 }, failed_cap: 30, elements: [] }
 
 export const COMPONENTS: Record<Component, { name: string; help: string; icon: string }> = {
-  tests: { name: 'ผลการทำงานของโปรแกรม', help: 'สัดส่วน test case ที่ผ่าน ตามน้ำหนักของแต่ละชุด', icon: 'bi-play-circle' },
+  tests: { name: 'ผลการทำงานของโปรแกรม', help: 'สัดส่วนชุดทดสอบที่ผ่าน ตามน้ำหนักของแต่ละชุด', icon: 'bi-play-circle' },
   compile: { name: 'ความถูกต้องของโค้ด', help: 'คอมไพล์ผ่าน และทำโจทย์ไปแล้วอย่างน้อยครึ่งหนึ่งจึงได้เต็ม', icon: 'bi-check2-square' },
   structure: { name: 'โครงสร้างและแนวทาง', help: 'มีส่วนที่กำหนด และโครงสร้างใกล้เคียงเฉลย ถ้าผ่านทุกชุดได้เต็มเสมอ', icon: 'bi-diagram-3' },
   quality: { name: 'คุณภาพของโค้ด', help: 'เริ่มจากเต็ม แล้วลด 10% ต่อคำแนะนำหนึ่งข้อ', icon: 'bi-stars' },

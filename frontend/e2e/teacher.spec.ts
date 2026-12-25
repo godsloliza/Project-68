@@ -78,9 +78,9 @@ test('teacher creates an assignment step by step and publishes it', async ({ pag
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('row').filter({ hasText: 'กลุ่ม 02' })).toContainText('18:30')
 
-  await page.getByRole('link', { name: 'ถัดไป: Test case' }).click()
+  await page.getByRole('link', { name: 'ถัดไป: ชุดทดสอบ' }).click()
   for (const [output, visibility] of [['ok', 'sample'], ['ok2', 'hidden']]) {
-    await page.getByRole('button', { name: 'เพิ่ม test case' }).click()
+    await page.getByRole('button', { name: 'เพิ่มชุดทดสอบ' }).click()
     await dialog.getByLabel('ผลลัพธ์ที่ถูกต้อง').fill(output)
     await dialog.getByLabel('ให้นักศึกษาเห็นหรือไม่').selectOption(visibility)
     await dialog.getByRole('button', { name: 'บันทึก' }).click()
@@ -100,10 +100,10 @@ test('teacher creates an assignment step by step and publishes it', async ({ pag
   await expect(trial).toContainText('ok2')
 
   await page.getByRole('link', { name: 'ถัดไป: เกณฑ์คะแนน' }).click()
-  await expect(page.getByRole('radio', { name: /test case อย่างเดียว/ })).toBeChecked()
+  await expect(page.getByRole('radio', { name: /ชุดทดสอบอย่างเดียว/ })).toBeChecked()
   await page.getByRole('link', { name: 'ถัดไป: ตรวจทาน' }).click()
   await expect(page.getByText('เฉลยยังไม่ผ่านทุกชุด')).toBeVisible()
-  await expect(page.getByText('ตัวอย่าง 1 ชุด ซ่อนไว้ 1 ชุด')).toBeVisible()
+  await expect(page.getByText('เปิดเผย 1 ชุด ซ่อน 1 ชุด')).toBeVisible()
   await page.getByRole('button', { name: 'เผยแพร่งาน' }).click()
   await expect(page.getByRole('heading', { name: 'งานจากเบราว์เซอร์' })).toContainText('เผยแพร่แล้ว')
   await expect(page.getByText('ยังไม่มีนักศึกษาที่ได้รับงานนี้')).toBeVisible()
@@ -157,7 +157,7 @@ test('teacher overrides a score, re-checks, and the override stays', async ({ pa
 test('teacher re-checks everyone after the tests changed', async ({ page }) => {
   await login(page, 'demo@example.com')
   await page.goto('/assignments/2')
-  await expect(page.getByText('ผลของ 2 คนไม่ล่าสุด')).toBeVisible()
+  await expect(page.getByText('ผลของ 2 คนมาจากเกณฑ์เดิม')).toBeVisible()
   await page.getByRole('button', { name: 'ตรวจซ้ำทั้งหมด' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'ตรวจซ้ำ' }).click()
   await expect(page.getByText('ตรวจแล้ว 2 จาก 2 คน')).toBeVisible({ timeout: 25_000 })
@@ -167,7 +167,7 @@ test('teacher re-checks everyone after the tests changed', async ({ page }) => {
 test('the test case window explains itself and warns without blocking', async ({ page }) => {
   await login(page, 'demo@example.com')
   await page.goto('/assignments/6/edit?step=cases')
-  await page.getByRole('button', { name: 'เพิ่ม test case' }).click()
+  await page.getByRole('button', { name: 'เพิ่มชุดทดสอบ' }).click()
   const dialog = page.getByRole('dialog')
   const input = dialog.getByLabel('ข้อมูลเข้า')
   const output = dialog.getByLabel('ผลลัพธ์ที่ถูกต้อง')

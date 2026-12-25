@@ -13,6 +13,7 @@ import { PagedList } from '../components/PagedList'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { courseBody } from '../courseBody'
 import { useApi } from '../useApi'
+import { courseTitle } from '../course'
 
 export function CourseDetail() {
   const { id } = useParams()
@@ -49,7 +50,7 @@ export function CourseDetail() {
   return (
     <>
       <PageHeader
-        title={`${course.code} ${course.name}`}
+        title={courseTitle(course.code, course.name)}
         badge={course.is_closed && <ClosedBadge />}
         description={`ผู้รับผิดชอบ ${course.teacher.full_name}`}
         crumbs={[{ to: '/courses', label: 'รายวิชา' }]}

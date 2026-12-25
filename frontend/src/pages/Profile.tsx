@@ -51,7 +51,7 @@ function Picture() {
           {user.avatar && <button type="button" className="btn btn-quiet" onClick={() => setEditing('current')}>ปรับรูปเดิม</button>}
           {user.avatar && <button type="button" className="btn btn-link" onClick={askRemove}>ลบรูป</button>}
         </div>
-        <p className="form-text mb-0">{user.role === 'student' ? 'ผู้สอนของคุณและผู้ดูแลระบบเห็นรูปนี้ เพื่อนร่วมชั้นไม่เห็น' : user.role === 'teacher' ? 'นักศึกษาในวิชาของคุณและผู้ดูแลระบบเห็นรูปนี้' : 'ผู้ดูแลระบบคนอื่นเห็นรูปนี้'}</p>
+        <p className="form-text mb-0">{user.role === 'student' ? 'อาจารย์ของคุณและผู้ดูแลระบบเห็นรูปนี้ เพื่อนร่วมชั้นไม่เห็น' : user.role === 'teacher' ? 'นักศึกษาในวิชาของคุณและผู้ดูแลระบบเห็นรูปนี้' : 'ผู้ดูแลระบบคนอื่นเห็นรูปนี้'}</p>
       </div>
       {editing && <AvatarEditor current={editing === 'current' ? `/api/users/${user.id}/avatar?v=${user.avatar}` : undefined} onSaved={(saved) => { setUser(saved); toast('บันทึกรูปโปรไฟล์แล้ว') }} onClose={() => setEditing(null)} />}
     </section>

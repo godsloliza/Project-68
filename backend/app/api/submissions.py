@@ -1,6 +1,6 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import Annotated, get_args
+from typing import Annotated, Literal, get_args
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse
@@ -15,13 +15,14 @@ from app.schemas.assignment import (
     SubmissionOut,
 )
 from app.schemas.common import MAX_ID, Id, Page
-from app.services import rate_limit, storage, system_settings, uploads
+from app.services import rate_limit, reports, storage, system_settings, uploads
 from app.services import submissions as service
 from app.services.uploads import BadUpload
 
 router = APIRouter(prefix="/api", tags=["submissions"])
 
 SAFE_DOWNLOAD = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"}
+State = Literal["submitted", "late", "passed", "failed", "waiting", "error", "outdated"]
 OptionalId = Annotated[int | None, Query(ge=1, le=MAX_ID)]
 
 
@@ -86,10 +87,14 @@ def submit(
 @router.get("/submissions", response_model=Page[SubmissionOut])
 def list_submissions(
     user: CurrentUser, db: Db, page: Paging,
-    assignment_id: OptionalId = None, user_id: OptionalId = None,
+    assignment_id: OptionalId = None, user_id: OptionalId = None, state: State | None = None,
 ):
+    """state นับเฉพาะครั้งล่าสุดของแต่ละคนในแต่ละงาน ยอดเท่ากับหน้าภาพรวม"""
+    counted = state is not None and state not in service.CHECK_STATES
     items, total = service.list_submissions(
-        db, user, page, assignment_id=assignment_id, user_id=user_id)
+        db, user, page, assignment_id=assignment_id, user_id=user_id,
+        check=None if counted else state,
+        within=reports.submission_ids(user, state) if counted else None)
     return {"items": items, "total": total, **page.model_dump()}
 
 

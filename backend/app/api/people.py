@@ -4,15 +4,23 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from app.api.deps import Admin, CurrentUser, Db, Ip, Teacher
+from app.api.deps import Admin, CurrentUser, Db, Ip, Paging, Teacher
 from app.models import User
-from app.schemas.common import Id
-from app.schemas.student import StudentDetailOut
+from app.schemas.common import Id, Page, Search
+from app.schemas.student import StudentDetailOut, StudentRow
 from app.schemas.user import UserOut
 from app.services import avatars, rate_limit, students
 from app.services.uploads import BadUpload
 
 router = APIRouter(prefix="/api", tags=["people"])
+
+
+@router.get("/students", response_model=Page[StudentRow])
+def list_students(
+    user: Teacher, db: Db, page: Paging, search: Search = "", sent: bool | None = None,
+):
+    items, total = students.listing(db, user, page, search=search, sent=sent)
+    return {"items": items, "total": total, **page.model_dump()}
 
 
 @router.get("/students/{student_id}", response_model=StudentDetailOut)

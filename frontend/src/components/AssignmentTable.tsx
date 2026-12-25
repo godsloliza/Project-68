@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import type { Assignment } from '../api'
 import { dateTime } from '../time'
 import { StatusBadge } from './Badge'
+import { courseTitle } from '../course'
 
 export function Progress({ done, total }: { done: number; total: number }) {
   return (
@@ -30,7 +31,7 @@ export function AssignmentTable({ items }: { items: Assignment[] }) {
             <tr key={item.id}>
               <td data-label="งาน">
                 <Link to={`/assignments/${item.id}`}>{item.title}</Link>
-                <small>{item.course_code} {item.course_name}</small>
+                <small>{courseTitle(item.course_code, item.course_name)}</small>
               </td>
               <td data-label="สถานะ">
                 <StatusBadge status={item.status} />

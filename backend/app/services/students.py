@@ -15,13 +15,49 @@ from app.models import (
     TestResult,
     User,
 )
+from app.schemas.common import PageParams
 from app.schemas.course import StudentOut
-from app.schemas.student import StudentDetailOut, StudentPair, StudentSection, StudentWork
+from app.schemas.student import (
+    StudentDetailOut,
+    StudentPair,
+    StudentRow,
+    StudentSection,
+    StudentWork,
+)
 from app.services import reports, similarity
 from app.services.avatars import is_my_student
 from app.services.courses import Forbidden, NotFound, visible_section_ids
+from app.services.users import matches
 
 PAIRS_SHOWN = 50
+
+
+def listing(
+    db: Session, user: User, page: PageParams, *, search: str = "", sent: bool | None = None,
+) -> tuple[list[StudentRow], int]:
+    """ทุกคนในกลุ่มที่ผู้ดูเห็น คนที่ส่งแล้วนับเหมือน submitters ของหน้าภาพรวม"""
+    if user.role == "student":
+        raise Forbidden
+    work = reports.by_student(user)
+    count = {name: func.coalesce(work.c[name], 0).label(name)
+             for name in ("expected", "submitted", "passed")}
+    stmt = (
+        select(User, *count.values(), work.c.average_percent)
+        .outerjoin(work, work.c.user_id == User.id)
+        .where(User.id.in_(select(Enrollment.user_id).where(
+            Enrollment.section_id.in_(visible_section_ids(user)))))
+    )
+    if word := search.strip():
+        stmt = stmt.where(matches(word))
+    if sent is not None:
+        stmt = stmt.where(count["submitted"] > 0 if sent else count["submitted"] == 0)
+    total = db.scalar(select(func.count()).select_from(
+        stmt.with_only_columns(User.id).subquery())) or 0
+    rows = db.execute(stmt.order_by(User.student_code.nulls_last(), User.id)
+                      .limit(page.limit).offset(page.offset))
+    return [StudentRow(student=StudentOut.model_validate(row.User), expected=row.expected,
+                       submitted=row.submitted, passed=row.passed,
+                       average_percent=row.average_percent) for row in rows], total
 
 
 def detail(db: Session, user: User, student_id: int) -> StudentDetailOut:

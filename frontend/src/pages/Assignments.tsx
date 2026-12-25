@@ -9,9 +9,10 @@ import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { SearchBox } from '../components/SearchBox'
 import { EmptyState } from '../components/States'
+import { courseTitle } from '../course'
 import { useApi } from '../useApi'
 
-const STUDENT_TABS = [['', 'ทั้งหมด'], ['todo', 'ต้องส่ง'], ['submitted', 'ส่งแล้ว'], ['missed', 'ไม่ได้ส่ง']]
+const STUDENT_TABS = [['', 'ทั้งหมด'], ['todo', 'ต้องส่ง'], ['submitted', 'ส่งแล้ว'], ['missed', 'ขาดส่ง']]
 const STAFF_TABS = [['', 'ทั้งหมด'], ['published', 'เผยแพร่แล้ว'], ['draft', 'ฉบับร่าง'], ['closed', 'ปิดแล้ว']]
 
 const loadCourses = (path: string) => apiAll<Course>(path)
@@ -56,7 +57,7 @@ export function Assignments() {
         <SearchBox label="ค้นหาชื่องาน" onSearch={search} initial={get('q')} />
         <select className="form-select" aria-label="รายวิชา" value={course} onChange={(event) => change('course', event.target.value)}>
           <option value="">ทุกวิชา</option>
-          {courses?.map((item) => <option key={item.id} value={item.id}>{item.code} {item.name}</option>)}
+          {courses?.map((item) => <option key={item.id} value={item.id}>{courseTitle(item.code, item.name)}</option>)}
         </select>
         <select className="form-select" aria-label="เรียงตาม" value={get('sort')} onChange={(event) => change('sort', event.target.value)}>
           <option value="">{student ? 'ใกล้กำหนดส่งก่อน' : 'ใหม่ที่สุดก่อน'}</option>

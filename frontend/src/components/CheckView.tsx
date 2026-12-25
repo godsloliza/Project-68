@@ -33,7 +33,7 @@ export function CheckProgress({ check, language }: { check: Check | null; langua
   )
 }
 
-/** ผลคอมไพล์และผลราย test case ข้อความจากโปรแกรมแสดงเป็นตัวอักษรเท่านั้น */
+/** ผลคอมไพล์และผลรายชุดทดสอบ ข้อความจากโปรแกรมแสดงเป็นตัวอักษรเท่านั้น */
 export function CheckResults({ check, timeLimitMs }: { check: Check; timeLimitMs?: number }) {
   const passed = check.results.filter((item) => item.verdict === 'accepted').length
   const broken = check.verdict === 'compile_error'

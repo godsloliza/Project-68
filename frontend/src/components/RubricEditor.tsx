@@ -79,7 +79,7 @@ function Editor({ assignment, data, next, reload, onSaved }: Props & { data: Rub
           <div className="options">
             <label>
               <input type="radio" name="mode" checked={!rubric} onChange={() => { setRubric(null); setError(undefined) }} />
-              <span><b>จาก test case อย่างเดียว</b>คะแนนเท่ากับน้ำหนักของชุดที่ผ่าน โค้ดที่คอมไพล์ไม่ผ่านได้ 0</span>
+              <span><b>จากชุดทดสอบอย่างเดียว</b>คะแนนเท่ากับน้ำหนักของชุดที่ผ่าน โค้ดที่คอมไพล์ไม่ผ่านได้ 0</span>
             </label>
             <label>
               <input type="radio" name="mode" checked={!!rubric} onChange={() => change({})} />
@@ -303,7 +303,7 @@ function Effect({ path, rubric, problem, max }: { path: string; rubric: Rubric; 
                     const gap = row.after - (row.before ?? 0)
                     return (
                       <tr key={row.submission_id}>
-                        <td data-label="นักศึกษา"><Link to={`/submissions/${row.submission_id}`}>{row.student.full_name}</Link>{row.is_overridden && <small>ผู้สอนแก้คะแนนไว้ คะแนนที่ใช้จริงจะไม่เปลี่ยน</small>}</td>
+                        <td data-label="นักศึกษา"><Link to={`/submissions/${row.submission_id}`}>{row.student.full_name}</Link>{row.is_overridden && <small>อาจารย์แก้คะแนนไว้ คะแนนที่ใช้จริงจะไม่เปลี่ยน</small>}</td>
                         <td data-label="คะแนนตอนนี้">{row.before === null ? '-' : points(row.before)}</td>
                         <td data-label="ตามเกณฑ์นี้">{points(row.after)} จาก {max}</td>
                         <td data-label="ต่างกัน">{gap === 0 ? 'เท่าเดิม' : `${gap > 0 ? 'เพิ่ม' : 'ลด'} ${points(Math.abs(gap))}`}</td>

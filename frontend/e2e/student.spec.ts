@@ -102,7 +102,7 @@ test('student sees a changed score with the reason and feedback', async ({ page 
   await expect(page.getByRole('button', { name: 'ตรวจซ้ำ' })).toHaveCount(0)
   await page.goto('/submissions/6')
   await expect(page.getByRole('region', { name: 'ผลตรวจ' })).toContainText('SyntaxError')
-  await expect(page.getByText('ผลนี้ไม่ล่าสุด')).toBeVisible()
+  await expect(page.getByText('ผลนี้มาจากเกณฑ์เดิม')).toBeVisible()
 })
 
 test('advice on Java code links to the line and does not touch the score', async ({ page }) => {

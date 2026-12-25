@@ -10,6 +10,7 @@ import { PagedList } from '../components/PagedList'
 import { LevelBadge, SignalNote } from '../components/Similarity'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { SubmissionLedger } from '../components/SubmissionLedger'
+import { courseName } from '../course'
 import { isPending, points } from '../judging'
 import { LANGUAGES } from '../languages'
 import { scored, type State, type StudentReport } from '../report'
@@ -20,7 +21,7 @@ import { useApi } from '../useApi'
 const STATES: Record<State, ReactElement> = {
   on_time: <Badge tone="good" icon="bi-check-circle">ส่งแล้ว</Badge>,
   late: <LateBadge />,
-  missing: <Badge tone="bad" icon="bi-x-circle">ไม่ได้ส่ง</Badge>,
+  missing: <Badge tone="bad" icon="bi-x-circle">ขาดส่ง</Badge>,
   not_yet: <Badge icon="bi-circle">ยังไม่ส่ง</Badge>,
 }
 
@@ -49,15 +50,15 @@ function View({ student, sections, totals, work, analysed, similar }: StudentRep
           <dt>รหัสนักศึกษา</dt><dd>{student.student_code ?? 'ไม่ได้ระบุ'}</dd>
           <dt>อีเมล</dt><dd>{student.email}</dd>
           <dt>กลุ่มเรียน</dt>
-          <dd>{sections.length === 0 ? 'ไม่ได้อยู่ในกลุ่มที่คุณดูแลแล้ว' : sections.map((section) => <span className="d-block" key={section.id}><Link to={`/sections/${section.id}`}>{section.course_code} กลุ่ม {section.name}</Link> <small>{section.course_name} ภาคเรียน {section.term}</small></span>)}</dd>
+          <dd>{sections.length === 0 ? 'ไม่ได้อยู่ในกลุ่มที่คุณดูแลแล้ว' : sections.map((section) => <span className="d-block" key={section.id}><Link to={`/sections/${section.id}`}>{section.course_code} กลุ่ม {section.name}</Link> <small>{courseName(section.course_code, section.course_name)} ภาคเรียน {section.term}</small></span>)}</dd>
         </dl>
       </section>
       <Tiles flat items={[
-        { label: 'ส่งแล้ว', value: `${totals.submitted}/${totals.expected}`, icon: 'bi-send-check' },
+        { label: 'งานที่ส่งแล้ว', value: `${totals.submitted}/${totals.expected}`, icon: 'bi-send-check' },
         { label: 'คะแนนเฉลี่ย', value: percent(totals.average_percent), icon: 'bi-bullseye' },
-        { label: 'ผ่านทุกชุด', value: totals.passed, icon: 'bi-check-circle' },
-        { label: 'ยังไม่ผ่าน', value: totals.failed, icon: 'bi-x-circle' },
-        { label: 'โค้ดคล้ายกัน', value: analysed ? similar.length : 'ยังไม่วิเคราะห์', icon: 'bi-files', alert: similar.length > 0 },
+        { label: 'ผ่านทุกชุดทดสอบ', value: totals.passed, unit: 'งาน', icon: 'bi-check-circle' },
+        { label: 'ยังไม่ผ่านทุกชุด', value: totals.failed, unit: 'งาน', icon: 'bi-x-circle' },
+        { label: 'คู่ที่โค้ดคล้ายกัน', unit: 'คู่', value: analysed ? similar.length : 'ยังไม่วิเคราะห์', icon: 'bi-files', alert: similar.length > 0 },
       ]} />
 
       <section className="block">
@@ -81,7 +82,7 @@ function View({ student, sections, totals, work, analysed, similar }: StudentRep
             </table>
           </div>
         )}
-        <p className="form-text">ความถูกต้องคิดจากน้ำหนักของ test case ที่ผ่านในการส่งครั้งล่าสุด ส่วนคะแนนรวมเกณฑ์อื่นและการหักส่งช้าแล้ว</p>
+        <p className="form-text">ความถูกต้องคิดจากน้ำหนักของชุดทดสอบที่ผ่านในการส่งครั้งล่าสุด ส่วนคะแนนรวมเกณฑ์อื่นและการหักส่งช้าแล้ว</p>
       </section>
 
       <div className="split">
@@ -109,7 +110,7 @@ function View({ student, sections, totals, work, analysed, similar }: StudentRep
                 {similar.map((pair) => (
                   <li key={pair.id}>
                     <Link to={`/similarity/pairs/${pair.id}`}>{pair.assignment_title} กับ {nameOf(pair.other)}</Link>
-                    <span>{LANGUAGES[pair.language].name} token {percent(pair.average)} โครงสร้าง {percent(pair.structure)}</span>
+                    <span>{LANGUAGES[pair.language].name} ลำดับคำสั่ง {percent(pair.average)} โครงสร้าง {percent(pair.structure)}</span>
                     <LevelBadge level={pair.level} />
                   </li>
                 ))}

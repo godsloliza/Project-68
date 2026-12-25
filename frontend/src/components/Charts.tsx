@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router'
-import type { Work } from '../report'
+import { scoreRange, type Work } from '../report'
 import { COMPONENT_KEYS, COMPONENTS, type Rubric } from '../rubric'
 
 export type Pick = 'submitted' | 'late' | 'missing' | 'not_yet'
@@ -26,21 +26,23 @@ function Split({ title, parts, unit }: { title: string; parts: Part[]; unit: str
   )
 }
 
+const TITLES: Record<string, string> = { รายการ: 'งานที่นักศึกษาต้องส่งรวม', คน: 'นักศึกษาที่ต้องส่ง', งาน: 'งานที่เปิดให้แล้ว' }
+
 /** unit คือสิ่งที่นับ เช่น "คน" ในรายงานของงานเดียว หรือ "งาน" ของนักศึกษา */
 export function WorkShare({ work, unit }: { work: Work; unit: string }) {
-  if (work.expected === 0) return <p className="mb-0">ยังไม่มีงานที่เปิดให้ผู้เรียน</p>
+  if (work.expected === 0) return <p className="mb-0">ยังไม่มีงานที่เปิดให้นักศึกษา</p>
   return (
     <>
-      <Split title={`การส่ง จาก ${work.expected.toLocaleString('th-TH')} ${unit}`} unit={unit} parts={[
-        { key: 'on_time', label: 'ส่งตามเวลา', value: work.submitted - work.late },
+      <Split title={`${TITLES[unit]} ${work.expected.toLocaleString('th-TH')} ${unit}`} unit={unit} parts={[
+        { key: 'on_time', label: 'ส่งตรงเวลา', value: work.submitted - work.late },
         { key: 'late', label: 'ส่งช้า', value: work.late },
-        { key: 'missing', label: 'ไม่ได้ส่ง', value: work.missing },
-        { key: 'not_yet', label: 'ยังไม่ส่ง', value: work.not_yet },
+        { key: 'missing', label: 'ขาดส่ง (เลยกำหนด)', value: work.missing },
+        { key: 'not_yet', label: 'ยังไม่ส่ง (ยังไม่ถึงกำหนด)', value: work.not_yet },
       ]} />
       {work.submitted > 0 && (
-        <Split title={`ผลตรวจครั้งล่าสุด จาก ${work.submitted.toLocaleString('th-TH')} ${unit}ที่ส่งแล้ว`} unit={unit} parts={[
-          { key: 'passed', label: 'ผ่านทุกชุด', value: work.passed },
-          { key: 'failed', label: 'ยังไม่ผ่าน', value: work.failed },
+        <Split title={`ผลตรวจครั้งล่าสุดของ ${work.submitted.toLocaleString('th-TH')} ${unit}ที่ส่งแล้ว`} unit={unit} parts={[
+          { key: 'passed', label: 'ผ่านทุกชุดทดสอบ', value: work.passed },
+          { key: 'failed', label: 'ยังไม่ผ่านทุกชุด', value: work.failed },
           { key: 'waiting', label: 'รอตรวจ', value: work.waiting },
         ]} />
       )}
@@ -101,8 +103,8 @@ export const WeightBar = ({ weights }: { weights: Rubric['weights'] }) => (
   <Split title="สัดส่วนของคะแนนเต็ม" unit="%" parts={COMPONENT_KEYS.map((key) => ({ key, label: COMPONENTS[key].name, value: weights[key] || 0 }))} />
 )
 
-const RANGES = Array.from({ length: 10 }, (_, step) => ({ label: String(step * 10), full: step === 9 ? '90 ถึง 100%' : `${step * 10} ถึงน้อยกว่า ${step * 10 + 10}%` }))
+const RANGES = Array.from({ length: 10 }, (_, step) => ({ label: scoreRange(step), full: step === 9 ? '90 ถึง 100%' : `${step * 10} ถึงน้อยกว่า ${step * 10 + 10}%` }))
 
 export const ScoreBars = ({ counts }: { counts: number[] }) => (
-  <Bars items={RANGES.map((range, step) => ({ ...range, value: counts[step] }))} unit="คน" caption="ร้อยละของคะแนนเต็ม แต่ละแท่งกว้าง 10% ตัวเลขบนแท่งคือจำนวนคน" />
+  <Bars items={RANGES.map((range, step) => ({ ...range, value: counts[step] }))} unit="คน" caption="แกนนอนคือคะแนนเป็นร้อยละของคะแนนเต็ม ตัวเลขบนแท่งคือจำนวนคน" />
 )

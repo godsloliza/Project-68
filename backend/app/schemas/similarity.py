@@ -104,6 +104,10 @@ class PairOut(BaseModel):
     review: Review
 
 
+# unrated คือผลที่วิเคราะห์ก่อนมีการจัดระดับ และคล้ายถึงเกณฑ์เดิม
+FoundLevel = Literal["check", "some", "unrated", "basic", "none"]
+
+
 class SideFile(BaseModel):
     id: int
     path: str
@@ -146,6 +150,34 @@ class SignalsOut(BaseModel):
     names: list[str]
     comments: list[str]
     shown: Literal["token", "structure", "statements"]  # ที่มาของส่วนที่ระบายสี
+
+
+class FoundPair(PairOut):
+    """คู่หนึ่งในหน้ารวมทุกงาน"""
+
+    language: Language
+    assignment_id: int
+    assignment_title: str
+    course_code: str
+    course_name: str
+    signals: SignalsOut | None
+
+
+class FoundIn(BaseModel):
+    """จำนวนคู่ของงานหนึ่งในแต่ละระดับ เท่าที่ผู้ดูเห็น"""
+
+    assignment_id: int
+    title: str
+    course_id: int
+    course_code: str
+    course_name: str
+    levels: dict[FoundLevel, int]
+
+
+class FoundSummary(BaseModel):
+    runs: int  # ศูนย์แปลว่ายังไม่เคยวิเคราะห์ ไม่ใช่ไม่พบ
+    high_percent: int
+    assignments: list[FoundIn]
 
 
 class PairDetailOut(PairOut):

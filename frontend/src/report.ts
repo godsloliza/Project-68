@@ -4,7 +4,7 @@ import type { Level, Member, Review } from './similarity'
 
 export type State = 'on_time' | 'late' | 'missing' | 'not_yet'
 
-/** นับหนึ่งต่อผู้เรียนหนึ่งคนในหนึ่งงาน */
+/** นับหนึ่งต่อนักศึกษาหนึ่งคนในหนึ่งงาน */
 export interface Work {
   expected: number
   submitted: number
@@ -73,6 +73,15 @@ export interface MyReport {
   }[]
 }
 
+/** หนึ่งแถวในรายชื่อนักศึกษา */
+export interface StudentRow {
+  student: Student
+  expected: number
+  submitted: number
+  passed: number
+  average_percent: number | null
+}
+
 /** หน้าของนักศึกษาหนึ่งคนที่ผู้สอนและผู้ดูแลระบบเห็น */
 export interface StudentReport {
   student: Student
@@ -122,3 +131,6 @@ export interface Notices extends Page<Notice> {
 
 /** กระดิ่งกับหน้ารวมใช้ event นี้บอกกันว่ามีรายการที่อ่านแล้ว */
 export const NOTICES_READ = 'oj:notices-read'
+
+/** ป้ายช่วงละ 10% ช่องว่างกว้างศูนย์หลังขีดให้ตัดบรรทัดได้บนมือถือ */
+export const scoreRange = (step: number) => `${step * 10}–\u200b${step === 9 ? 100 : step * 10 + 9}`

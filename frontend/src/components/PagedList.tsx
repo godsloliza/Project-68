@@ -15,10 +15,12 @@ interface Props<T> {
   version?: number
   /** โหลดซ้ำเป็นระยะเมื่อมีรายการที่ยังรอผล */
   pending?: (item: T) => boolean
+  /** บอกจำนวนทั้งหมดเหนือรายการ เช่น "คู่" */
+  unit?: string
   children: (items: T[]) => ReactNode
 }
 
-export function PagedList<T>({ path, empty, version = 0, pending, children }: Props<T>) {
+export function PagedList<T>({ path, empty, version = 0, pending, unit, children }: Props<T>) {
   const [offset, setOffset] = useState(0)
   const separator = path.includes('?') ? '&' : '?'
   const { data, error, status, retry, reload } = useApi<Page<T>>(
@@ -37,6 +39,7 @@ export function PagedList<T>({ path, empty, version = 0, pending, children }: Pr
   if (data.items.length === 0) return empty
   return (
     <>
+      {unit && <p className="list-total" role="status">ทั้งหมด {data.total.toLocaleString('th-TH')} {unit}</p>}
       <div data-aos="fade-up">{children(data.items)}</div>
       {data.total > LIMIT && (
         <nav className="pager" aria-label="เปลี่ยนหน้า">

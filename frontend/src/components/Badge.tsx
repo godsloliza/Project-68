@@ -41,7 +41,7 @@ const RESULTS: Record<string, [Tone, string, string]> = {
   output_limit: ['bad', 'bi-file-earmark-x', 'พิมพ์ผลลัพธ์มากเกินไป'],
   system_error: ['warn', 'bi-tools', 'ระบบขัดข้อง'],
 }
-/** one ใช้กับผลของ test case ชุดเดียว */
+/** one ใช้กับผลของชุดทดสอบชุดเดียว */
 export function ResultBadge({ status, one }: { status: string; one?: boolean }) {
   const [tone, icon, text] = RESULTS[status] ?? ['plain', 'bi-dash-circle', status]
   return <Badge tone={tone} icon={icon}>{one && status === 'accepted' ? 'ผ่าน' : text}</Badge>

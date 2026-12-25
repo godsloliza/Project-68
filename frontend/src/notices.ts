@@ -10,7 +10,7 @@ export function view({ kind, target_id: id, data }: Notice): { title: string; de
     case 'result':
       return { title: 'ผลตรวจออกแล้ว', detail: `${data.assignment} ครั้งที่ ${data.attempt}`, icon: 'bi-clipboard-check', to: `/submissions/${id}` }
     case 'grade':
-      return { title: 'ผู้สอนแก้คะแนนหรือความเห็น', detail: `${data.assignment} ครั้งที่ ${data.attempt}`, icon: 'bi-chat-left-text', to: `/submissions/${id}` }
+      return { title: 'อาจารย์แก้คะแนนหรือความเห็น', detail: `${data.assignment} ครั้งที่ ${data.attempt}`, icon: 'bi-chat-left-text', to: `/submissions/${id}` }
     case 'deadline':
       return { title: 'ใกล้กำหนดส่งแล้ว', detail: `${data.assignment}${data.due_at ? ` ส่งภายใน ${dateTime(data.due_at)}` : ''}`, icon: 'bi-alarm', to: `/assignments/${id}` }
     case 'similarity':

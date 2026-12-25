@@ -6,7 +6,7 @@ const SOLUTION = 'def twice(n):\n    return n * 2\n\nfor i in range(3):\n    pri
 test('teacher sets a rubric, sees examples and keeps the old scores until a recheck', async ({ page }) => {
   await login(page, 'demo@example.com')
   await page.goto('/assignments/1/edit?step=grading')
-  await expect(page.getByLabel(/^จาก test case อย่างเดียว/)).toBeChecked()
+  await expect(page.getByLabel(/^จากชุดทดสอบอย่างเดียว/)).toBeChecked()
   await page.getByLabel(/^แยกเกณฑ์/).check()
   const examples = page.getByRole('listitem').filter({ hasText: 'ผ่านทุกชุด ส่งตรงเวลา' })
   await expect(examples).toContainText('100')
@@ -23,8 +23,10 @@ test('teacher sets a rubric, sees examples and keeps the old scores until a rech
   await expect(page.getByRole('alert')).toContainText('กรอกชื่อ')
   await element.getByLabel('ชื่อ').fill('twice')
   await element.getByLabel('หักเมื่อขาด (%)').fill('15')
+  const fresh = page.waitForResponse((response) => response.url().endsWith('/rubric') && response.request().method() === 'GET') // หน้าโหลดค่าที่บันทึกแล้วอีกครั้ง
   await save.click()
   await expect(page.getByText('บันทึกเกณฑ์คะแนนแล้ว')).toBeVisible()
+  await fresh
 
   await page.getByRole('button', { name: 'เพิ่มเฉลย' }).click()
   await page.getByLabel('ไฟล์โค้ด').setInputFiles({ name: 'solution.py', mimeType: 'text/plain', buffer: Buffer.from(SOLUTION) })

@@ -13,6 +13,7 @@ import { PagedList } from '../components/PagedList'
 import { SearchBox } from '../components/SearchBox'
 import { EmptyState } from '../components/States'
 import { courseBody } from '../courseBody'
+import { courseName } from '../course'
 
 export function Courses() {
   return useUser().role === 'student' ? <MyCourses /> : <ManageCourses />
@@ -34,7 +35,7 @@ function MyCourses() {
         <PagedList<Section>
           path="/sections"
           version={version}
-          empty={<EmptyState art="people" title="คุณยังไม่ได้เข้าร่วมวิชาใด">ขอรหัสเข้าร่วม 10 ตัวจากอาจารย์ผู้สอน แล้วกดเข้าร่วมวิชา</EmptyState>}
+          empty={<EmptyState art="people" title="คุณยังไม่ได้เข้าร่วมวิชาใด">ขอรหัสเข้าร่วม 10 ตัวจากอาจารย์ แล้วกดเข้าร่วมวิชา</EmptyState>}
         >
           {(sections) => (
             <ul className="ledger">
@@ -42,7 +43,7 @@ function MyCourses() {
                 <li key={section.id}>
                   <div className="gutter"><b>{section.course_code}</b></div>
                   <div className="line">
-                    <Link to={`/assignments?course=${section.course_id}`}>{section.course_name}</Link>
+                    <Link to={`/assignments?course=${section.course_id}`}>{courseName(section.course_code, section.course_name)}</Link>
                     <small><span>กลุ่ม {section.name}</span><span>ภาคเรียน {section.term}</span><span className="who inline"><Avatar person={section.teacher} /><span>ผู้สอน {section.teacher.full_name}</span></span></small>
                   </div>
                   <div className="end">{(section.is_closed || section.course_closed) && <ClosedBadge />}</div>
@@ -53,7 +54,7 @@ function MyCourses() {
         </PagedList>
       {joining && (
         <FormDialog title="เข้าร่วมวิชา" submitLabel="เข้าร่วม" onSubmit={join} onClose={() => setJoining(false)}>
-          <Field label="รหัสเข้าร่วม" help="รหัส 10 ตัวที่ได้จากอาจารย์ผู้สอน" name="join_code" maxLength={16} autoComplete="off" autoCapitalize="characters" required />
+          <Field label="รหัสเข้าร่วม" help="รหัส 10 ตัวที่ได้จากอาจารย์" name="join_code" maxLength={16} autoComplete="off" autoCapitalize="characters" required />
         </FormDialog>
       )}
     </>
@@ -92,7 +93,7 @@ function ManageCourses() {
                 <li key={course.id}>
                   <div className="gutter"><b>{course.code}</b></div>
                   <div className="line">
-                    <Link to={`/courses/${course.id}`}>{course.name}</Link>
+                    <Link to={`/courses/${course.id}`}>{courseName(course.code, course.name)}</Link>
                     <small>ผู้รับผิดชอบ {course.teacher.full_name}</small>
                   </div>
                   <div className="end">{course.is_closed && <ClosedBadge />}</div>

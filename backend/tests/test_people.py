@@ -87,6 +87,102 @@ def test_similar_pairs_hide_students_of_other_teachers(world, db):
     assert everyone[0]["other"]["student"]["id"] == me(world.sb)["id"]
 
 
+def pairs_of(client, **query) -> dict:
+    return client.get("/api/similarity/pairs", params=query).json()
+
+
+def test_the_similar_card_opens_a_list_of_the_same_size(world, login_as, db):
+    outsider = login_as("teacher", "stranger@example.com")
+    assert world.owner.get("/api/similarity/summary").json() == {
+        "runs": 0, "high_percent": 70, "assignments": []}
+    newest = {name: getattr(world, name).get("/api/submissions").json()["items"][0]["id"]
+              for name in ("sa", "s2", "sb")
+              if getattr(world, name).get("/api/submissions").json()["items"]}
+    send(world.s2, world.work)
+    finish(("wrong_answer", "wrong_answer"))
+    newest["s2"] = world.s2.get("/api/submissions").json()["items"][0]["id"]
+
+    def run(*rows, levels=1, language="python"):
+        made = SimilarityRun(assignment_id=world.work, language=language, status="done",
+                             members=[], levels_version=levels,
+                             created_by=me(world.owner)["id"])
+        db.add(made)
+        db.flush()
+        for one, two, values in rows:
+            first, second = sorted((newest[one], newest[two]))
+            db.add(SimilarityResult(run_id=made.id, first_id=first, second_id=second,
+                                    **{"average": 10, "structure": 10} | values))
+        db.commit()
+
+    # ครั้งแรกถูกแทนด้วยครั้งใหม่ จึงไม่นับซ้ำ
+    run(("sa", "sb", {"level": "check"}), ("sa", "s2", {"level": "check"}))
+    run(("sa", "sb", {"level": "check"}), ("sa", "s2", {"level": "basic"}),
+        ("s2", "sb", {"level": "some"}))
+    # ผลเก่าที่ไม่มีระดับนับเมื่อถึงเกณฑ์เดิม ยกเว้นโค้ดสั้น
+    run(("sa", "sb", {"structure": 70}), ("sa", "s2", {"average": 69}),
+        ("s2", "sb", {"average": 100, "is_short": True}), levels=0, language="c")
+
+    for client, notable in ((world.admin, 3), (world.owner, 3), (world.other, 3), (outsider, 0)):
+        found = pairs_of(client)
+        assert found["total"] == len(found["items"]) == notable
+        assert client.get("/api/dashboard").json()["similarity"]["notable"] == notable
+        levels = [item["levels"] for item in
+                  client.get("/api/similarity/summary").json()["assignments"]]
+        assert sum(level[name] for level in levels
+                   for name in ("check", "some", "unrated")) == notable
+        for name in ("check", "some", "unrated", "basic", "none"):
+            assert pairs_of(client, level=name)["total"] == sum(level[name] for level in levels)
+    assert [item["level"] for item in pairs_of(world.admin)["items"]] == ["check", "some", None]
+    assert pairs_of(world.admin, course_id=world.course, assignment_id=world.work)["total"] == 3
+    assert pairs_of(world.admin, assignment_id=world.work + 1)["total"] == 0
+    # อาจารย์ของกลุ่ม A ไม่รู้ชื่อคนในกลุ่ม B
+    shown = {side["student"] and side["student"]["id"] for item in pairs_of(world.owner)["items"]
+             for side in (item["first"], item["second"])}
+    assert shown == {None, me(world.sa)["id"], me(world.s2)["id"]}
+    assert world.sa.get("/api/similarity/pairs").status_code == 403
+    assert world.sa.get("/api/similarity/summary").status_code == 403
+
+
+def test_every_count_opens_a_list_of_the_same_size(world, db):
+    send(world.s2, world.work)
+    finish(("wrong_answer", "wrong_answer"))
+    send(world.sb, world.work)  # ครั้งก่อนผ่าน ครั้งนี้รอตรวจ
+    for client in (world.admin, world.owner, world.other, world.sa, world.sb):
+        board = client.get("/api/dashboard").json()
+        work, stats = board["work"], board["stats"]
+        for state, count in (
+                ("submitted", work["submitted"]), ("late", work["late"]),
+                ("passed", work["passed"]), ("failed", work["failed"]),
+                ("waiting", stats["waiting"]), ("error", stats["failed"]),
+                ("outdated", stats["outdated"])):
+            found = client.get("/api/submissions", params={"state": state}).json()
+            assert found["total"] == len(found["items"]) == count, state
+            assert all(item["is_latest"] for item in found["items"])
+    assert world.admin.get("/api/submissions", params={"state": "failed"}).json()["total"] == 2
+    assert world.admin.get("/api/submissions", params={"state": "waiting"}).json()["total"] == 1
+
+
+def test_student_list_follows_the_groups_a_teacher_sees(world, login_as):
+    def listed(client, **query):
+        found = client.get("/api/students", params=query).json()
+        assert found["total"] == len(found["items"])
+        return {item["student"]["id"]: item for item in found["items"]}
+
+    a, s2, b = (me(client)["id"] for client in (world.sa, world.s2, world.sb))
+    assert set(listed(world.admin)) == {a, s2, b}
+    assert set(listed(world.owner)) == {a, s2} and set(listed(world.other)) == {b}
+    assert listed(login_as("teacher", "stranger@example.com")) == {}
+    for client in (world.admin, world.owner, world.other):
+        work = client.get("/api/dashboard").json()["work"]
+        assert len(listed(client, sent=True)) == work["submitters"]
+    assert set(listed(world.owner, sent=False)) == {s2}
+    row = listed(world.owner)[a]
+    assert (row["expected"], row["submitted"], row["passed"], row["average_percent"]) == (
+        1, 1, 0, 50)
+    assert set(listed(world.admin, search="s2")) == {s2}
+    assert world.sa.get("/api/students").status_code == 403
+
+
 def test_dashboard_counts_people_not_rows(world):
     for client, students, submitters, average in (
             (world.owner, 2, 1, 50), (world.other, 1, 1, 100), (world.admin, 3, 2, 75)):

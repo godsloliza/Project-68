@@ -82,9 +82,58 @@ test('teacher opens one student from the list and sees everything about their wo
   }
 })
 
-test('dashboards count people, passes and pairs', async ({ page }) => {
-  await login(page, 'sim@example.com')
-  for (const label of ['นักศึกษา', 'ผู้ส่งงานแล้ว', 'คะแนนเฉลี่ย', 'ผ่านทุกชุด', 'ยังไม่ผ่าน', 'โค้ดคล้ายกัน']) {
-    await expect(page.locator('.tile').filter({ hasText: label })).toBeVisible()
+/** จำนวนบนการ์ด แล้วเปิดการ์ดด้วยแป้นพิมพ์ */
+async function openTile(page: Page, label: string) {
+  const tile = page.locator('.tile').filter({ has: page.getByRole('link', { name: label, exact: true }) })
+  await settled(page)
+  const count = parseInt(await tile.locator('dd').innerText())
+  await tile.getByRole('link').focus()
+  await page.keyboard.press('Enter')
+  return count
+}
+
+test('the similar code card opens exactly the pairs it counts', async ({ page }) => {
+  for (const who of ['admin', 'sim']) {
+    await page.context().clearCookies()
+    await login(page, `${who}@example.com`)
+    const count = await openTile(page, 'คู่ที่โค้ดคล้ายกัน')
+    expect(count).toBeGreaterThan(0)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('คู่ที่โค้ดคล้ายกัน')
+    await expect(page.locator('.list-total')).toHaveText(`ทั้งหมด ${count} คู่`)
+    await expect(page.locator('tbody tr')).toHaveCount(Math.min(count, 20))
   }
+  // อาจารย์ไม่เห็นชื่อนักศึกษานอกกลุ่ม ตัวกรองอยู่ใน URL และเปิดเทียบโค้ดได้
+  await expect(page.getByText('ดาวเหนือ')).toHaveCount(0)
+  await page.getByLabel('ระดับ', { exact: true }).selectOption('check')
+  await expect(page).toHaveURL(/level=check/)
+  await expect(page.locator('tbody tr').first()).toContainText('ควรตรวจสอบ')
+  await page.getByLabel('งาน', { exact: true }).selectOption({ index: 1 })
+  await expect(page).toHaveURL(/assignment=\d+/)
+  await page.getByRole('link', { name: /^เทียบโค้ด/ }).first().click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('เทียบโค้ด')
+
+  // อาจารย์ที่ไม่มีผลวิเคราะห์ และนักศึกษาซึ่งเปิดไม่ได้
+  await page.context().clearCookies()
+  await login(page, 'pim@example.com')
+  for (const path of ['/similarity', '/students']) {
+    await page.goto(path)
+    await expect(page.locator('main')).toContainText(NO_PERMISSION)
+  }
+})
+
+test('every other card opens a list of the same size', async ({ page }) => {
+  await login(page, 'sim@example.com')
+  for (const label of ['นักศึกษาในกลุ่มที่สอน', 'นักศึกษาที่ส่งงานแล้ว', 'ผ่านทุกชุดทดสอบ', 'ยังไม่ผ่านทุกชุด']) {
+    await page.goto('/')
+    const count = await openTile(page, label)
+    await expect(page.locator('main')).toContainText(count ? `ทั้งหมด ${count} ` : 'ไม่มีการส่งในสถานะนี้')
+  }
+  // การ์ดที่ไม่มีรายการให้เปิดต้องไม่ดูเหมือนกดได้
+  await page.goto('/students')
+  await page.locator('tbody').getByRole('link').first().click()
+  const plain = page.locator('.tile').first()
+  await plain.hover()
+  await expect(plain.locator('.go')).toHaveCount(0)
+  await expect(plain).toHaveCSS('transform', 'none')
+  expect(await plain.evaluate((tile) => getComputedStyle(tile, '::before').content)).toBe('none')
 })

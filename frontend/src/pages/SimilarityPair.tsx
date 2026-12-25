@@ -39,7 +39,7 @@ function View({ pair, reload }: { pair: PairDetail; reload: () => void }) {
           {pair.is_partial && <Badge tone="warn" icon="bi-exclamation-triangle">ตรวจได้ไม่ครบ</Badge>}
           {pair.is_short && <Badge icon="bi-dash-circle">โค้ดสั้น</Badge>}
         </>}
-        description={`${nameOf(pair.first)} กับ ${nameOf(pair.second)} token ตรงกันเฉลี่ย ${similar(pair, 'average')} สูงสุด ${similar(pair, 'maximum')}${pair.structure === null ? '' : ` โครงสร้างตรงกัน ${structure(pair)}`}`}
+        description={`${nameOf(pair.first)} กับ ${nameOf(pair.second)} ลำดับคำสั่งตรงกันเฉลี่ย ${similar(pair, 'average')} สูงสุด ${similar(pair, 'maximum')}${pair.structure === null ? '' : ` โครงสร้างตรงกัน ${structure(pair)}`}`}
         crumbs={[{ to: `/assignments/${pair.run.assignment_id}?tab=similarity`, label: pair.assignment_title }, { to: run, label: `ความคล้ายของโค้ด ${LANGUAGES[pair.run.language].name}` }]}
       />
       <SignalNote />
@@ -230,7 +230,7 @@ function Decision({ pair, reload }: { pair: PairDetail; reload: () => void }) {
           {CHOICES.map(([value, label]) => <label key={value}><input type="radio" name="review" value={value} defaultChecked={pair.review === value} />{label}</label>)}
         </div>
       </fieldset>
-      <Area label="บันทึก" help="ผู้สอนที่เห็นคู่นี้และผู้ดูแลระบบอ่านได้ นักศึกษาไม่เห็น" name="note" rows={3} maxLength={2000} defaultValue={pair.note} />
+      <Area label="บันทึก" help="อาจารย์ที่เห็นคู่นี้และผู้ดูแลระบบอ่านได้ นักศึกษาไม่เห็น" name="note" rows={3} maxLength={2000} defaultValue={pair.note} />
       <div className="buttons">
         <button type="submit" className="btn btn-primary" disabled={busy}>บันทึกผลการพิจารณา</button>
         {pair.reviewed_by && pair.reviewed_at && <span className="form-text">ล่าสุดโดย {pair.reviewed_by.full_name} {dateTime(pair.reviewed_at)}</span>}

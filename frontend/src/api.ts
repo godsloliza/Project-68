@@ -99,7 +99,7 @@ export interface Assignment {
   student_count: number
   submitted_count: number
   unscheduled_sections: number
-  /** ว่างเมื่องานคิดคะแนนจาก test case อย่างเดียว */
+  /** ว่างเมื่องานคิดคะแนนจากชุดทดสอบอย่างเดียว */
   rubric: RubricSummary | null
 }
 

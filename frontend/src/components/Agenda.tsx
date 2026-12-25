@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import type { Assignment } from '../api'
+import { courseTitle } from '../course'
 import { points } from '../judging'
 import { clock, dayMonth, SOON, timeLeft } from '../time'
 import { useNow } from '../useNow'
@@ -22,14 +23,14 @@ export function Agenda({ items }: { items: Assignment[] }) {
             <div className="line">
               <Link to={`/assignments/${item.id}`}>{item.title}</Link>
               <small>
-                <span>{item.course_code} {item.course_name}</span>
+                <span>{courseTitle(item.course_code, item.course_name)}</span>
                 {accepting && deadline && <span>{timeLeft(deadline, now)}</span>}
               </small>
             </div>
             <div className="end">
               {item.last_status
                 ? <><ResultBadge status={item.last_status} /><small>{item.score === null ? `ส่งแล้ว ${item.attempts} ครั้ง` : <><b>{points(item.score)}</b> จาก {item.max_score}</>}</small></>
-                : item.phase === 'ended' ? <Badge tone="bad" icon="bi-x-circle">ไม่ได้ส่ง</Badge>
+                : item.phase === 'ended' ? <Badge tone="bad" icon="bi-x-circle">ขาดส่ง</Badge>
                 : item.phase && <PhaseBadge phase={item.phase} />}
             </div>
           </li>

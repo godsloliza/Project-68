@@ -44,7 +44,7 @@ export function Shell() {
   const content = useRef<HTMLElement>(null)
   const previous = useRef(pathname)
   const items = MENU.filter((item) => !item.roles || item.roles.includes(user.role))
-  const place = pathname.startsWith('/similarity/') ? '/assignments' : pathname.startsWith('/students/') ? '/courses' : pathname // หน้าความคล้ายเป็นส่วนหนึ่งของงาน
+  const place = /^\/similarity(\/|$)/.test(pathname) ? '/assignments' : /^\/students(\/|$)/.test(pathname) ? '/courses' : pathname // หน้าความคล้ายเป็นส่วนหนึ่งของงาน
   const current = items.findIndex((item) => (item.to === '/' ? place === '/' : place === item.to || place.startsWith(`${item.to}/`)))
   const open = openAt === pathname // เปลี่ยนหน้าแล้วเมนูบนมือถือปิดเอง
 

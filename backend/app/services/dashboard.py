@@ -31,6 +31,7 @@ def build(db: Session, user: User) -> DashboardOut:
     if user.role == "student":
         stats["todo"] = assignments("todo")
         stats["submitted"] = assignments("submitted")
+        stats["missed"] = assignments("missed")
     elif user.role == "teacher":
         mine = visible_sections(user).subquery()
         stats["students"] = count(

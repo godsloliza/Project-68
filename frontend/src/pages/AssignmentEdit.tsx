@@ -16,8 +16,9 @@ import { TrialRun } from '../components/TrialRun'
 import { LANGUAGES } from '../languages'
 import { dateTime } from '../time'
 import { useApi } from '../useApi'
+import { courseTitle } from '../course'
 
-const STEPS = [['details', 'รายละเอียด'], ['schedule', 'กำหนดเวลา'], ['cases', 'Test case'], ['grading', 'เกณฑ์คะแนน'], ['review', 'ตรวจทาน']]
+const STEPS = [['details', 'รายละเอียด'], ['schedule', 'กำหนดเวลา'], ['cases', 'ชุดทดสอบ'], ['grading', 'เกณฑ์คะแนน'], ['review', 'ตรวจทาน']]
 const loadCourses = (path: string) => apiAll<Course>(path)
 
 /** สร้างและแก้ไขงานเป็นขั้นตอน ขั้นแรกบันทึกเป็นฉบับร่าง จึงกลับมาทำต่อภายหลังได้ */
@@ -65,7 +66,7 @@ function Create() {
             }}
           >
             <Select label="วิชา" name="course_id" defaultValue={params.get('course') ?? undefined} required>
-              {courses.map((course) => <option key={course.id} value={course.id}>{course.code} {course.name}</option>)}
+              {courses.map((course) => <option key={course.id} value={course.id}>{courseTitle(course.code, course.name)}</option>)}
             </Select>
           </DetailsForm>
         </>
@@ -96,7 +97,7 @@ function Edit({ id }: { id: string }) {
       <PageHeader
         title={`แก้ไข ${assignment.title}`}
         badge={<StatusBadge status={assignment.status} />}
-        description={`${assignment.course_code} ${assignment.course_name}`}
+        description={courseTitle(assignment.course_code, assignment.course_name)}
         crumbs={[...CRUMBS, { to: path, label: assignment.title }]}
       />
       <Steps id={id} step={step} />
@@ -222,9 +223,9 @@ function DetailsForm({ assignment, submitLabel, onSave, children }: DetailsProps
 
 function trialText(trial: Trial | null): string {
   if (!trial) return 'ยังไม่ได้ทดลองรันด้วยเฉลย แนะนำให้ลองก่อนเผยแพร่'
-  if (trial.check.outdated) return 'test case เปลี่ยนหลังจากทดลองรันครั้งล่าสุด ควรทดลองใหม่'
+  if (trial.check.outdated) return 'ชุดทดสอบเปลี่ยนหลังจากทดลองรันครั้งล่าสุด ควรทดลองใหม่'
   if (trial.check.verdict === null) return 'การทดลองรันยังไม่เสร็จ'
-  return trial.check.verdict === 'accepted' ? 'เฉลยผ่านทุกชุด' : 'เฉลยยังไม่ผ่านทุกชุด ควรตรวจ test case อีกครั้ง'
+  return trial.check.verdict === 'accepted' ? 'เฉลยผ่านทุกชุด' : 'เฉลยยังไม่ผ่านทุกชุด ควรตรวจชุดทดสอบอีกครั้ง'
 }
 
 function Review({ assignment, cases, schedules }: { assignment: Assignment; cases: TestCase[]; schedules: Schedule[] }) {
@@ -277,13 +278,13 @@ function Review({ assignment, cases, schedules }: { assignment: Assignment; case
         )}
       </section>
       <section className="panel" data-aos="fade-up">
-        <div className="section-head"><h2>Test case</h2>{edit('cases')}</div>
-        {cases.length === 0 ? <p className="problem mb-0">ยังไม่มี test case</p> : <p className="mb-0">ตัวอย่าง {cases.length - hidden} ชุด ซ่อนไว้ {hidden} ชุด</p>}
+        <div className="section-head"><h2>ชุดทดสอบ</h2>{edit('cases')}</div>
+        {cases.length === 0 ? <p className="problem mb-0">ยังไม่มีชุดทดสอบ</p> : <p className="mb-0">เปิดเผย {cases.length - hidden} ชุด ซ่อน {hidden} ชุด</p>}
         {cases.length > 0 && trial !== undefined && <p className="mt-2 mb-0">{trialText(trial)}</p>}
       </section>
       <section className="panel" data-aos="fade-up">
         <div className="section-head"><h2>เกณฑ์คะแนน</h2>{edit('grading')}</div>
-        {assignment.rubric ? <WeightBar weights={assignment.rubric.weights} /> : <p className="mb-0">จาก test case อย่างเดียว</p>}
+        {assignment.rubric ? <WeightBar weights={assignment.rubric.weights} /> : <p className="mb-0">จากชุดทดสอบอย่างเดียว</p>}
       </section>
       </div>
       <div className="buttons mt-4">

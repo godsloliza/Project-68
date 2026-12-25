@@ -8,7 +8,7 @@ import re
 import zipfile
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, exists, func, select, true
+from sqlalchemy import ColumnElement, Select, and_, exists, func, select, true
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session, aliased, joinedload
 
@@ -126,12 +126,30 @@ def get(db: Session, user: User, submission_id: int) -> Submission:
     return submission
 
 
+def _is_latest() -> ColumnElement[bool]:
+    newer = aliased(Submission)
+    return ~exists().where(
+        newer.assignment_id == Submission.assignment_id,
+        newer.user_id == Submission.user_id, newer.attempt > Submission.attempt)
+
+
+# ต้องเชื่อม Assignment กับ ExecutionJob ไว้ก่อน ใช้ทั้งตอนนับและตอนแสดงรายการ
+CHECK_STATES: dict[str, ColumnElement[bool]] = {
+    "waiting": Submission.status == "queued",
+    "error": Submission.status == "system_error",
+    "outdated": and_(Submission.status != "queued",
+                     ExecutionJob.tests_version < Assignment.tests_version),
+}
+
+
 def list_submissions(
     db: Session, user: User, page: PageParams, *,
     assignment_id: int | None = None, user_id: int | None = None,
+    check: str | None = None, within: Select[Any] | None = None,
 ) -> tuple[list[SubmissionOut], int]:
+    """check กรองการส่งครั้งล่าสุดตาม CHECK_STATES ส่วน within คือเลขการส่งที่คัดตามสิทธิ์มาแล้ว"""
     stmt = (
-        select(Submission).where(_visible(user))
+        select(Submission).where(_visible(user) if within is None else Submission.id.in_(within))
         .options(
             joinedload(Submission.assignment).joinedload(Assignment.course),
             joinedload(Submission.user), joinedload(Submission.section),
@@ -139,6 +157,10 @@ def list_submissions(
         )
         .order_by(Submission.submitted_at.desc(), Submission.id.desc())
     )
+    if check:
+        stmt = (stmt.join(Assignment, Assignment.id == Submission.assignment_id)
+                .outerjoin(ExecutionJob, ExecutionJob.submission_id == Submission.id)
+                .where(_is_latest(), CHECK_STATES[check]))
     if assignment_id:
         stmt = stmt.where(Submission.assignment_id == assignment_id)
     if user_id:
@@ -236,23 +258,17 @@ def roster(
 
 def latest_counts(db: Session, user: User) -> dict[str, int]:
     """สถานะของการส่งครั้งล่าสุดในทุกงานที่ผู้ใช้เห็น และคะแนนเฉลี่ยเป็นร้อยละ"""
-    newer = aliased(Submission)
     percent = func.coalesce(Grade.override_score, Grade.auto_score) * 100 / Assignment.max_score
     waiting, failed, outdated, average = db.execute(
         select(
-            func.count().filter(Submission.status == "queued"),
-            func.count().filter(Submission.status == "system_error"),
-            func.count().filter(Submission.status != "queued",
-                                ExecutionJob.tests_version < Assignment.tests_version),
+            *(func.count().filter(CHECK_STATES[name]) for name in ("waiting", "error", "outdated")),
             func.round(func.avg(percent)),
         )
         .select_from(Submission)
         .join(Assignment, Assignment.id == Submission.assignment_id)
         .outerjoin(ExecutionJob, ExecutionJob.submission_id == Submission.id)
         .outerjoin(Grade, Grade.submission_id == Submission.id)
-        .where(_visible(user), ~exists().where(
-            newer.assignment_id == Submission.assignment_id,
-            newer.user_id == Submission.user_id, newer.attempt > Submission.attempt))
+        .where(_visible(user), _is_latest())
     ).one()
     counts = {"waiting": waiting, "failed": failed, "outdated": outdated}
     return counts if average is None else counts | {"average_percent": int(average)}

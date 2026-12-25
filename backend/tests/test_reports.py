@@ -146,7 +146,7 @@ def test_excel_has_real_values_and_no_formulas(world, db):
         "content-disposition"]
     book = load_workbook(io.BytesIO(data))
     assert book.sheetnames == [
-        "คะแนนรายคน", "สรุป", "ผลของแต่ละ test case", "การกระจายของคะแนน", "ความคล้าย"]
+        "คะแนนรายคน", "สรุป", "ผลของแต่ละชุดทดสอบ", "การกระจายของคะแนน", "ความคล้าย"]
     sheet = book.worksheets[0]
     assert sheet.freeze_panes == "A2" and sheet.max_row == 4
     assert sheet.column_dimensions["B"].width == 30

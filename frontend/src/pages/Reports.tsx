@@ -9,6 +9,7 @@ import { Exports } from '../components/Exports'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { EmptyState, ErrorState, Loading } from '../components/States'
+import { courseTitle } from '../course'
 import { points } from '../judging'
 import { scored, type MyReport, type Report, type ReportRow, type State } from '../report'
 import { COMPONENTS } from '../rubric'
@@ -17,7 +18,7 @@ import { dateTime } from '../time'
 import { useApi } from '../useApi'
 import { useNow } from '../useNow'
 
-const STATES: Record<State, string> = { on_time: 'ส่งแล้ว', late: 'ส่งช้า', missing: 'ไม่ได้ส่ง', not_yet: 'ยังไม่ส่ง' }
+const STATES: Record<State, string> = { on_time: 'ส่งตรงเวลา', late: 'ส่งช้า', missing: 'ขาดส่ง (เลยกำหนด)', not_yet: 'ยังไม่ส่ง (ยังไม่ถึงกำหนด)' }
 
 export function Reports() {
   return useUser().role === 'student' ? <Mine /> : <Staff />
@@ -34,12 +35,12 @@ function Staff() {
   const wanted = Number(params.get('course'))
   const chosen = works.find((item) => item.id === asked) ?? (asked ? undefined : works.find((item) => !wanted || item.course_id === wanted))
   const course = chosen?.course_id ?? wanted
-  const courses = [...new Map(works.map((item) => [item.course_id, `${item.course_code} ${item.course_name}`]))]
+  const courses = [...new Map(works.map((item) => [item.course_id, courseTitle(item.course_code, item.course_name)]))]
   const section = params.get('section') ?? ''
 
   return (
     <>
-      <PageHeader title="รายงาน" description="คะแนน การส่ง และผลของแต่ละ test case นับจากการส่งครั้งล่าสุดของแต่ละคน" />
+      <PageHeader title="รายงาน" description="คะแนน การส่ง และผลของแต่ละชุดทดสอบ นับจากการส่งครั้งล่าสุดของแต่ละคน" />
       {error ? <ErrorState message={error} status={status} onRetry={retry} /> : !data ? <Loading lines={8} /> : works.length === 0 ? (
         <EmptyState art="chart" title="ยังไม่มีงานให้ทำรายงาน" action={<Link className="btn btn-primary" to="/assignments">ไปหน้างาน</Link>}>รายงานจะขึ้นเมื่อมีงานที่เผยแพร่และเปิดรับแล้ว</EmptyState>
       ) : (
@@ -91,21 +92,21 @@ function AssignmentReport({ assignment, section }: { assignment: number; section
           <div className="section-head">
             <h2>คะแนนรายคน</h2>
             <select className="form-select w-auto" aria-label="การส่ง" value={state} onChange={(event) => setState(event.target.value)}>
-              <option value="">ทุกคน {totals.expected}</option>
-              <option value="submitted">ส่งแล้ว {totals.submitted}</option>
-              <option value="late">ส่งช้า {totals.late}</option>
-              <option value="missing">ไม่ได้ส่ง {totals.missing}</option>
-              <option value="not_yet">ยังไม่ส่ง {totals.not_yet}</option>
+              <option value="">ทุกคน ({totals.expected} คน)</option>
+              <option value="submitted">ส่งแล้ว ({totals.submitted} คน)</option>
+              <option value="late">ส่งช้า ({totals.late} คน)</option>
+              <option value="missing">ขาดส่ง เลยกำหนดแล้ว ({totals.missing} คน)</option>
+              <option value="not_yet">ยังไม่ส่ง ยังไม่ถึงกำหนด ({totals.not_yet} คน)</option>
             </select>
           </div>
-          <PagedList<ReportRow> key={path} path={path} empty={<EmptyState art="people" title="ไม่มีผู้เรียนในรายการนี้" />}>
+          <PagedList<ReportRow> key={path} path={path} empty={<EmptyState art="people" title="ไม่มีนักศึกษาในรายการนี้" />}>
             {(rows) => <Rows rows={rows} maximum={data.max_score} />}
           </PagedList>
         </section>
       </div>
       <div>
         <section className="panel">
-          <h2>คะแนน เต็ม {data.max_score}</h2>
+          <h2>คะแนน (เต็ม {data.max_score})</h2>
           {data.average === null ? <p className="mb-0">ยังไม่มีคะแนน</p> : (
             <>
               <dl className="figures">
@@ -118,16 +119,16 @@ function AssignmentReport({ assignment, section }: { assignment: number; section
           )}
         </section>
         <section className="panel">
-          <h2>ผลของแต่ละ test case</h2>
+          <h2>ผลของแต่ละชุดทดสอบ</h2>
           <ul className="rates">
             {data.cases.map((item) => (
               <li key={item.position} className="meter">
-                <span>ชุดที่ {item.position} {item.is_hidden ? 'ซ่อน' : 'ตัวอย่าง'}<b>{item.total ? `ผ่าน ${item.passed} จาก ${item.total}` : 'ยังไม่มีผล'}</b></span>
+                <span>ชุดที่ {item.position} ({item.is_hidden ? 'ซ่อน' : 'เปิดเผย'})<b>{item.total ? `ผ่าน ${item.passed} จาก ${item.total} คน` : 'ยังไม่มีผล'}</b></span>
                 <progress max={Math.max(item.total, 1)} value={item.passed} aria-label={`ชุดที่ ${item.position} ผ่าน ${item.passed} จาก ${item.total} คน`} />
               </li>
             ))}
           </ul>
-          <p className="form-text mb-0">นับเฉพาะคนที่โค้ดคอมไพล์ผ่าน</p>
+          <p className="form-text mb-0">ชุดที่เปิดเผยคือชุดที่นักศึกษาเห็นเป็นตัวอย่าง นับเฉพาะคนที่โค้ดคอมไพล์ผ่าน</p>
         </section>
         {data.components.length > 0 && (
           <section className="panel">
@@ -151,13 +152,13 @@ export function SimilarityPanel({ totals, to }: { totals: Report['similarity']; 
       <h2>ความคล้ายของโค้ด</h2>
       {totals.runs === 0 ? <p className={to ? undefined : 'mb-0'}>ยังไม่ได้วิเคราะห์</p> : (
         <dl className="facts">
-          <dt>ควรดู</dt><dd>{totals.notable ? `${totals.notable} คู่` : NOTHING_FOUND}</dd>
-          <dt>คล้ายตั้งแต่ {totals.high_percent}% ในวิธีใดวิธีหนึ่ง</dt><dd>{totals.pairs} คู่ ยังไม่พิจารณา {totals.unreviewed}</dd>
-          <dt>ไฟล์เหมือนกัน</dt><dd>{totals.identical} คู่</dd>
-          <dt>ควรคุยเพิ่มเติม</dt><dd>{totals.suspected} คู่</dd>
+          <dt>คู่ที่ควรเปิดดู</dt><dd>{totals.notable ? `${totals.notable} คู่` : NOTHING_FOUND}</dd>
+          <dt>คล้ายตั้งแต่ {totals.high_percent}% ในวิธีใดวิธีหนึ่ง</dt><dd>{totals.pairs} คู่ (ยังไม่พิจารณา {totals.unreviewed} คู่)</dd>
+          <dt>ไฟล์เหมือนกันทุกตัวอักษร</dt><dd>{totals.identical} คู่</dd>
+          <dt>อาจารย์เห็นว่าควรคุยเพิ่มเติม</dt><dd>{totals.suspected} คู่</dd>
         </dl>
       )}
-      {to && <Link to={to}>เปิดหน้าความคล้าย</Link>}
+      {to && <Link to={to}>{totals.runs ? 'ดูคู่ที่โค้ดคล้ายกัน' : 'ไปวิเคราะห์ความคล้าย'}</Link>}
       <p className="form-text mb-0">ใช้ประกอบการพิจารณา ไม่มีผลต่อคะแนน</p>
     </section>
   )
@@ -215,7 +216,7 @@ function Mine() {
               <tbody>
                 {data.items.map((item) => (
                   <tr key={item.assignment_id}>
-                    <td data-label="งาน"><Link to={`/assignments/${item.assignment_id}`}>{item.title}</Link><small>{item.course_code} {item.course_name}</small></td>
+                    <td data-label="งาน"><Link to={`/assignments/${item.assignment_id}`}>{item.title}</Link><small>{courseTitle(item.course_code, item.course_name)}</small></td>
                     <td data-label="กำหนดส่ง">{item.due_at ? dateTime(item.due_at) : 'ไม่มี'}</td>
                     <td data-label="การส่ง">{STATES[item.state]}{item.submitted_at && <small>ครั้งที่ {item.attempts} {dateTime(item.submitted_at)}</small>}</td>
                     <td data-label="ผลตรวจ">{item.status ? <ResultBadge status={item.status} /> : '-'}</td>

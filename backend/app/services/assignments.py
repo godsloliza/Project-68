@@ -347,7 +347,7 @@ def set_status(db: Session, user: User, assignment: Assignment, status: str, ip:
         raise Rejected("งานนี้ยังเป็นฉบับร่าง จึงยังปิดไม่ได้")
     if status == "published":
         if not db.scalar(select(exists().where(TestCase.assignment_id == assignment.id))):
-            raise Rejected("เพิ่ม test case อย่างน้อยหนึ่งชุดก่อนเผยแพร่")
+            raise Rejected("เพิ่มชุดทดสอบอย่างน้อยหนึ่งชุดก่อนเผยแพร่")
         if not db.scalar(select(exists().where(Schedule.assignment_id == assignment.id))):
             raise Rejected("กำหนดเวลาให้อย่างน้อยหนึ่งกลุ่มก่อนเผยแพร่")
     before, assignment.status = assignment.status, status
@@ -465,7 +465,7 @@ def create_test_case(
         .where(TestCase.assignment_id == assignment.id)
     ).one()
     if count >= MAX_TEST_CASES:
-        raise Rejected(f"มี test case ได้ไม่เกิน {MAX_TEST_CASES} ชุดต่องาน")
+        raise Rejected(f"มีชุดทดสอบได้ไม่เกิน {MAX_TEST_CASES} ชุดต่องาน")
     item = TestCase(assignment_id=assignment.id, position=(last or 0) + 1, **data.model_dump())
     db.add(item)
     new_version(assignment)
@@ -496,7 +496,7 @@ def delete_test_case(
     db.refresh(assignment, with_for_update=True)
     others = exists().where(TestCase.assignment_id == assignment.id, TestCase.id != item.id)
     if assignment.status == "published" and not db.scalar(select(others)):
-        raise Rejected("งานที่เผยแพร่แล้วต้องมี test case อย่างน้อยหนึ่งชุด")
+        raise Rejected("งานที่เผยแพร่แล้วต้องมีชุดทดสอบอย่างน้อยหนึ่งชุด")
     db.delete(item)
     new_version(assignment)
     _record(db, Action.TEST_CASE_DELETED, user, assignment, ip)
@@ -510,7 +510,7 @@ def reorder_test_cases(
     cases = {item.id: item for item in db.scalars(
         select(TestCase).where(TestCase.assignment_id == assignment.id))}
     if sorted(ids) != sorted(cases):
-        raise Rejected("รายการ test case เปลี่ยนไปแล้ว กรุณาโหลดหน้าใหม่")
+        raise Rejected("รายการชุดทดสอบเปลี่ยนไปแล้ว กรุณาโหลดหน้าใหม่")
     for position, case_id in enumerate(ids, 1):
         cases[case_id].position = position
     _record(db, Action.TEST_CASES_REORDERED, user, assignment, ip)

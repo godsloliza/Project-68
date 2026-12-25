@@ -80,6 +80,25 @@ export interface Pair {
   review: Review
 }
 
+/** unrated คือผลที่วิเคราะห์ก่อนมีการจัดระดับ */
+export type FoundLevel = Level | 'unrated'
+export const NOTABLE: FoundLevel[] = ['check', 'some', 'unrated']
+
+export interface FoundPair extends Pair {
+  language: Language
+  assignment_id: number
+  assignment_title: string
+  course_code: string
+  course_name: string
+  signals: Signals | null
+}
+
+export interface FoundSummary {
+  runs: number
+  high_percent: number
+  assignments: { assignment_id: number; title: string; course_id: number; course_code: string; course_name: string; levels: Record<FoundLevel, number> }[]
+}
+
 export interface Side extends Member {
   attempt: number
   submitted_at: string
@@ -139,7 +158,7 @@ export function structure(pair: Pair): string {
 }
 
 /** เหตุผลของระดับเป็นประโยคที่ผู้สอนตรวจตามได้ */
-export function reasons(pair: PairDetail): string[] {
+export function reasons(pair: Pair & { signals: Signals | null }): string[] {
   const { signals: found, structure: tree } = pair
   const out: string[] = []
   if (pair.is_identical) out.push('ไฟล์เหมือนกันทุกตัวอักษร')
@@ -152,7 +171,7 @@ export function reasons(pair: PairDetail): string[] {
     if (tree !== null && found.adjusted !== null && tree - found.adjusted >= 15) out.push(`โครงสร้างตรงกัน ${percent(tree)} แต่เหลือ ${percent(found.adjusted)} เมื่อไม่นับส่วนที่คนส่วนใหญ่ในห้องเขียนเหมือนกัน`)
   }
   if (pair.is_partial || pair.structure_partial) out.push('อ่านโค้ดได้ไม่ครบ ค่าจริงอาจสูงกว่านี้')
-  if (out.length === 0) out.push(LEVELS[pair.level ?? 'none'].help)
+  if (out.length === 0) out.push(pair.level ? LEVELS[pair.level].help : 'วิเคราะห์ไว้ก่อนมีการจัดระดับ จึงยังไม่มีเหตุผล')
   return out
 }
 
