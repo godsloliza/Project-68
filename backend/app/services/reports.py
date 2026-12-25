@@ -27,6 +27,7 @@ from app.schemas.common import PageParams
 from app.schemas.course import StudentOut
 from app.schemas.report import (
     CaseRate,
+    ComponentRate,
     DayCount,
     MyReport,
     MyResult,
@@ -35,7 +36,7 @@ from app.schemas.report import (
     SectionChoice,
     WorkTotals,
 )
-from app.services import similarity
+from app.services import grading, similarity
 from app.services.assignments import get_assignment
 from app.services.courses import Forbidden, NotFound, get_section, visible_section_ids
 from app.services.submissions import _visible
@@ -85,6 +86,7 @@ def _work(user: User, assignment_id: int | None = None, section_id: int | None =
             sent.c.id.label("submission_id"), sent.c.attempt, sent.c.submitted_at,
             sent.c.is_late, sent.c.status, sent.c.language,
             func.coalesce(Grade.override_score, Grade.auto_score).label("score"),
+            Grade.breakdown,
             case((sent.c.is_late, "late"), (sent.c.id.is_not(None), "on_time"),
                  (ended | (Assignment.status == "closed"), "missing"),
                  else_="not_yet").label("state"))
@@ -158,7 +160,7 @@ def report(db: Session, user: User, assignment_id: int, section_id: int | None) 
                   for item in sections],
         totals=_totals(db, work), average=average, highest=highest, lowest=lowest,
         distribution=[counts.get(number, 0) for number in range(10)],
-        cases=_case_rates(db, assignment_id, work),
+        cases=_case_rates(db, assignment_id, work), components=_components(db, work),
         similarity=similarity.totals(db, user, assignment_id, section_id),
     )
 
@@ -181,6 +183,27 @@ def _case_rates(db: Session, assignment_id: int, work: Any) -> list[CaseRate]:
             for number, (hidden, weight, total, passed) in enumerate(rows, 1)]
 
 
+def _components(db: Session, work: Any) -> list[ComponentRate]:
+    found: dict[str, list[dict[str, Any]]] = {}
+    for breakdown in db.scalars(select(work.c.breakdown).where(work.c.breakdown.is_not(None))):
+        for item in breakdown["components"]:
+            if item["percent"] is not None:
+                found.setdefault(item["key"], []).append(item)
+    return [
+        ComponentRate(key=key, weight=found[key][-1]["weight"], count=len(found[key]),
+                      percent=round(sum(item["percent"] for item in found[key]) / len(found[key]),
+                                    1))
+        for key in grading.COMPONENTS if key in found
+    ]
+
+
+def _row_parts(breakdown: dict[str, Any] | None) -> dict[str, Any]:
+    if breakdown is None:
+        return {}
+    return {"components": {item["key"]: item["earned"] for item in breakdown["components"]},
+            "deducted": round(breakdown["before"] - breakdown["total"], 2)}
+
+
 def rows(
     db: Session, user: User, assignment_id: int, section_id: int | None, *,
     state: str | None = None, page: PageParams | None = None,
@@ -201,7 +224,8 @@ def rows(
         ReportRow(student=StudentOut.model_validate(row.User), section_name=row.section_name,
                   submission_id=row.submission_id, attempts=row.attempt or 0,
                   submitted_at=row.submitted_at, is_late=row.is_late, status=row.status,
-                  language=row.language, score=row.score, state=row.state)
+                  language=row.language, score=row.score, state=row.state,
+                  **_row_parts(row.breakdown))
         for row in db.execute(stmt)
     ], total
 

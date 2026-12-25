@@ -42,6 +42,9 @@ class Assignment(Base):
     memory_limit_mb: Mapped[int] = mapped_column(default=256)
     # เพิ่มเมื่อแก้สิ่งที่มีผลต่อคะแนน ผลที่ตรวจด้วยเลขเก่าจึงแสดงว่าไม่ล่าสุด
     tests_version: Mapped[int] = mapped_column(default=1, server_default="1")
+    # เกณฑ์แยกด้าน รูปแบบอยู่ใน app/schemas/rubric.py ว่างคือให้คะแนนจาก test case อย่างเดียว
+    rubric: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    rubric_version: Mapped[int] = mapped_column(default=0, server_default="0")
 
     course: Mapped[Course] = relationship()
 
@@ -80,6 +83,45 @@ class TestCase(Base):
     # trim / exact / numeric
     compare_mode: Mapped[str] = mapped_column(String(10), default="trim", server_default="trim")
     tolerance: Mapped[float | None]  # ใช้เมื่อ compare_mode เป็น numeric
+
+
+class ReferenceFile(Base):
+    """ไฟล์ของเฉลยอ้างอิง ใช้เทียบโครงสร้างเพื่อให้คะแนนบางส่วน นักศึกษาไม่เห็น"""
+
+    __tablename__ = "reference_files"
+    __table_args__ = (UniqueConstraint("assignment_id", "language", "solution", "path"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("assignments.id"))
+    language: Mapped[str] = mapped_column(String(20))
+    solution: Mapped[int]  # เฉลยที่เท่าไรของภาษานี้
+    path: Mapped[str] = mapped_column(String(200))
+    storage_name: Mapped[str] = mapped_column(String(32), unique=True)
+    size: Mapped[int]
+    sha256: Mapped[str] = mapped_column(String(64))
+
+
+class RubricPreview(Base):
+    """ผลของเกณฑ์ที่ยังไม่บันทึก คิดจากการส่งที่มีอยู่ ไม่แตะคะแนนจริง"""
+
+    __tablename__ = "rubric_previews"
+    __table_args__ = (
+        Index("ix_rubric_previews_active", "id",
+              postgresql_where=text("status IN ('queued', 'running')")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("assignments.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    rubric: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # queued / running / done / failed
+    status: Mapped[str] = mapped_column(String(20), default="queued", server_default="queued")
+    token: Mapped[str | None] = mapped_column(String(32))
+    lease_until: Mapped[datetime | None] = mapped_column(Time)
+    tries: Mapped[int] = mapped_column(default=0, server_default="0")
+    # submission_id, score, breakdown
+    results: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'"))
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(Time)
 
 
 class Submission(Base):
@@ -221,6 +263,8 @@ class Grade(Base):
     submission_id: Mapped[int] = mapped_column(
         ForeignKey("submissions.id"), primary_key=True, autoincrement=False)
     auto_score: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
+    # ที่มาของ auto_score เมื่องานใช้เกณฑ์แยกด้าน ดู app/services/grading.py
+    breakdown: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # คะแนนที่ผู้สอนกำหนด การตรวจซ้ำไม่แตะค่านี้
     override_score: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
     override_reason: Mapped[str] = mapped_column(Text, default="", server_default="")

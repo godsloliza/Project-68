@@ -49,6 +49,8 @@ class Action(StrEnum):
     SUBMISSION_RECHECKED = "submission_rechecked"
     ASSIGNMENT_RECHECKED = "assignment_rechecked"
     GRADE_UPDATED = "grade_updated"
+    RUBRIC_UPDATED = "rubric_updated"
+    REFERENCE_UPDATED = "reference_updated"
     TRIAL_STARTED = "trial_started"
     SIMILARITY_STARTED = "similarity_started"
     SIMILARITY_REVIEWED = "similarity_reviewed"

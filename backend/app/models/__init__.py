@@ -3,6 +3,8 @@ from app.models.assignment import (
     CodeAnalysis,
     ExecutionJob,
     Grade,
+    ReferenceFile,
+    RubricPreview,
     Schedule,
     Submission,
     SubmissionFile,
@@ -23,7 +25,8 @@ from app.models.user import Role, User, user_roles
 
 __all__ = [
     "Assignment", "AuditLog", "BaseFile", "CodeAnalysis", "Course", "Enrollment", "ExecutionJob",
-    "Grade", "Notification", "ReportExport", "Role", "Schedule", "Section", "SimilarityDetail",
-    "SimilarityResult", "SimilarityRun", "Submission", "SubmissionFile", "SystemSetting",
+    "Grade", "Notification", "ReferenceFile", "ReportExport", "Role", "RubricPreview",
+    "Schedule", "Section", "SimilarityDetail", "SimilarityResult",
+    "SimilarityRun", "Submission", "SubmissionFile", "SystemSetting",
     "TestCase", "TestResult", "TrialRun", "User", "user_roles",
 ]

@@ -121,6 +121,55 @@ def test_a_killed_worker_loses_no_job(world, db, start):
     wait(lambda: not containers(), 25)  # container ของ worker ที่ตายปิดตัวเอง
 
 
+def test_scores_by_rubric(world, login_as, db, start):
+    """ผ่านด้วยวิธีอื่น เขียนไม่จบ Hello World และไฟล์ที่ไม่มีเนื้อหา ในภาษาเดียวกัน"""
+    work = world.assignment(sections=[world.a])
+    path = f"/api/assignments/{work}"
+    reference = b"""def total(text):
+    result = 0
+    for part in text.split():
+        result += int(part)
+    return result
+
+line = input()
+if line == '1 2':
+    print(total(line))
+else:
+    print('hidden-out')
+"""
+    world.owner.post(f"{path}/references", data={"language": "python"},
+                     files=[("files", ("ref.py", reference))])
+    rubric = {"weights": {"tests": 60, "compile": 10, "structure": 20, "quality": 10},
+              "failed_cap": 30, "elements": [
+                  {"kind": "function", "name": "total", "deduct": 5, "hidden": False}]}
+    assert world.owner.put(f"{path}/rubric", json={"rubric": rubric}).status_code == 200
+    texts = {"other_way": ANSWER, "broken": reference.replace(b"else:", b"else"),
+             "hello": b"print('hello')", "comment": b"# for part in text: total(part)\n1\n",
+             "complete": reference}
+    sent = {}
+    for name, text_ in texts.items():
+        student = World.student(login_as, name.replace("_", ""), world.a)
+        sent[name] = student, send(student, work, ("a.py", text_)).json()["id"]
+    start()
+    wait(lambda: "queued" not in statuses(db), 60)
+    seen = {name: c.get(f"/api/submissions/{number}").json() for name, (c, number) in sent.items()}
+    assert {name: item["score"] for name, item in seen.items()} | {"broken": 0} == {
+        "other_way": 95, "complete": 100, "hello": 0, "comment": 0, "broken": 0}
+    broken = seen["broken"]
+    assert broken["status"] == "compile_error" and 12 < broken["score"] <= 20
+    assert [part["percent"] for part in broken["breakdown"]["components"]][:2] == [0, 0]
+    assert seen["complete"]["analysis"]["status"] == "done"
+    # ตัวอย่างผลจากการส่งจริง ตรงกับคะแนนที่ให้ และไม่แตะคะแนนเดิม
+    world.owner.post(f"{path}/rubric/preview", json=rubric)
+    wait(lambda: world.owner.get(f"{path}/rubric/preview").json()["status"] == "done", 30)
+    rows = world.owner.get(f"{path}/rubric/preview").json()["rows"]
+    assert len(rows) == 5 and all(row["before"] == row["after"] for row in rows if row[
+        "submission_id"] != sent["broken"][1])
+    report = world.owner.get(f"/api/reports/assignments/{work}").json()
+    assert [item["key"] for item in report["components"]] == [
+        "tests", "compile", "structure", "quality"]
+
+
 def test_fifty_submissions_at_once(world, login_as, db, start):
     """จำลองทั้งห้องส่งพร้อมกัน พิมพ์เวลาและหน่วยความจำด้วย pytest -s"""
     work = world.assignment(sections=[world.a], allowed_languages=list(ANSWERS), time_limit_ms=3000)

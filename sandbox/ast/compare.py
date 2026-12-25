@@ -71,17 +71,20 @@ class Program:
         self.bytes = 0
 
 
-def read(parser: Parser, folder: Path, shapes: Shapes, least: int, given: set[int]) -> Program:
+def read(parser: Parser, folder: Path, shapes: Shapes, least: int, given: set[int],
+         dead: set[int] = frozenset(), trees: list | None = None) -> Program:
+    """dead คือเลขโหนดที่ไม่นับ ใช้กับ trees ซึ่งอ่านมาแล้วเท่านั้น"""
     program = Program()
-    for path in sorted(folder.iterdir(), key=lambda path: int(path.stem)):
+    for number, path in enumerate(sorted(folder.iterdir(), key=lambda path: int(path.stem))):
         source = path.read_bytes()
         program.bytes += len(source)
-        tree = parser.parse(source)
-        _add(program, tree.root_node, int(path.stem), shapes, least, given)
+        tree = trees[number] if trees else parser.parse(source)
+        _add(program, tree.root_node, int(path.stem), shapes, least, given, dead)
     return program
 
 
-def _add(program: Program, root, file: int, shapes: Shapes, least: int, given: set[int]) -> None:
+def _add(program: Program, root, file: int, shapes: Shapes, least: int, given: set[int],
+         dead: set[int]) -> None:
     # แต่ละชั้น: โหนด, ชื่อ, ลูกที่เหลือ, รูปทรงเต็มของลูก, ลูกที่เก็บไว้ (รูปทรง, ขนาด, บรรทัด, ลูก ๆ)
     top: tuple[list, list] = ([], [])
     stack = [("", None, iter([root]), *top)]
@@ -91,6 +94,8 @@ def _add(program: Program, root, file: int, shapes: Shapes, least: int, given: s
         if child is not None:
             if child.is_missing:
                 program.broken += 1
+                continue
+            if dead and child.id in dead:
                 continue
             operator = not child.is_named and node is not None and child == (
                 node.child_by_field_name("operator"))

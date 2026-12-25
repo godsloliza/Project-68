@@ -15,8 +15,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.database import SessionLocal
 from app.core.redis import redis_client
 from app.services.judging import QUEUE, WORKER_KEY
-from worker import images, quality, reports, similarity, store
-from worker.judge import judge
+from worker import images, quality, reports, similarity, store, structure
+from worker.assess import Assessment, assess, needs_structure
+from worker.judge import Result, judge
 from worker.sandbox import LABEL, Cancelled, SandboxError, docker
 
 HEARTBEAT = 5.0
@@ -144,13 +145,15 @@ class Worker:
             self.active[job.id] = (job, lost)
         started = time.monotonic()
         try:
+            files = job.read_files()
             result = judge(
-                job.language, job.read_files(), job.cases, time_limit=job.time_limit,
+                job.language, files, job.cases, time_limit=job.time_limit,
                 memory_mb=job.memory_mb, labels=(f"online-judge.worker={self.name}",),
                 progress=lambda done: store.progress(job, done),
                 cancelled=lambda: lost.is_set() or self.stopping.is_set(),
             )
-            saved = store.finish(job, result)
+            assessment = self._assess(job, files, result, lost) if job.rubric else None
+            saved = store.finish(job, result, assessment)
             log.info("งาน %s: %s (%.1f วินาที)%s", job.id, result.verdict,
                      time.monotonic() - started, "" if saved else " ไม่บันทึก มีผลใหม่กว่า")
         except Cancelled:
@@ -169,6 +172,40 @@ class Worker:
             with self.lock:
                 self.active.pop(job.id, None)
 
+    def _assess(
+        self, job: store.Claimed, files: dict[str, bytes], result: Result, lost: threading.Event
+    ) -> Assessment:
+        base, references = job.read_given()
+        return assess(
+            job.rubric, job.language, files, compiled=result.verdict != "compile_error",
+            results=[(item.case.weight, item.verdict == "accepted") for item in result.cases],
+            base=base, references=references, known_issues=job.known_issues,
+            labels=(f"online-judge.worker={self.name}",),
+            cancelled=lambda: lost.is_set() or self.stopping.is_set())
+
+    # ---------- ตัวอย่างผลของเกณฑ์ ----------
+
+    def _preview(self, item: store.PreviewJob) -> None:
+        found: dict[int, structure.Structure] = {}
+        try:
+            if needs_structure(item.rubric):
+                for language, given in item.given.items():
+                    base, references = store.read_all(*given)
+                    programs = {key: store.read_all(files, [])[0]
+                                for key, (name, _, files, _) in item.submissions.items()
+                                if name == language}
+                    found |= structure.check(
+                        language, programs, base, references, item.rubric["elements"],
+                        labels=(f"online-judge.worker={self.name}",),
+                        cancelled=self.stopping.is_set)
+            store.finish_preview(item, found)
+        except Cancelled:
+            store.requeue_preview(item, count=False)
+        except (SandboxError, OSError) as error:
+            log.warning("ตัวอย่างผลของเกณฑ์ %s จะลองใหม่: %s", item.id, type(error).__name__)
+            store.requeue_preview(item, count=True)
+            self.stopping.wait(2)
+
     # ---------- คุณภาพโค้ด ----------
 
     def _analyse_loop(self) -> None:
@@ -176,8 +213,13 @@ class Worker:
         while not self.stopping.wait(1):
             try:
                 while (self.docker_ok.is_set() and len(self.active) < self.concurrency
-                       and not self.stopping.is_set() and (item := store.claim_analysis())):
-                    self._analyse(item)
+                       and not self.stopping.is_set()):
+                    if preview := store.claim_preview():  # ผู้สอนรอดูอยู่ จึงมาก่อน
+                        self._preview(preview)
+                    elif item := store.claim_analysis():
+                        self._analyse(item)
+                    else:
+                        break
             except SQLAlchemyError as error:
                 log.warning("ฐานข้อมูลมีปัญหา จะลองใหม่: %s", type(error).__name__)
             except Exception:

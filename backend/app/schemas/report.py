@@ -42,6 +42,15 @@ class CaseRate(BaseModel):
     total: int
 
 
+class ComponentRate(BaseModel):
+    """ค่าเฉลี่ยของเกณฑ์หนึ่งด้าน จากการส่งครั้งล่าสุดที่ให้คะแนนแบบแยกเกณฑ์"""
+
+    key: Literal["tests", "compile", "structure", "quality"]
+    weight: int
+    percent: float
+    count: int
+
+
 class SectionChoice(BaseModel):
     id: int
     name: str
@@ -62,11 +71,15 @@ class ReportOut(BaseModel):
     lowest: float | None
     distribution: list[int]  # ช่วงละ 10% ช่วงสุดท้ายรวม 100%
     cases: list[CaseRate]
+    components: list[ComponentRate]  # ว่างเมื่องานไม่ได้ใช้เกณฑ์แยกด้าน
     similarity: SimilarityTotals
 
 
 class ReportRow(RosterRow):
     state: Literal["on_time", "late", "missing", "not_yet"]
+    # คะแนนที่ได้ต่อด้าน และคะแนนที่ถูกหัก เฉพาะงานที่ใช้เกณฑ์แยกด้าน
+    components: dict[str, float] | None = None
+    deducted: float | None = None
 
 
 class MyResult(BaseModel):

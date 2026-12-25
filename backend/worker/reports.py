@@ -29,6 +29,8 @@ VERDICTS = {
     "time_limit": "ใช้เวลาเกินกำหนด", "memory_limit": "หน่วยความจำเกินกำหนด",
     "output_limit": "พิมพ์ผลลัพธ์มากเกินไป", "system_error": "ระบบขัดข้อง",
 }
+COMPONENTS = {"tests": "ผลการทำงาน", "compile": "คอมไพล์ผ่าน",
+              "structure": "โครงสร้างและแนวทาง", "quality": "คุณภาพโค้ด"}
 LANGUAGES = {"python": "Python", "c": "C", "cpp": "C++", "java": "Java", "csharp": "C#"}
 
 type Value = str | int | float | datetime | None
@@ -95,6 +97,7 @@ def _assignment(report: ReportOut, rows: list[ReportRow], sections: list) -> Con
                 STATES[row.state], row.attempts or None, _local(row.submitted_at),
                 LANGUAGES.get(row.language), VERDICTS.get(row.status), row.score,
             ] for row in rows]),
+            *_components(report, rows),
             Table("ผลของแต่ละ test case", [
                 Column("ชุดที่", 10, True), Column("ชนิด", 14), Column("น้ำหนัก", 10, True),
                 Column("ผ่าน (คน)", 12, True), Column("ตรวจแล้ว (คน)", 14, True),
@@ -111,6 +114,29 @@ def _assignment(report: ReportOut, rows: list[ReportRow], sections: list) -> Con
         ],
         section_ids=[item.id for item in sections],
     )
+
+
+def _components(report: ReportOut, rows: list[ReportRow]) -> list[Table]:
+    """เฉพาะงานที่ใช้เกณฑ์แยกด้าน งานอื่นรายงานเหมือนเดิม"""
+    graded = [row for row in rows if row.components is not None]
+    if not graded:
+        return []
+    keys = [key for key in COMPONENTS if any(key in row.components for row in graded)]
+    return [
+        Table("คะแนนแยกเกณฑ์", [
+            Column("รหัสนักศึกษา", 16), Column("ชื่อ", 30),
+            *(Column(COMPONENTS[key], 16, True) for key in keys),
+            Column("ถูกหัก", 10, True), Column("คะแนนสุทธิ", 12, True),
+        ], [[
+            row.student.student_code, row.student.full_name,
+            *(row.components.get(key) for key in keys), row.deducted, row.score,
+        ] for row in graded]),
+        Table("ค่าเฉลี่ยของแต่ละเกณฑ์", [
+            Column("เกณฑ์", 28), Column("น้ำหนัก", 10, True), Column("ตรวจแล้ว (คน)", 14, True),
+            Column("ทำได้ (%)", 12, True),
+        ], [[COMPONENTS[item.key], item.weight, item.count, item.percent]
+            for item in report.components], bar=3, full=100),
+    ]
 
 
 def _similarity(item: SimilarityTotals) -> Table:

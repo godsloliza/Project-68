@@ -1,4 +1,4 @@
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -14,6 +14,7 @@ from pydantic import (
 from app.schemas.common import MAX_ID, InputModel
 from app.schemas.course import StudentOut, text
 from app.schemas.judging import AnalysisOut, CheckOut
+from app.schemas.rubric import RubricSummary
 
 Language = Literal["python", "c", "cpp", "java", "csharp"]
 AssignmentStatus = Literal["draft", "published", "closed"]
@@ -86,6 +87,7 @@ class AssignmentOut(BaseModel):
     time_limit_ms: int
     memory_limit_mb: int
     can_edit: bool
+    rubric: RubricSummary | None = None  # ว่างเมื่อให้คะแนนจาก test case อย่างเดียว
     # ของนักศึกษา: เวลาของกลุ่มตัวเอง และการส่งล่าสุด
     opens_at: AwareDatetime | None = None
     due_at: AwareDatetime | None = None
@@ -178,6 +180,8 @@ class SubmissionDetailOut(SubmissionOut):
     files: list[FileOut]
     check: CheckOut | None
     analysis: AnalysisOut | None
+    # ที่มาของคะแนนอัตโนมัติ เฉพาะงานที่ใช้เกณฑ์แยกด้าน
+    breakdown: dict[str, Any] | None = None
     override_reason: str
     feedback: str
 

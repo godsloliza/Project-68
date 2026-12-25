@@ -33,7 +33,7 @@ from app.schemas.assignment import (
 from app.schemas.common import PageParams
 from app.schemas.course import StudentOut
 from app.schemas.judging import AnalysisOut
-from app.services import audit, judging, storage
+from app.services import audit, grading, judging, storage
 from app.services.assignments import get_for_student, phase, server_time
 from app.services.audit import Action
 from app.services.courses import Forbidden, NotFound, Rejected, visible_sections
@@ -179,9 +179,16 @@ def detail(db: Session, user: User, submission_id: int) -> SubmissionDetailOut:
         check=judging.check_out(
             item.job, item.assignment.tests_version, reveal=user.role != "student"),
         analysis=AnalysisOut.model_validate(item.analysis) if item.analysis else None,
+        breakdown=_breakdown(user, grade),
         override_reason=grade.override_reason if grade else "",
         feedback=grade.feedback if grade else "",
     )
+
+
+def _breakdown(user: User, grade: Grade | None) -> dict[str, Any] | None:
+    if grade is None:
+        return None
+    return grading.for_student(grade.breakdown) if user.role == "student" else grade.breakdown
 
 
 def roster(

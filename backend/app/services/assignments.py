@@ -20,7 +20,9 @@ from app.models import (
     ExecutionJob,
     Grade,
     Notification,
+    ReferenceFile,
     ReportExport,
+    RubricPreview,
     Schedule,
     Section,
     Submission,
@@ -196,7 +198,17 @@ def _base(user: User, assignment: Assignment) -> dict[str, Any]:
     return {name: getattr(assignment, name) for name in columns} | {
         "course_code": assignment.course.code, "course_name": assignment.course.name,
         "can_edit": can_edit_course(user, assignment.course),
+        "rubric": _rubric(user, assignment),
     }
+
+
+def _rubric(user: User, assignment: Assignment) -> dict[str, Any] | None:
+    if assignment.rubric is None:
+        return None
+    hidden = sum(item["hidden"] for item in assignment.rubric["elements"])
+    shown = [item for item in assignment.rubric["elements"]
+             if user.role != "student" or not item["hidden"]]
+    return assignment.rubric | {"elements": shown, "hidden_elements": hidden}
 
 
 def _student_items(
@@ -313,12 +325,12 @@ def update_assignment(
         for name in changed:
             setattr(assignment, name, _values(data)[name])
         if set(changed) & AFFECTS_SCORE:
-            _new_version(assignment)
+            new_version(assignment)
         _record(db, Action.ASSIGNMENT_UPDATED, user, assignment, ip, fields=changed)
         db.commit()
 
 
-def _new_version(assignment: Assignment) -> None:
+def new_version(assignment: Assignment) -> None:
     """ผลที่ตรวจไปแล้วจะแสดงว่าไม่ล่าสุด จนกว่าผู้สอนจะสั่งตรวจซ้ำ"""
     assignment.tests_version = Assignment.tests_version + 1
 
@@ -360,15 +372,17 @@ def delete_assignment(db: Session, user: User, assignment: Assignment, ip: str) 
         | exists().where(ReportExport.assignment_id == assignment.id,
                          ReportExport.status.in_(waiting)))):
         raise Rejected("กำลังทดลองรันหรือสร้างไฟล์รายงานของงานนี้อยู่ รอให้เสร็จแล้วลองอีกครั้ง")
-    files = list(db.scalars(delete(BaseFile).where(BaseFile.assignment_id == assignment.id)
-                            .returning(BaseFile.storage_name)))
+    files = []
+    for table in (BaseFile, ReferenceFile):
+        files += db.scalars(delete(table).where(table.assignment_id == assignment.id)
+                            .returning(table.storage_name))
     for trial_files in db.scalars(delete(TrialRun).where(TrialRun.assignment_id == assignment.id)
                                   .returning(TrialRun.files)):
         files += [file["storage_name"] for file in trial_files]
     files += [name for name in db.scalars(
         delete(ReportExport).where(ReportExport.assignment_id == assignment.id)
         .returning(ReportExport.storage_name)) if name]
-    for table in (Schedule, TestCase):
+    for table in (Schedule, TestCase, RubricPreview):
         db.execute(delete(table).where(table.assignment_id == assignment.id))
     db.execute(delete(Notification).where(
         Notification.kind.in_(("assignment", "deadline")),
@@ -454,7 +468,7 @@ def create_test_case(
         raise Rejected(f"มี test case ได้ไม่เกิน {MAX_TEST_CASES} ชุดต่องาน")
     item = TestCase(assignment_id=assignment.id, position=(last or 0) + 1, **data.model_dump())
     db.add(item)
-    _new_version(assignment)
+    new_version(assignment)
     _record(db, Action.TEST_CASE_CREATED, user, assignment, ip)
     db.commit()
     return item
@@ -470,7 +484,7 @@ def update_test_case(
     for name in changed:
         setattr(item, name, values[name])
     if changed != {"is_hidden"}:
-        _new_version(assignment)
+        new_version(assignment)
     _record(db, Action.TEST_CASE_UPDATED, user, assignment, ip)
     db.commit()
     return item
@@ -484,7 +498,7 @@ def delete_test_case(
     if assignment.status == "published" and not db.scalar(select(others)):
         raise Rejected("งานที่เผยแพร่แล้วต้องมี test case อย่างน้อยหนึ่งชุด")
     db.delete(item)
-    _new_version(assignment)
+    new_version(assignment)
     _record(db, Action.TEST_CASE_DELETED, user, assignment, ip)
     db.commit()
 

@@ -44,7 +44,7 @@ from app.schemas.similarity import (
     SimilarityOut,
 )
 from app.services import audit, storage
-from app.services.assignments import get_assignment
+from app.services.assignments import get_assignment, new_version
 from app.services.audit import Action
 from app.services.courses import Forbidden, NotFound, Rejected, can_edit_course, visible_section_ids
 from app.services.pagination import paginate
@@ -157,6 +157,8 @@ def set_base_code(
                 assignment_id=assignment.id, language=language, path=file.path,
                 storage_name=saved[-1], size=len(file.content),
                 sha256=hashlib.sha256(file.content).hexdigest()))
+        if assignment.rubric and assignment.rubric["weights"]["structure"]:
+            new_version(assignment)  # โค้ดตั้งต้นไม่นับเป็นผลงาน จึงมีผลต่อคะแนนโครงสร้าง
         _record(db, Action.BASE_CODE_UPDATED, user, assignment, ip, language=language,
                 count=len(files))
         db.commit()

@@ -12,6 +12,7 @@ from app.api import (
     judging,
     notifications,
     reports,
+    rubrics,
     sections,
     similarity,
     submissions,
@@ -33,8 +34,8 @@ app = FastAPI(
     openapi_url="/api/openapi.json" if settings.api_docs else None,
 )
 for module in (
-    auth, users, courses, sections, assignments, submissions, judging, similarity, dashboard,
-    audit, reports, notifications, system_settings,
+    auth, users, courses, sections, assignments, rubrics, submissions, judging, similarity,
+    dashboard, audit, reports, notifications, system_settings,
 ):
     app.include_router(module.router)
 

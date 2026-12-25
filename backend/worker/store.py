@@ -4,12 +4,13 @@
 """
 import hashlib
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
+from typing import Any
 
 from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.database import SessionLocal
 from app.models import (
@@ -18,6 +19,7 @@ from app.models import (
     ExecutionJob,
     Grade,
     ReportExport,
+    RubricPreview,
     SimilarityDetail,
     SimilarityResult,
     SimilarityRun,
@@ -26,17 +28,30 @@ from app.models import (
     TestCase,
     TestResult,
 )
-from app.services import judging, notifications, similarity, storage, system_settings
+from app.services import (
+    grading,
+    judging,
+    notifications,
+    rubrics,
+    similarity,
+    storage,
+    system_settings,
+)
 from app.services.courses import Forbidden, NotFound
 from worker import reports
+from worker.assess import Assessment, apply
 from worker.judge import Case, Result, shorten
 from worker.similarity import MIN_NODES, Outcome
+from worker.structure import Structure
 
 LEASE = timedelta(seconds=30)
 MAX_TRIES = 3
 ANALYSIS_LEASE = timedelta(seconds=150)
 ANALYSIS_TRIES = 2
+PREVIEW_LEASE = timedelta(seconds=300)  # หนึ่งรอบของตัวอ่านโครงสร้างต่อภาษา
 RUNNING = ("compiling", "running")
+
+type File = tuple[str, str, str | None]  # ชื่อเดิม, ชื่อบนดิสก์, sha256
 
 
 @dataclass
@@ -44,19 +59,34 @@ class Claimed:
     id: int
     token: str
     language: str
-    files: list[tuple[str, str, str | None]]  # ชื่อเดิม, ชื่อบนดิสก์, sha256
+    files: list[File]
     cases: list[Case]
     time_limit: float
     memory_mb: int
     tests_version: int
     max_score: int
     late_penalty_percent: int
+    rubric: dict[str, Any] | None = None
+    rubric_version: int = 0
+    base: list[File] = field(default_factory=list)
+    references: list[list[File]] = field(default_factory=list)
+    known_issues: int | None = None  # ผลคุณภาพที่มีอยู่แล้ว โค้ดของการส่งไม่เปลี่ยน
 
     def read_files(self) -> dict[str, bytes]:
         return _read(self.files)
 
+    def read_given(self) -> tuple[dict[str, bytes], list[dict[str, bytes]]]:
+        return read_all(self.base, self.references)
 
-def _read(files: list[tuple[str, str, str | None]]) -> dict[str, bytes]:
+
+def read_all(
+    base: list[File], references: list[list[File]]
+) -> tuple[dict[str, bytes], list[dict[str, bytes]]]:
+    """โค้ดตั้งต้น และเฉลยอ้างอิงแต่ละแบบ"""
+    return _read(base), [_read(files) for files in references]
+
+
+def _read(files: list[File]) -> dict[str, bytes]:
     content = {}
     for path, storage_name, sha256 in files:
         data = storage.path(storage_name).read_bytes()
@@ -117,7 +147,12 @@ def _load(db: Session, job: ExecutionJob) -> Claimed:
         [(file.path, file.storage_name, file.sha256) for file in submission.files]
         if submission else [(file["path"], file["storage_name"], None) for file in trial.files]
     )
+    rubric = assignment.rubric if submission else None
+    base, references, issues = (
+        _given(db, assignment.id, source.language, submission) if rubric else ([], [], None))
     return Claimed(
+        rubric=rubric, rubric_version=assignment.rubric_version, base=base,
+        references=references, known_issues=issues,
         id=job.id, token=job.token, language=source.language, files=files,
         cases=[
             Case(id=item.id, position=number, input_data=item.input_data,
@@ -129,6 +164,20 @@ def _load(db: Session, job: ExecutionJob) -> Claimed:
         tests_version=assignment.tests_version, max_score=assignment.max_score,
         late_penalty_percent=submission.late_penalty_percent if submission else 0,
     )
+
+
+def _given(
+    db: Session, assignment_id: int, language: str, submission: Submission | None
+) -> tuple[list[File], list[list[File]], int | None]:
+    solutions: dict[int, list[File]] = {}
+    for file in rubrics.references(db, assignment_id, language):
+        solutions.setdefault(file.solution, []).append(
+            (file.path, file.storage_name, file.sha256))
+    base = [(file.path, file.storage_name, file.sha256)
+            for file in similarity.base_files(db, assignment_id).get(language, [])]
+    analysis = submission.analysis if submission else None
+    issues = len(analysis.issues) if analysis and analysis.status == "done" else None
+    return base, list(solutions.values()), issues
 
 
 def renew(jobs: dict[int, str]) -> set[int]:
@@ -155,7 +204,9 @@ def _update(db: Session, job_id: int, token: str, **values) -> bool:
     ).rowcount == 1
 
 
-def finish(claimed: Claimed, result: Result) -> bool:
+def finish(
+    claimed: Claimed, result: Result, assessment: Assessment | None = None
+) -> bool:
     """บันทึกผลทั้งหมดใน transaction เดียว คืน False ถ้างานนี้ไม่ใช่ของ worker นี้แล้ว"""
     with SessionLocal() as db:
         job = _owned(db, claimed)
@@ -190,13 +241,24 @@ def finish(claimed: Claimed, result: Result) -> bool:
                 grade = Grade(submission_id=job.submission_id)
                 db.add(grade)
             before = grade.score
-            grade.auto_score = judging.score(
-                claimed.max_score, claimed.late_penalty_percent,
-                [(item.case.weight, item.verdict == "accepted") for item in result.cases])
+            passed = [(item.case.weight, item.verdict == "accepted") for item in result.cases]
+            if claimed.rubric:
+                facts = assessment.facts if assessment else grading.Facts(
+                    result.verdict != "compile_error", passed, issues=claimed.known_issues)
+                grade.auto_score, grade.breakdown = grading.evaluate(
+                    claimed.rubric, claimed.rubric_version, claimed.max_score,
+                    claimed.late_penalty_percent, facts)
+            else:
+                grade.auto_score = judging.score(
+                    claimed.max_score, claimed.late_penalty_percent, passed)
+                grade.breakdown = None
             if first or result.verdict != old_verdict or grade.score != before:
                 notifications.submission_changed(db, job.submission, "result")
             if result.verdict != "compile_error":
-                _request_analysis(db, job.submission_id)
+                if assessment and assessment.analysis:
+                    _save_analysis(db, job.submission_id, *assessment.analysis)
+                else:
+                    _request_analysis(db, job.submission_id)
         db.commit()
         return True
 
@@ -208,6 +270,15 @@ def _request_analysis(db: Session, submission_id: int) -> None:
         .on_conflict_do_update(
             index_elements=[CodeAnalysis.submission_id],
             set_={"status": "queued", "tries": 0}, where=CodeAnalysis.status == "failed"))
+
+
+def _save_analysis(
+    db: Session, submission_id: int, tool: str, version: str, issues: list[dict[str, Any]]
+) -> None:
+    values = {"status": "done", "tool": tool, "version": version, "issues": issues,
+              "token": None, "lease_until": None, "finished_at": func.now()}
+    db.execute(insert(CodeAnalysis).values(submission_id=submission_id, **values)
+               .on_conflict_do_update(index_elements=[CodeAnalysis.submission_id], set_=values))
 
 
 def release(claimed: Claimed, *, count: bool) -> None:
@@ -441,6 +512,88 @@ def finish_comparison(claimed: Comparison, outcome: Outcome, min_tokens: int) ->
         notifications.similarity_finished(db, run)
         db.commit()
         return True
+
+
+# ---------- ตัวอย่างผลของเกณฑ์ ----------
+
+@dataclass
+class PreviewJob:
+    id: int
+    token: str
+    rubric: dict[str, Any]
+    max_score: int
+    # เลขการส่ง -> ภาษา, หักส่งช้า, ไฟล์, สิ่งที่ตรวจพบแล้วจากผลครั้งล่าสุด
+    submissions: dict[int, tuple[str, int, list[File], grading.Facts]]
+    given: dict[str, tuple[list[File], list[list[File]]]]
+
+
+def claim_preview() -> PreviewJob | None:
+    with SessionLocal() as db:
+        while item := db.scalar(
+            select(RubricPreview)
+            .where(or_(
+                RubricPreview.status == "queued",
+                and_(RubricPreview.status == "running", RubricPreview.lease_until < func.now())))
+            .order_by(RubricPreview.id).limit(1).with_for_update(skip_locked=True)
+        ):
+            if item.tries >= ANALYSIS_TRIES:
+                item.status, item.token, item.finished_at = "failed", None, func.now()
+                db.commit()
+                continue
+            item.status, item.token = "running", uuid.uuid4().hex
+            item.tries += 1
+            item.lease_until = func.now() + PREVIEW_LEASE
+            assignment = db.get(Assignment, item.assignment_id)
+            submissions = {}
+            for row in db.scalars(
+                select(Submission).where(
+                    Submission.id.in_(rubrics.latest_ids(assignment.id)))
+                .options(selectinload(Submission.files), joinedload(Submission.analysis),
+                         joinedload(Submission.job).selectinload(ExecutionJob.results))
+            ):
+                if row.job is None or row.job.verdict is None:
+                    continue  # ยังไม่เคยตรวจ
+                done = row.analysis is not None and row.analysis.status == "done"
+                submissions[row.id] = (
+                    row.language, row.late_penalty_percent,
+                    [(file.path, file.storage_name, file.sha256) for file in row.files],
+                    grading.Facts(
+                        row.job.verdict != "compile_error",
+                        [(result.weight, result.verdict == "accepted")
+                         for result in row.job.results],
+                        issues=len(row.analysis.issues) if done else None))
+            claimed = PreviewJob(
+                item.id, item.token, item.rubric, assignment.max_score, submissions,
+                {language: _given(db, assignment.id, language, None)[:2]
+                 for language in {entry[0] for entry in submissions.values()}})
+            db.commit()
+            return claimed
+    return None
+
+
+def finish_preview(claimed: PreviewJob, found: dict[int, Structure]) -> bool:
+    results = []
+    for key, (_, late, _, facts) in claimed.submissions.items():
+        apply(facts, found.get(key))
+        score, breakdown = grading.evaluate(
+            claimed.rubric, 0, claimed.max_score, late, facts)
+        results.append({"submission_id": key, "score": float(score), "breakdown": breakdown})
+    return _set_preview(claimed, status="done", results=results, finished_at=func.now())
+
+
+def requeue_preview(claimed: PreviewJob, *, count: bool) -> None:
+    _set_preview(claimed, status="queued", tries=RubricPreview.tries - (not count))
+
+
+def _set_preview(claimed: PreviewJob, **values) -> bool:
+    with SessionLocal() as db:
+        saved = db.execute(
+            update(RubricPreview)
+            .where(RubricPreview.id == claimed.id, RubricPreview.token == claimed.token)
+            .values(token=None, lease_until=None, **values)
+            .execution_options(synchronize_session=False)).rowcount == 1
+        db.commit()
+        return saved
 
 
 # ---------- ไฟล์รายงาน ----------
