@@ -584,7 +584,7 @@ label.tick input { width: 1.1rem; height: 1.1rem; accent-color: var(--pine); }
 .sum td { padding-left: var(--s4); text-align: right; white-space: nowrap; }
 .sum .minus td { color: var(--red); font-weight: 600; }
 .sum .total :is(th, td) { border-top: 1px solid var(--line-strong); font-weight: 700; }
-.plain { margin: var(--s2) 0 0; padding-left: 1.2rem; }
+:is(ul, ol).plain { margin: var(--s2) 0 0; padding-left: 1.2rem; }
 .plain small { color: var(--muted); }
 .share-bar .c-tests, .share dt .c-tests { background: #12805f; }
 .share-bar .c-compile, .share dt .c-compile { background: #c97a10; }
@@ -662,6 +662,10 @@ html:not(.aos-ready) [data-aos], [data-aos] [data-aos], [data-aos]:focus-within,
 .levels b small { font-size: var(--text-md, 1rem); font-weight: 400; }
 .levels > button > small, .levels b small { color: var(--muted); }
 .found-none { display: flex; align-items: center; gap: var(--s4); margin-bottom: var(--s3); padding: var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-surface); background: var(--pine-soft); }
+.ai-panel h2 small, .panel h2 small { font-size: var(--text-sm); font-weight: 400; color: var(--muted); }
+.ai-panel h3 { margin-top: var(--s4); font-size: 1rem; }
+.ai-reasons { display: grid; gap: var(--s2); margin: 0 0 var(--s3); padding-left: 1.1rem; }
+.ai-reasons code { overflow-wrap: anywhere; }
 .found-none .bi { font-size: 2rem; line-height: 1; color: var(--pine); }
 .found-none b { font-size: var(--text-lg); }
 .found-none p { margin: 0; }

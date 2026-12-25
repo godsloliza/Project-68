@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { rated } from '../ai'
 import type { Assignment, AuditLog, Dashboard as Data, Judge, Page, Section, Submission } from '../api'
 import { actionName, describe } from '../auditText'
 import { useUser } from '../auth'
@@ -49,12 +50,13 @@ function Overview({ work, trend, scores, unit }: Pick<Data, 'work' | 'trend' | '
 const average = (work: Data['work']) => (work.average_percent === null ? 'ยังไม่มี' : `${Math.round(work.average_percent)}%`)
 
 /** การ์ดที่อาจารย์และผู้ดูแลระบบเห็นเหมือนกัน ทุกใบเปิดรายการที่มีจำนวนเท่ากัน */
-const classTiles = (work: Data['work'], similarity: Data['similarity']): Tile[] => [
+const classTiles = (work: Data['work'], similarity: Data['similarity'], ai: Data['ai']): Tile[] => [
   { label: 'นักศึกษาที่ส่งงานแล้ว', value: work.submitters, unit: 'คน', note: 'ส่งอย่างน้อย 1 งาน', icon: 'bi-send-check', to: '/students?sent=true' },
   { label: 'คะแนนเฉลี่ย', value: average(work), note: 'จากการส่งครั้งล่าสุด', icon: 'bi-bullseye', to: '/students' },
   { label: 'ผ่านทุกชุดทดสอบ', value: work.passed, unit: 'รายการ', note: `จากที่ส่งแล้ว ${work.submitted.toLocaleString('th-TH')} รายการ`, icon: 'bi-check-circle', to: '/submissions?state=passed' },
   { label: 'ยังไม่ผ่านทุกชุด', value: work.failed, unit: 'รายการ', note: `จากที่ส่งแล้ว ${work.submitted.toLocaleString('th-TH')} รายการ`, icon: 'bi-x-circle', to: '/submissions?state=failed' },
   { label: 'คู่ที่โค้ดคล้ายกัน', value: similarity?.runs ? similarity.notable : 'ยังไม่วิเคราะห์', unit: 'คู่', note: similarity?.runs ? 'ควรเปิดดู จากผลวิเคราะห์ล่าสุด' : undefined, icon: 'bi-files', to: '/similarity' },
+  { label: 'โค้ดที่คล้าย AI เขียนมาก', value: ai && rated(ai) ? ai.high : ai?.waiting ? 'รอประเมิน' : 'ยังไม่มีผล', unit: 'รายการ', note: 'ค่าประมาณ ไม่ใช่หลักฐาน', icon: 'bi-robot', to: ai && rated(ai) ? '/ai-checks?level=high' : '/ai-checks' },
 ]
 const WAITING = (stats: Data['stats']): Tile => ({ label: 'รอตรวจ', value: stats.waiting ?? 0, unit: 'รายการ', icon: 'bi-hourglass', to: '/submissions?state=waiting' })
 const BROKEN = (stats: Data['stats']): Tile => ({ label: 'ระบบตรวจไม่สำเร็จ', value: stats.failed ?? 0, unit: 'รายการ', icon: 'bi-tools', to: '/submissions?state=error', alert: true })
@@ -136,7 +138,7 @@ function StudentHome({ stats, sections, work, trend, scores }: Data) {
   )
 }
 
-function TeacherHome({ stats, sections, work, trend, scores, similarity }: Data) {
+function TeacherHome({ stats, sections, work, trend, scores, similarity, ai }: Data) {
   const open = useApi<Page<Assignment>>('/assignments?state=published&limit=6')
   const drafts = useApi<Page<Assignment>>('/assignments?state=draft&limit=5')
   const now = useNow()
@@ -157,7 +159,7 @@ function TeacherHome({ stats, sections, work, trend, scores, similarity }: Data)
       {stats.courses > 0 && (
         <Tiles items={[
           { label: 'นักศึกษาในกลุ่มที่สอน', value: stats.students, unit: 'คน', icon: 'bi-people', to: '/students' },
-          ...classTiles(work, similarity),
+          ...classTiles(work, similarity, ai),
           { label: 'งานทั้งหมด', value: stats.assignments, unit: 'งาน', icon: 'bi-file-earmark-code', to: '/assignments' },
           WAITING(stats),
           ...(stats.outdated ? [{ label: 'ควรตรวจซ้ำ', value: stats.outdated, unit: 'รายการ', note: 'เกณฑ์เปลี่ยนหลังตรวจ', icon: 'bi-arrow-repeat', to: '/submissions?state=outdated', alert: true }] : []),
@@ -213,7 +215,7 @@ function TeacherHome({ stats, sections, work, trend, scores, similarity }: Data)
   )
 }
 
-function AdminHome({ stats, sections, work, trend, scores, similarity }: Data) {
+function AdminHome({ stats, sections, work, trend, scores, similarity, ai }: Data) {
   const logs = useApi<Page<AuditLog>>('/audit-logs?limit=7')
   const judge = useApi<Judge>('/judge').data
   return (
@@ -231,7 +233,7 @@ function AdminHome({ stats, sections, work, trend, scores, similarity }: Data) {
       </Console>
       <Tiles items={[
         { label: 'บัญชีนักศึกษา', value: stats.student_accounts ?? 0, unit: 'บัญชี', icon: 'bi-mortarboard', to: '/users?role=student' },
-        ...classTiles(work, similarity),
+        ...classTiles(work, similarity, ai),
         WAITING(stats),
         BROKEN(stats),
       ]} />

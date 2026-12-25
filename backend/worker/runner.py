@@ -352,6 +352,8 @@ def remove_leftovers(max_age: timedelta = CONTAINER_MAX_AGE) -> int:
     shown = docker("inspect", "--format", "{{.Id}} {{.Created}}", *names)
     old = []
     for line in shown.stdout.decode().splitlines():
+        if not line.strip():  # บรรทัดว่างแทน container ที่หายไปแล้ว
+            continue
         name, created = line.split()
         age = datetime.now(UTC) - datetime.fromisoformat(created)
         if age > max_age:

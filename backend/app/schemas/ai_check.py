@@ -54,7 +54,7 @@ class AiCheckRow(BaseModel):
     review: AiReview
 
 
-class AiSummary(BaseModel):
+class AiCounts(BaseModel):
     """นับจากการส่งครั้งล่าสุดของแต่ละคนในแต่ละงาน"""
 
     submitted: int
@@ -63,6 +63,18 @@ class AiSummary(BaseModel):
     low: int
     unrated: int  # ตรวจแล้วแต่ประเมินไม่ได้
     waiting: int
+
+
+class AiWork(AiCounts):
+    assignment_id: int
+    title: str
+    course_id: int
+    course_code: str
+    course_name: str
+
+
+class AiSummary(AiCounts):
+    assignments: list[AiWork]
 
 
 class AiStarted(BaseModel):

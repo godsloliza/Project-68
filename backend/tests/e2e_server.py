@@ -27,13 +27,22 @@ import uvicorn
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, func, select, text, update
 
 from app.core import security
 from app.core.database import SessionLocal, engine
 from app.core.redis import redis_client
 from app.main import app
-from app.models import CodeAnalysis, Course, Section, SimilarityRun, Submission, User
+from app.models import (
+    AiCheck,
+    Assignment,
+    CodeAnalysis,
+    Course,
+    Section,
+    SimilarityRun,
+    Submission,
+    User,
+)
 from app.services.users import get_role
 
 guard.check(*(os.environ[name] for name in ("SECRET_KEY", "DATABASE_URL", "REDIS_URL")))
@@ -333,10 +342,42 @@ def graded() -> None:
     redis_client.flushdb()
 
 
+def estimated() -> None:
+    """ผลสมมติของโอกาสที่ใช้ AI ใช้ในเทสต์เท่านั้น ไม่ได้มาจากตัวประเมิน
+
+    ตั้งค่าในฐานข้อมูลโดยตรง ล้าง token ด้วย worker ที่กำลังอ่านอยู่จึงเขียนทับไม่ได้
+    """
+    reasons = [{"name": "operator_space", "value": 0.98, "usual": 0.71, "toward": "ai"},
+               {"name": "name_length", "value": 4.2, "usual": 5.1, "toward": "human"}]
+    trace = [{"file": 1, "line": 1, "text": "# Here's the solution code"}]
+    done = {"status": "done", "token": None, "lease_until": None, "model_version": "test-only",
+            "finished_at": func.now()}
+    deadline = time.monotonic() + 90
+    while True:  # แถวผลเกิดหลังตรวจเสร็จ ต้องครบทุกการส่งก่อนจึงแทนค่าได้
+        with SessionLocal() as db:
+            finished = select(func.count()).select_from(AiCheck).where(AiCheck.status == "done")
+            if db.scalar(finished) == db.scalar(select(func.count()).select_from(Submission)):
+                break
+        assert time.monotonic() < deadline, "worker ไม่ได้ประเมินครบทุกการส่ง"
+        time.sleep(0.3)
+    with SessionLocal() as db:
+        db.execute(update(AiCheck).values(outcome="language", **done))
+        for key, percent, level, traces in (
+                (8, 93, "high", trace), (9, 71, "some", []), (10, 12, "low", []),
+                (13, 95, "high", []), (14, 91, "high", [])):
+            db.execute(update(AiCheck).where(AiCheck.submission_id == key).values(
+                outcome="ok", percent=percent, level=level, reasons=reasons, traces=traces))
+        db.execute(update(AiCheck).where(AiCheck.submission_id == 12).values(outcome="short"))
+        db.execute(update(Assignment).where(Assignment.id == 7).values(ai_policy="forbidden"))
+        db.execute(update(Assignment).where(Assignment.id == 8).values(ai_policy="allowed"))
+        db.commit()
+
+
 if __name__ == "__main__":
     prepare()
     seed()
     demo()
     similar()
     graded()
+    estimated()
     uvicorn.run(app, host="127.0.0.1", port=8100, log_level="warning")

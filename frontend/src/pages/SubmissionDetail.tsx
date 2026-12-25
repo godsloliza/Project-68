@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { confirm, toast } from '../alerts'
 import { api, ApiError, type Issue, type Page, type Submission, type SubmissionDetail as Detail } from '../api'
 import { useUser } from '../auth'
+import { AiPanel } from '../components/AiCheck'
 import { Advice } from '../components/Advice'
 import { Breakdown } from '../components/Breakdown'
 import { LateBadge, ResultBadge } from '../components/Badge'
@@ -111,6 +112,7 @@ function View({ submission, reload }: { submission: Detail; reload: () => void }
               <dt>ไฟล์</dt><dd>{submission.files.length} ไฟล์ {fileSize(submission.files.reduce((sum, item) => sum + item.size, 0))}</dd>
             </dl>
           </section>
+          {!student && !waiting && <AiPanel submissionId={submission.id} assignmentId={submission.assignment_id} />}
           <section className="block" data-aos="fade-up">
             <h2 className="mb-3">ส่งทั้งหมด{history.data && ` ${history.data.total} ครั้ง`}</h2>
             {history.error ? <ErrorState message={history.error} onRetry={history.retry} /> : !history.data ? <Loading lines={3} /> : <SubmissionLedger items={history.data.items} sameAssignment current={submission.id} />}

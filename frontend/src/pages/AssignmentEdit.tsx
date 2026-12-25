@@ -7,6 +7,7 @@ import { WeightBar } from '../components/Charts'
 import { Area, Field, Select } from '../components/Field'
 import { JudgingBar } from '../components/JudgingBar'
 import { PageHeader } from '../components/PageHeader'
+import { AI_POLICIES, type AiPolicy } from '../ai'
 import { RubricEditor } from '../components/RubricEditor'
 import { Schedules } from '../components/Schedules'
 import { EmptyState, ErrorState, Loading } from '../components/States'
@@ -168,6 +169,7 @@ function DetailsForm({ assignment, submitLabel, onSave, children }: DetailsProps
           max_attempts: form.get('max_attempts') ? number('max_attempts') : null,
           time_limit_ms: Math.round(number('time_limit') * 1000),
           memory_limit_mb: number('memory_limit_mb'),
+          ai_policy: form.get('ai_policy') || null,
         },
         String(form.get('course_id')),
       )
@@ -215,6 +217,14 @@ function DetailsForm({ assignment, submitLabel, onSave, children }: DetailsProps
           <Field label="ส่งได้กี่ครั้ง" help="เว้นว่างคือไม่จำกัด" name="max_attempts" type="number" min={1} max={1000} defaultValue={assignment?.max_attempts ?? ''} />
         </div>
         <Field label="หักคะแนนเมื่อส่งช้า (%)" help="ใช้กับกลุ่มที่เปิดรับส่งช้า" name="late_penalty_percent" type="number" min={0} max={100} defaultValue={assignment?.late_penalty_percent ?? 0} required />
+        <fieldset>
+          <legend>การใช้ AI</legend>
+          <div className="choices">
+            <label><input type="radio" name="ai_policy" value="" defaultChecked={!assignment?.ai_policy} />ยังไม่กำหนด</label>
+            {(Object.keys(AI_POLICIES) as AiPolicy[]).map((name) => <label key={name}><input type="radio" name="ai_policy" value={name} defaultChecked={assignment?.ai_policy === name} />{AI_POLICIES[name].name}</label>)}
+          </div>
+          <p className="form-text">นักศึกษาเห็นข้อนี้ในหน้างาน ไม่มีผลต่อคะแนน</p>
+        </fieldset>
         <button type="submit" className="btn btn-primary w-100" disabled={busy}>{submitLabel}</button>
       </section>
     </form>

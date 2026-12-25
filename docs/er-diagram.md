@@ -11,6 +11,8 @@ erDiagram
   users |o--o{ audit_logs : target_user_id
   users ||--o| avatars : user_id
   assignments ||--o{ base_files : assignment_id
+  submissions ||--o| ai_checks : submission_id
+  users |o--o{ ai_checks : reviewed_by
   submissions ||--o| code_analysis : submission_id
   users ||--o{ courses : teacher_id
   sections ||--o{ enrollments : section_id
@@ -56,6 +58,27 @@ erDiagram
     datetime due_at
     datetime late_until
   }
+  ai_checks {
+    integer id PK
+    integer submission_id FK, UK
+    string status
+    string token
+    datetime lease_until
+    integer tries
+    string model_version
+    string outcome
+    numeric percent
+    string level
+    jsonb reasons
+    jsonb traces
+    jsonb features
+    string review
+    text note
+    integer reviewed_by FK
+    datetime reviewed_at
+    datetime created_at
+    datetime finished_at
+  }
   assignments {
     integer id PK
     integer course_id FK
@@ -71,6 +94,7 @@ erDiagram
     integer tests_version
     jsonb rubric
     integer rubric_version
+    string ai_policy
   }
   audit_logs {
     biginteger id PK

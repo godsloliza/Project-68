@@ -4,6 +4,8 @@ import { confirm, toast } from '../alerts'
 import { api, type Assignment, type Page, type RosterRow, type Schedule, type Submission, type TestCase } from '../api'
 import { useUser } from '../auth'
 import { StudentName } from '../components/Avatar'
+import { AI_POLICIES } from '../ai'
+import { AI_TITLE, AiTab } from '../components/AiCheck'
 import { Progress } from '../components/AssignmentTable'
 import { Badge, LateBadge, PhaseBadge, ResultBadge, StatusBadge } from '../components/Badge'
 import { RubricCard } from '../components/Breakdown'
@@ -103,7 +105,9 @@ function StudentView({ assignment }: { assignment: Assignment }) {
               <dt>กำหนดส่ง</dt><dd>{assignment.due_at ? dateTime(assignment.due_at) : 'ไม่มีกำหนด'}</dd>
               <dt>ส่งช้า</dt><dd>{assignment.late_until ? `ถึง ${dateTime(assignment.late_until)} หัก ${assignment.late_penalty_percent}%` : 'ไม่รับ'}</dd>
               <Limits assignment={assignment} />
+              <dt>การใช้ AI</dt><dd>{assignment.ai_policy ? AI_POLICIES[assignment.ai_policy].student : 'อาจารย์ยังไม่ได้กำหนด ถามอาจารย์ก่อนใช้'}</dd>
             </dl>
+            <p className="form-text mb-0">อาจารย์อาจใช้ระบบประเมินว่าโค้ดคล้ายที่ AI เขียนหรือไม่ เพื่อประกอบการพูดคุย ผลนี้ไม่มีผลต่อคะแนน</p>
           </section>
           {assignment.rubric && <RubricCard rubric={assignment.rubric} />}
           <section className="block" data-aos="fade-up">
@@ -122,7 +126,12 @@ function StudentView({ assignment }: { assignment: Assignment }) {
 
 // ---------- ผู้สอน ----------
 
-const TABS = [['', 'นักศึกษา'], ['problem', 'โจทย์และชุดทดสอบ'], ['schedule', 'กำหนดเวลา'], ['similarity', 'ความคล้ายของโค้ด']]
+/** จอแคบแสดงแท็บไม่ครบ เลื่อนเฉพาะแถบแท็บให้เห็นแท็บที่เปิดอยู่ */
+const showTab = (tab: HTMLAnchorElement | null) => {
+  if (tab?.parentElement) tab.parentElement.scrollLeft = tab.offsetLeft - tab.parentElement.offsetLeft
+}
+
+const TABS = [['', 'นักศึกษา'], ['problem', 'โจทย์และชุดทดสอบ'], ['schedule', 'กำหนดเวลา'], ['similarity', 'ความคล้ายของโค้ด'], ['ai', AI_TITLE]]
 
 function StaffView({ assignment, reload }: { assignment: Assignment; reload: () => void }) {
   const [params] = useSearchParams()
@@ -180,10 +189,10 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
       />
       <nav className="tabs" aria-label="ส่วนของงาน">
         {TABS.map(([value, label]) => (
-          <Link key={value} to={`?tab=${value}`} replace aria-current={tab === value ? 'page' : undefined}>{label}{tab === value && <TabLine group="parts" active={value} />}</Link>
+          <Link key={value} to={`?tab=${value}`} replace aria-current={tab === value ? 'page' : undefined} ref={tab === value ? showTab : undefined}>{label}{tab === value && <TabLine group="parts" active={value} />}</Link>
         ))}
       </nav>
-      {!draft && tab !== 'similarity' && <JudgingBar assignmentId={assignment.id} version={cases.data} onRecheck={() => setRechecked((n) => n + 1)} />}
+      {!draft && tab !== 'similarity' && tab !== 'ai' && <JudgingBar assignmentId={assignment.id} version={cases.data} onRecheck={() => setRechecked((n) => n + 1)} />}
       {tab === '' && <Roster assignment={assignment} schedules={schedules.data ?? []} version={rechecked} />}
       {tab === 'problem' && (
         <div className="split">
@@ -200,6 +209,7 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
               <dl className="facts">
                 <Limits assignment={assignment} />
                 <dt>ส่งช้า</dt><dd>หัก {assignment.late_penalty_percent}%</dd>
+                <dt>การใช้ AI</dt><dd>{assignment.ai_policy ? AI_POLICIES[assignment.ai_policy].name : 'ยังไม่ได้กำหนด'}</dd>
                 {!assignment.rubric && <><dt>วิธีคิดคะแนน</dt><dd>จากชุดทดสอบอย่างเดียว</dd></>}
               </dl>
             </section>
@@ -208,6 +218,7 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
         </div>
       )}
       {tab === 'similarity' && <Similarity assignmentId={assignment.id} />}
+      {tab === 'ai' && <AiTab assignment={assignment} />}
       {tab === 'schedule' && (schedules.error ? <ErrorState message={schedules.error} onRetry={schedules.retry} /> : !schedules.data ? <Loading /> : (
         <Schedules assignmentId={assignment.id} schedules={schedules.data} onChanged={() => { schedules.reload(); reload() }} />
       ))}

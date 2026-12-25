@@ -17,6 +17,7 @@ import { Notifications } from './pages/Notifications'
 import { Profile } from './pages/Profile'
 import { Reports } from './pages/Reports'
 import { SectionDetail } from './pages/SectionDetail'
+import { AiChecks } from './pages/AiChecks'
 import { SimilarPairs } from './pages/SimilarPairs'
 import { SimilarityPair } from './pages/SimilarityPair'
 import { SimilarityRun } from './pages/SimilarityRun'
@@ -56,6 +57,7 @@ export default function App() {
                   <Route path="/sections/:id" element={<SectionDetail />} />
                   <Route path="/students" element={<Students />} />
                   <Route path="/students/:id" element={<StudentDetail />} />
+                  <Route path="/ai-checks" element={<AiChecks />} />
                   <Route path="/similarity" element={<SimilarPairs />} />
                   <Route path="/similarity/:id" element={<SimilarityRun />} />
                   <Route path="/similarity/pairs/:id" element={<SimilarityPair />} />

@@ -12,8 +12,9 @@ from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session
 
 from app.models import ReportExport
+from app.schemas.ai_check import AiCheckRow
 from app.schemas.report import ReportOut, ReportRow, SimilarityTotals, WorkTotals
-from app.services import reports
+from app.services import ai_checks, reports
 from app.services.courses import NotFound
 from app.services.reports import THAI_TIME
 from worker.images import image
@@ -32,6 +33,11 @@ VERDICTS = {
 }
 COMPONENTS = {"tests": "ผลการทำงาน", "compile": "คอมไพล์ผ่าน",
               "structure": "โครงสร้างและแนวทาง", "quality": "คุณภาพโค้ด"}
+AI_LEVELS = {"high": "คล้ายมาก", "some": "คล้ายบางส่วน", "low": "ไม่พบที่น่าสังเกต"}
+AI_OUTCOMES = {"short": "โค้ดสั้นเกินไปที่จะประเมิน", "language": "ข้อมูลไม่พอที่จะประเมิน",
+               "unparsable": "อ่านโค้ดได้ไม่ครบ จึงประเมินไม่ได้"}
+AI_REVIEWS = {"new": "ยังไม่พิจารณา", "cleared": "ตรวจแล้วไม่พบปัญหา",
+              "talk": "ควรคุยกับนักศึกษา"}
 LANGUAGES = {"python": "Python", "c": "C", "cpp": "C++", "java": "Java", "csharp": "C#"}
 
 type Value = str | int | float | datetime | None
@@ -77,7 +83,10 @@ def gather(db: Session, item: ReportExport) -> Content:
         raise NotFound
     sections = [section for section in report.sections
                 if item.section_id in (None, section.id)]
-    return _assignment(report, rows, sections)
+    content = _assignment(report, rows, sections)
+    if checks := ai_checks.for_report(db, item.user, item.assignment_id, item.section_id):
+        content.tables.append(_ai(checks))
+    return content
 
 
 def _assignment(report: ReportOut, rows: list[ReportRow], sections: list) -> Content:
@@ -151,6 +160,19 @@ def _similarity(item: SimilarityTotals) -> Table:
         ["ไฟล์เหมือนกันทุกตัวอักษร", item.identical],
         ["อาจารย์เห็นว่าควรคุยเพิ่มเติม", item.suspected],
     ])
+
+
+def _ai(checks: list[AiCheckRow]) -> Table:
+    return Table("โอกาสที่ใช้ AI", [
+        Column("รหัสนักศึกษา", 16), Column("ชื่อ", 30),
+        Column("ผล (ค่าประมาณ ไม่ใช่หลักฐาน ไม่มีผลต่อคะแนน)", 46),
+        Column("คล้ายโค้ดที่ AI เขียน (%)", 18, True), Column("ข้อความที่หลงเหลือ (แห่ง)", 18, True),
+        Column("การพิจารณา", 24),
+    ], [[
+        row.student.student_code, row.student.full_name,
+        AI_LEVELS[row.level] if row.level else AI_OUTCOMES.get(row.outcome, "ประเมินไม่ได้"),
+        round(row.percent) if row.level else None, row.traces or None, AI_REVIEWS[row.review],
+    ] for row in checks])
 
 
 def _mine(db: Session, item: ReportExport) -> Content:

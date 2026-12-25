@@ -3,14 +3,14 @@ import { expectAccessible, expectNoSideScroll, expectNoStrayScrollbar, login, se
 
 // ทุกหน้า: ตรวจการเข้าถึงด้วย axe ทั้งจอใหญ่และมือถือ และต้องไม่เลื่อนไปด้านข้างที่ 360 px
 const PAGES: Record<string, string[]> = {
-  admin: ['/', '/users', '/users?role=student', '/students', '/similarity', '/submissions?state=failed', '/users/import', '/courses', '/courses/1', '/sections/1', '/assignments', '/submissions', '/audit-logs', '/settings', '/reports', '/notifications', '/profile', '/nope'],
+  admin: ['/', '/users', '/users?role=student', '/students', '/similarity', '/ai-checks', '/submissions?state=failed', '/users/import', '/courses', '/courses/1', '/sections/1', '/assignments', '/submissions', '/audit-logs', '/settings', '/reports', '/notifications', '/profile', '/nope'],
   demo: ['/', '/courses/2', '/sections/3', '/assignments', '/assignments/new', '/assignments/3', '/assignments/3?tab=problem', '/assignments/3?tab=schedule',
     '/assignments/3/edit', '/assignments/3/edit?step=schedule', '/assignments/3/edit?step=cases', '/assignments/6/edit?step=review', '/submissions', '/submissions/4', '/submissions/5', '/submissions/6', '/submissions/7', '/reports?assignment=3', '/reports?assignment=2&section=3', '/notifications'],
   lom: ['/', '/reports', '/notifications', '/assignments/2', '/submissions/5', '/submissions/6'],
   nam: ['/', '/courses', '/assignments', '/assignments/2', '/assignments/3', '/assignments/2/submit', '/assignments/3/submit', '/submissions', '/submissions/4', '/submissions/7', '/users'],
-  kru: ['/students/22', '/assignments/8', '/assignments/8?tab=problem', '/assignments/8/edit?step=grading', '/assignments/8/edit?step=review', '/submissions/15', '/submissions/16', '/reports?assignment=8'],
+  kru: ['/students/22', '/assignments/8', '/assignments/8?tab=problem', '/assignments/8?tab=ai', '/submissions/14', '/assignments/8/edit?step=grading', '/assignments/8/edit?step=review', '/submissions/15', '/submissions/16', '/reports?assignment=8'],
   pat: ['/assignments/8', '/submissions/16'],
-  sim: ['/similarity', '/similarity?level=none', '/students?sent=true', '/assignments/7?tab=similarity', '/similarity/1', '/similarity/pairs/1', '/reports', '/'],
+  sim: ['/ai-checks?level=high', '/assignments/7?tab=ai', '/submissions/8', '/submissions/12', '/similarity', '/similarity?level=none', '/students?sent=true', '/assignments/7?tab=similarity', '/similarity/1', '/similarity/pairs/1', '/reports', '/'],
   student: ['/', '/courses', '/assignments', '/submissions', '/reports', '/notifications'], // ยังไม่มีข้อมูล
 }
 

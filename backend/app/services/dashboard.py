@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.models import Enrollment, Role, User, user_roles
 from app.schemas.common import PageParams
 from app.schemas.dashboard import DashboardOut
-from app.services import reports, similarity
+from app.services import ai_checks, reports, similarity
 from app.services.assignments import list_assignments
 from app.services.courses import list_sections, visible_courses, visible_sections
 from app.services.submissions import latest_counts
@@ -55,4 +55,5 @@ def build(db: Session, user: User) -> DashboardOut:
     return DashboardOut(
         stats=stats, sections=sections, work=reports.totals(db, user),
         trend=reports.trend(db, user), scores=reports.latest_scores(db, user),
-        similarity=None if user.role == "student" else similarity.totals(db, user))
+        similarity=None if user.role == "student" else similarity.totals(db, user),
+        ai=None if user.role == "student" else ai_checks.summary(db, user))

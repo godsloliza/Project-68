@@ -1,3 +1,4 @@
+import type { AiCounts, AiPolicy } from './ai'
 import type { SimilarityTotals, Work } from './report'
 import type { Breakdown, RubricSummary } from './rubric'
 
@@ -67,6 +68,7 @@ export interface Dashboard {
   /** งานล่าสุดที่มีคะแนนแล้ว */
   scores: { id: number; title: string; average_percent: number; graded: number }[]
   similarity?: SimilarityTotals
+  ai?: AiCounts
 }
 
 export type Language = 'python' | 'c' | 'cpp' | 'java' | 'csharp'
@@ -86,6 +88,8 @@ export interface Assignment {
   max_attempts: number | null
   time_limit_ms: number
   memory_limit_mb: number
+  /** ว่างเมื่ออาจารย์ยังไม่ได้กำหนด */
+  ai_policy: AiPolicy | null
   can_edit: boolean
   opens_at: string | null
   due_at: string | null

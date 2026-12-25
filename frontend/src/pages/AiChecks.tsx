@@ -1,0 +1,43 @@
+import type { AiSummary } from '../ai'
+import { AI_TITLE, AiList, AiNote } from '../components/AiCheck'
+import { PageHeader } from '../components/PageHeader'
+import { ErrorState, Loading } from '../components/States'
+import { courseTitle } from '../course'
+import { useApi } from '../useApi'
+import { useFilters } from '../useFilters'
+
+/** ค่าประมาณของทุกงานที่ผู้ดูมีสิทธิ์เห็น ยอดเดียวกับการ์ดในหน้าภาพรวม */
+export function AiChecks() {
+  const { get, set } = useFilters()
+  const { data, error, status, retry } = useApi<AiSummary>('/ai-checks/summary')
+  const [course, assignment] = [get('course'), get('assignment')]
+  const all = data?.assignments ?? []
+  const works = all.filter((item) => !course || String(item.course_id) === course)
+  const chosen = works.filter((item) => !assignment || String(item.assignment_id) === assignment)
+  const sum = (name: 'submitted' | 'high' | 'some' | 'low' | 'unrated' | 'waiting') => chosen.reduce((total, item) => total + item[name], 0)
+  const query = new URLSearchParams()
+  if (course) query.set('course_id', course)
+  if (assignment) query.set('assignment_id', assignment)
+
+  return (
+    <>
+      <PageHeader title={AI_TITLE} description="รวมจากทุกงาน นับการส่งครั้งล่าสุดของแต่ละคนในแต่ละงาน" crumbs={[{ to: '/assignments', label: 'งาน' }]} />
+      {error ? <ErrorState message={error} status={status} onRetry={retry} /> : !data ? <Loading lines={8} /> : (
+        <>
+          <AiNote />
+          <div className="filter">
+            <select className="form-select" aria-label="รายวิชา" value={course} onChange={(event) => set({ course: event.target.value, assignment: '' })}>
+              <option value="">ทุกวิชา</option>
+              {[...new Map(all.map((item) => [item.course_id, courseTitle(item.course_code, item.course_name)]))].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+            <select className="form-select" aria-label="งาน" value={assignment} onChange={(event) => set({ assignment: event.target.value })}>
+              <option value="">ทุกงาน</option>
+              {works.map((item) => <option key={item.assignment_id} value={item.assignment_id}>{item.title}</option>)}
+            </select>
+          </div>
+          <AiList counts={{ assignments: chosen, submitted: sum('submitted'), high: sum('high'), some: sum('some'), low: sum('low'), unrated: sum('unrated'), waiting: sum('waiting') }} query={query.toString()} />
+        </>
+      )}
+    </>
+  )
+}

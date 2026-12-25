@@ -7,8 +7,8 @@ from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import AiCheck, Assignment, Submission, User
-from app.schemas.ai_check import AiCheckRow, AiReviewIn, AiSummary
+from app.models import AiCheck, Assignment, Course, Submission, User
+from app.schemas.ai_check import AiCheckRow, AiReviewIn, AiSummary, AiWork
 from app.schemas.common import PageParams
 from app.schemas.course import StudentOut
 from app.services import audit, submissions
@@ -93,13 +93,22 @@ def set_review(db: Session, user: User, submission_id: int, data: AiReviewIn, ip
 
 
 def summary(db: Session, user: User, assignment_id: int | None = None) -> AiSummary:
+    names = ("submitted", *GROUPS)
     stmt = (
-        select(func.count(), *(func.count().filter(group) for group in GROUPS.values()))
+        select(Assignment.id.label("assignment_id"), Assignment.title, Assignment.course_id,
+               Course.code.label("course_code"), Course.name.label("course_name"),
+               func.count().label("submitted"),
+               *(func.count().filter(group).label(name) for name, group in GROUPS.items()))
         .select_from(Submission).outerjoin(AiCheck, AiCheck.submission_id == Submission.id)
-        .where(*_seen(user)))
+        .join(Assignment, Assignment.id == Submission.assignment_id)
+        .join(Course, Course.id == Assignment.course_id)
+        .where(*_seen(user)).group_by(Assignment.id, Course.id)
+        .order_by(Course.code, Assignment.id))
     if assignment_id:
-        stmt = stmt.where(Submission.assignment_id == assignment_id)
-    return AiSummary(**dict(zip(("submitted", *GROUPS), db.execute(stmt).one(), strict=True)))
+        stmt = stmt.where(Assignment.id == assignment_id)
+    found = [AiWork(**row._mapping) for row in db.execute(stmt)]
+    return AiSummary(assignments=found, **{
+        name: sum(getattr(item, name) for item in found) for name in names})
 
 
 def listing(
@@ -124,6 +133,20 @@ def listing(
             stmt = stmt.where(column == value)
     items, total = paginate(db, stmt, page)
     return [_row(item) for item in items], total
+
+
+def for_report(
+    db: Session, user: User, assignment_id: int, section_id: int | None
+) -> list[AiCheckRow]:
+    """เฉพาะที่ประเมินเสร็จแล้ว เรียงตามรหัสนักศึกษา ไม่เรียงตามตัวเลข"""
+    stmt = (
+        select(AiCheck).join(Submission, Submission.id == AiCheck.submission_id)
+        .join(User, User.id == Submission.user_id)
+        .where(*_seen(user), Submission.assignment_id == assignment_id, AiCheck.status == "done")
+        .order_by(User.student_code.nulls_last(), User.id))
+    if section_id:
+        stmt = stmt.where(Submission.section_id == section_id)
+    return [_row(item) for item in db.scalars(stmt)]
 
 
 def _row(item: AiCheck) -> AiCheckRow:

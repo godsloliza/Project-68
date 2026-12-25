@@ -7,8 +7,8 @@ from test_assignments import ASSIGNMENT, World
 from test_judging import finish
 from test_submissions import send
 
-from app.models import AiCheck, AuditLog, Grade
-from worker import ai_check, store
+from app.models import AiCheck, AuditLog, Grade, ReportExport, User
+from worker import ai_check, reports, store
 
 RESULT = {"outcome": "ok", "model_version": "t1", "percent": 91.5, "level": "high",
           "reasons": [], "traces": [], "features": {}}
@@ -130,6 +130,23 @@ def test_a_worker_that_stops_does_not_lose_or_repeat_forever(world, db):
     db.expire_all()
     assert db.get(AiCheck, item.id).status == "failed"
     assert not store.finish_ai_check(item, status="done", **RESULT)  # หมดสิทธิ์เขียนแล้ว
+
+
+def test_overview_and_report_use_the_same_results(world, db):
+    done(), done(outcome="language", percent=None, level=None)
+    for client, high in ((world.admin, 1), (world.owner, 1), (world.other, 0)):
+        assert client.get("/api/dashboard").json()["ai"]["high"] == high
+    assert "ai" not in world.sa.get("/api/dashboard").json()
+
+    def table(email):
+        user = db.scalar(select(User).where(User.email == email))
+        item = ReportExport(user=user, assignment_id=world.work, section_id=None, format="xlsx")
+        return next(t for t in reports.gather(db, item).tables if t.title == "โอกาสที่ใช้ AI").rows
+
+    mine, = table("owner@example.com")
+    assert mine[2:4] == ["คล้ายมาก", 92]
+    theirs, = table("other@example.com")
+    assert theirs[2:4] == ["ข้อมูลไม่พอที่จะประเมิน", None]
 
 
 # ---------- การคำนวณ ----------

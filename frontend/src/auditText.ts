@@ -50,6 +50,8 @@ export const ACTIONS: Record<string, string> = {
   similarity_started: 'เริ่มวิเคราะห์ความคล้าย',
   similarity_reviewed: 'พิจารณาคู่ที่คล้ายกัน',
   base_code_updated: 'เปลี่ยนโค้ดตั้งต้น',
+  ai_check_started: 'สั่งประเมินโอกาสที่ใช้ AI',
+  ai_check_reviewed: 'พิจารณาเรื่องการใช้ AI',
   report_exported: 'สร้างไฟล์รายงาน',
   setting_changed: 'เปลี่ยนการตั้งค่าระบบ',
 }
@@ -74,6 +76,7 @@ const FIELDS: Record<string, string> = {
   max_attempts: 'จำนวนครั้งที่ส่งได้',
   time_limit_ms: 'เวลารัน',
   memory_limit_mb: 'หน่วยความจำ',
+  ai_policy: 'ข้อกำหนดการใช้ AI',
 }
 const SETTINGS: Record<string, string> = {
   submit_limit: 'จำนวนครั้งที่ส่งได้ใน 15 นาที',
@@ -85,7 +88,7 @@ const value = (item: unknown) => (typeof item === 'boolean' ? (item ? 'เปิ
 
 const ASSIGNMENT_STATUS: Record<string, string> = { draft: 'ฉบับร่าง', published: 'เผยแพร่', closed: 'ปิด' }
 
-const REVIEWS: Record<string, string> = { new: 'ยังไม่พิจารณา', cleared: 'ไม่มีข้อสังเกต', suspected: 'ควรคุยเพิ่มเติม' }
+const REVIEWS: Record<string, string> = { new: 'ยังไม่พิจารณา', cleared: 'ไม่มีข้อสังเกต', suspected: 'ควรคุยเพิ่มเติม', talk: 'ควรคุยกับนักศึกษา' }
 
 export function describe({ action, detail }: AuditLog): string {
   const parts: string[] = []

@@ -1,6 +1,8 @@
 import type { ReactElement } from 'react'
 import { Link, useParams } from 'react-router'
+import { AI_REVIEWS, aiWaiting, unrated, type AiRow } from '../ai'
 import type { Submission } from '../api'
+import { AI_TITLE, AiBadge } from '../components/AiCheck'
 import { Avatar } from '../components/Avatar'
 import { Badge, LateBadge, ResultBadge } from '../components/Badge'
 import { Meter, WorkScores, WorkShare } from '../components/Charts'
@@ -117,6 +119,23 @@ function View({ student, sections, totals, work, analysed, similar }: StudentRep
               </ul>
             )}
             <p className="form-text mb-0">{analysed ? `จากการวิเคราะห์ล่าสุด ${analysed} งาน จากที่ส่งแล้ว ${totals.submitted} งาน` : 'เริ่มวิเคราะห์ได้ในแท็บความคล้ายของโค้ดของแต่ละงาน'}</p>
+          </section>
+          <section className="panel">
+            <h2>{AI_TITLE} <small>(ค่าประมาณ)</small></h2>
+            <PagedList<AiRow> path={`/ai-checks?user_id=${student.id}`} pending={aiWaiting} empty={<p>งานของนักศึกษาคนนี้ยังไม่ได้ประเมิน</p>}>
+              {(items) => (
+                <ul className="clusters mb-3">
+                  {items.map((item) => (
+                    <li key={item.submission_id}>
+                      <Link to={`/submissions/${item.submission_id}`}>{item.assignment_title}</Link>
+                      <span>{LANGUAGES[item.language].name} {item.level ? percent(item.percent) : aiWaiting(item) ? 'รอประเมิน' : unrated(item.outcome)}{item.review !== 'new' && ` ${AI_REVIEWS[item.review]}`}</span>
+                      {item.level && <AiBadge level={item.level} policy={item.policy} />}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </PagedList>
+            <p className="form-text mb-0">บอกว่าโค้ดคล้ายที่ AI เขียนแค่ไหน ไม่ใช่หลักฐาน และไม่มีผลต่อคะแนน</p>
           </section>
         </div>
       </div>

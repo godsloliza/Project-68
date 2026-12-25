@@ -15,7 +15,7 @@ from test_submissions import send
 from app.core.redis import redis_client
 from app.models import ExecutionJob, Grade, Submission, TestResult
 from app.services.judging import QUEUE
-from worker import images
+from worker import images, runner
 from worker.sandbox import LABEL
 
 if images.missing():
@@ -229,3 +229,17 @@ def lowest_memory():
         subprocess.run(["docker", "rm", "--force", PROBE], capture_output=True)
         probe.wait(20)
         reader.join(5)
+
+
+def test_cleanup_survives_a_container_that_has_just_gone(monkeypatch):
+    """docker inspect พิมพ์บรรทัดว่างแทน container ที่หายไประหว่างสองคำสั่ง"""
+    calls = []
+
+    def docker(*args):
+        calls.append(args[0])
+        out = {"ps": b"gone\nold\n", "inspect": b"\nold 2020-01-01T00:00:00Z\n"}
+        return subprocess.CompletedProcess(args, 0, out.get(args[0], b""), b"")
+
+    monkeypatch.setattr(runner, "docker", docker)
+    assert runner.remove_leftovers() == 1
+    assert calls == ["ps", "inspect", "rm"]
