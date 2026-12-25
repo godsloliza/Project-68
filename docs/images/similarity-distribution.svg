@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 360" role="img" aria-label="คู่ที่เขียนแยกกันกับคู่ที่ลอก ได้คะแนนต่างกันแค่ไหน" font-family="Sarabun, Tahoma, sans-serif" font-size="14" fill="#666666">
+<rect width="860" height="360" fill="#ffffff"/>
+<text x="24" y="32" font-size="18" font-weight="600" fill="#191919">คู่ที่เขียนแยกกันกับคู่ที่ลอก ได้คะแนนต่างกันแค่ไหน</text>
+<rect x="24" y="49" width="12" height="12" rx="2" fill="#257de0"/>
+<text x="42" y="60" text-anchor="start" fill="#666666">เขียนแยกกัน 240 คู่</text>
+<rect x="214" y="49" width="12" height="12" rx="2" fill="#f47230"/>
+<text x="232" y="60" text-anchor="start" fill="#666666">ลอกแล้วดัดแปลง 320 คู่</text>
+<text x="60" y="88" text-anchor="start" fill="#191919">token (JPlag)</text>
+<line x1="60" x2="420" y1="300" y2="300" stroke="#e4e4e4"/>
+<text x="52" y="305" text-anchor="end" fill="#666666">0%</text>
+<line x1="60" x2="420" y1="200" y2="200" stroke="#e4e4e4"/>
+<text x="52" y="205" text-anchor="end" fill="#666666">50%</text>
+<line x1="60" x2="420" y1="100" y2="100" stroke="#e4e4e4"/>
+<text x="52" y="105" text-anchor="end" fill="#666666">100%</text>
+<path d="M63 300v-184.5q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#257de0"/>
+<path d="M99 300v-4.5q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#257de0"/>
+<path d="M135 300v-2.0q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#257de0"/>
+<path d="M79 300v-4.5q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M115 300v-4.5q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M151 300v-2.6q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M187 300v-7.0q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M223 300v-3.2q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M259 300v-3.9q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M295 300v-7.6q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M331 300v-12.0q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M367 300v-28.2q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M403 300v-96.4q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<text x="60" y="320" text-anchor="middle" fill="#666666">0</text>
+<text x="132" y="320" text-anchor="middle" fill="#666666">20</text>
+<text x="204" y="320" text-anchor="middle" fill="#666666">40</text>
+<text x="276" y="320" text-anchor="middle" fill="#666666">60</text>
+<text x="348" y="320" text-anchor="middle" fill="#666666">80</text>
+<text x="420" y="320" text-anchor="middle" fill="#666666">100</text>
+<text x="240" y="344" text-anchor="middle" fill="#666666">ความคล้าย (%)</text>
+<text x="480" y="88" text-anchor="start" fill="#191919">โครงสร้าง (AST)</text>
+<line x1="480" x2="840" y1="300" y2="300" stroke="#e4e4e4"/>
+<text x="472" y="305" text-anchor="end" fill="#666666">0%</text>
+<line x1="480" x2="840" y1="200" y2="200" stroke="#e4e4e4"/>
+<text x="472" y="205" text-anchor="end" fill="#666666">50%</text>
+<line x1="480" x2="840" y1="100" y2="100" stroke="#e4e4e4"/>
+<text x="472" y="105" text-anchor="end" fill="#666666">100%</text>
+<path d="M483 300v-137.0q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#257de0"/>
+<path d="M519 300v-47.8q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#257de0"/>
+<path d="M555 300v-3.7q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#257de0"/>
+<path d="M591 300v0.0q0-2.5 2.5-2.5h9.0q2.5 0 2.5 2.5V300z" fill="#257de0"/>
+<path d="M571 300v0.0q0-1.5 1.5-1.5h11.0q1.5 0 1.5 1.5V300z" fill="#f47230"/>
+<path d="M607 300v-0.8q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M643 300v-7.6q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M679 300v-17.0q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M715 300v-16.4q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M751 300v-10.8q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M787 300v-19.5q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<path d="M823 300v-106.4q0-3.0 3.0-3.0h8.0q3.0 0 3.0 3.0V300z" fill="#f47230"/>
+<text x="480" y="320" text-anchor="middle" fill="#666666">0</text>
+<text x="552" y="320" text-anchor="middle" fill="#666666">20</text>
+<text x="624" y="320" text-anchor="middle" fill="#666666">40</text>
+<text x="696" y="320" text-anchor="middle" fill="#666666">60</text>
+<text x="768" y="320" text-anchor="middle" fill="#666666">80</text>
+<text x="840" y="320" text-anchor="middle" fill="#666666">100</text>
+<text x="660" y="344" text-anchor="middle" fill="#666666">ความคล้าย (%)</text>
+</svg>

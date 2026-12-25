@@ -22,6 +22,7 @@ from worker.similarity import analyse  # noqa: E402
 
 RESULTS = ROOT / "results.json"
 TABLES = ROOT / "tables.md"
+CHARTS = ROOT.parent / "docs" / "images"
 NAMES = {"python": "Python", "c": "C", "cpp": "C++", "java": "Java", "csharp": "C#"}
 METHODS = {"token": "token (JPlag)", "structure": "โครงสร้าง (AST)", "either": "วิธีใดวิธีหนึ่ง"}
 THRESHOLDS = range(10, 100, 10)
@@ -196,6 +197,79 @@ def tables(rows: list[dict]) -> str:
     return "\n".join(out)
 
 
+# ---------- กราฟ: SVG ล้วน พื้นขาว ใช้ในเอกสารและพิมพ์ได้ ----------
+
+def _svg(width: int, height: int, title: str, body: list[str]) -> str:
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" '
+            f'aria-label="{title}" font-family="Sarabun, Tahoma, sans-serif" font-size="14" '
+            f'fill="#666666">\n<rect width="{width}" height="{height}" fill="#ffffff"/>\n'
+            f'<text x="24" y="32" font-size="18" font-weight="600" fill="#191919">{title}</text>\n'
+            + "\n".join(body) + "\n</svg>\n")
+
+
+def _text(x: float, y: float, value: str, anchor: str = "start", ink: str = "#666666") -> str:
+    return f'<text x="{x:g}" y="{y:g}" text-anchor="{anchor}" fill="{ink}">{value}</text>'
+
+
+def _legend(items: list[tuple[str, str]], y: int) -> list[str]:
+    return [part for number, (name, color) in enumerate(items) for part in (
+        f'<rect x="{24 + number * 190}" y="{y - 11}" width="12" height="12" rx="2" '
+        f'fill="{color}"/>', _text(42 + number * 190, y, name))]
+
+
+def histogram(rows: list[dict]) -> str:
+    """ร้อยละของคู่ในแต่ละช่วงคะแนน แยกแผงตามวิธี"""
+    groups = (("เขียนแยกกัน 240 คู่", {"independent"}, "#257de0"),
+              ("ลอกแล้วดัดแปลง 320 คู่", set(KINDS), "#f47230"))
+    body = _legend([(name, color) for name, _, color in groups], 60)
+    for panel, method in enumerate(("token", "structure")):
+        left, base, high = 60 + panel * 420, 300, 200
+        body.append(_text(left, 88, METHODS[method], ink="#191919"))
+        for share in (0, 50, 100):
+            y = base - high * share / 100
+            body += [f'<line x1="{left}" x2="{left + 360}" y1="{y:g}" y2="{y:g}" '
+                     'stroke="#e4e4e4"/>', _text(left - 8, y + 5, f"{share}%", "end")]
+        for number, (_, wanted, color) in enumerate(groups):
+            values = [row[method] for row in rows if row["kind"] in wanted]
+            for bin_ in range(10):
+                share = sum(min(int(value // 10), 9) == bin_ for value in values) / len(values)
+                if share:
+                    height = max(high * share, 1.5)
+                    x = left + bin_ * 36 + 3 + number * 16
+                    round_ = min(3.0, height)
+                    body.append(
+                        f'<path d="M{x} {base}v{round_ - height:.1f}q0-{round_:.1f} {round_:.1f}-'
+                        f'{round_:.1f}h{14 - 2 * round_:.1f}q{round_:.1f} 0 {round_:.1f} '
+                        f'{round_:.1f}V{base}z" fill="{color}"/>')
+        body += [_text(left + bin_ * 36, base + 20, str(bin_ * 10), "middle")
+                 for bin_ in range(0, 11, 2)]
+        body.append(_text(left + 180, base + 44, "ความคล้าย (%)", "middle"))
+    return _svg(860, 360, "คู่ที่เขียนแยกกันกับคู่ที่ลอก ได้คะแนนต่างกันแค่ไหน", body)
+
+
+def by_kind(rows: list[dict]) -> str:
+    """สัดส่วนที่พบที่เกณฑ์ 50% แยกตามแบบของการดัดแปลง"""
+    methods = (("token", "#00a888"), ("structure", "#6a4ce2"))
+    body = _legend([(METHODS[method], color) for method, color in methods], 60)
+    left, wide = 210, 560
+    for share in (0, 25, 50, 75, 100):
+        x = left + wide * share / 100
+        body += [f'<line x1="{x:g}" x2="{x:g}" y1="80" y2="{84 + len(KINDS) * 44}" '
+                 'stroke="#e4e4e4"/>', _text(x, 104 + len(KINDS) * 44, f"{share}%", "middle")]
+    for number, (kind, (title, _)) in enumerate(KINDS.items()):
+        top = 88 + number * 44
+        body.append(_text(left - 12, top + 20, title, "end", "#191919"))
+        chosen = [row for row in rows if row["kind"] == kind]
+        for line, (method, color) in enumerate(methods):
+            share = sum(row[method] >= 50 for row in chosen) / len(chosen)
+            y = top + line * 16
+            if share:
+                body.append(f'<path d="M{left} {y}h{wide * share - 3:.1f}q3 0 3 3v8q0 3-3 3'
+                            f'H{left}z" fill="{color}"/>')
+            body.append(_text(left + wide * share + 8, y + 12, f"{share * 100:.0f}%"))
+    return _svg(860, 124 + len(KINDS) * 44, "พบคู่ที่ลอกได้กี่ส่วน ที่เกณฑ์ 50%", body)
+
+
 def main() -> None:
     if "--tables" not in sys.argv:
         work = [(problem, language) for problem in PROBLEMS for language in EXTENSIONS]
@@ -205,6 +279,9 @@ def main() -> None:
                            encoding="utf-8", newline="\n")
     rows = json.loads(RESULTS.read_text(encoding="utf-8"))
     TABLES.write_text(tables(rows), encoding="utf-8", newline="\n")
+    CHARTS.mkdir(exist_ok=True)
+    for name, draw in (("similarity-distribution", histogram), ("similarity-by-kind", by_kind)):
+        (CHARTS / f"{name}.svg").write_text(draw(rows), encoding="utf-8", newline="\n")
     print(f"{len(rows)} คู่ เขียน {RESULTS.name} และ {TABLES.name} แล้ว")
 
 

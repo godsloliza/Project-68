@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 476" role="img" aria-label="พบคู่ที่ลอกได้กี่ส่วน ที่เกณฑ์ 50%" font-family="Sarabun, Tahoma, sans-serif" font-size="14" fill="#666666">
+<rect width="860" height="476" fill="#ffffff"/>
+<text x="24" y="32" font-size="18" font-weight="600" fill="#191919">พบคู่ที่ลอกได้กี่ส่วน ที่เกณฑ์ 50%</text>
+<rect x="24" y="49" width="12" height="12" rx="2" fill="#00a888"/>
+<text x="42" y="60" text-anchor="start" fill="#666666">token (JPlag)</text>
+<rect x="214" y="49" width="12" height="12" rx="2" fill="#6a4ce2"/>
+<text x="232" y="60" text-anchor="start" fill="#666666">โครงสร้าง (AST)</text>
+<line x1="210" x2="210" y1="80" y2="436" stroke="#e4e4e4"/>
+<text x="210" y="456" text-anchor="middle" fill="#666666">0%</text>
+<line x1="350" x2="350" y1="80" y2="436" stroke="#e4e4e4"/>
+<text x="350" y="456" text-anchor="middle" fill="#666666">25%</text>
+<line x1="490" x2="490" y1="80" y2="436" stroke="#e4e4e4"/>
+<text x="490" y="456" text-anchor="middle" fill="#666666">50%</text>
+<line x1="630" x2="630" y1="80" y2="436" stroke="#e4e4e4"/>
+<text x="630" y="456" text-anchor="middle" fill="#666666">75%</text>
+<line x1="770" x2="770" y1="80" y2="436" stroke="#e4e4e4"/>
+<text x="770" y="456" text-anchor="middle" fill="#666666">100%</text>
+<text x="198" y="108" text-anchor="end" fill="#191919">ใส่คอมเมนต์</text>
+<path d="M210 88h557.0q3 0 3 3v8q0 3-3 3H210z" fill="#00a888"/>
+<text x="778" y="100" text-anchor="start" fill="#666666">100%</text>
+<path d="M210 104h557.0q3 0 3 3v8q0 3-3 3H210z" fill="#6a4ce2"/>
+<text x="778" y="116" text-anchor="start" fill="#666666">100%</text>
+<text x="198" y="152" text-anchor="end" fill="#191919">เปลี่ยนชื่อทั้งหมด</text>
+<path d="M210 132h557.0q3 0 3 3v8q0 3-3 3H210z" fill="#00a888"/>
+<text x="778" y="144" text-anchor="start" fill="#666666">100%</text>
+<path d="M210 148h557.0q3 0 3 3v8q0 3-3 3H210z" fill="#6a4ce2"/>
+<text x="778" y="160" text-anchor="start" fill="#666666">100%</text>
+<text x="198" y="196" text-anchor="end" fill="#191919">สลับลำดับฟังก์ชัน</text>
+<path d="M210 176h557.0q3 0 3 3v8q0 3-3 3H210z" fill="#00a888"/>
+<text x="778" y="188" text-anchor="start" fill="#666666">100%</text>
+<path d="M210 192h557.0q3 0 3 3v8q0 3-3 3H210z" fill="#6a4ce2"/>
+<text x="778" y="204" text-anchor="start" fill="#666666">100%</text>
+<text x="198" y="240" text-anchor="end" fill="#191919">เปลี่ยน for เป็น while</text>
+<path d="M210 220h263.0q3 0 3 3v8q0 3-3 3H210z" fill="#00a888"/>
+<text x="484" y="232" text-anchor="start" fill="#666666">48%</text>
+<path d="M210 236h515.0q3 0 3 3v8q0 3-3 3H210z" fill="#6a4ce2"/>
+<text x="736" y="248" text-anchor="start" fill="#666666">92%</text>
+<text x="198" y="284" text-anchor="end" fill="#191919">แทรกคำสั่งที่ไม่มีผล</text>
+<path d="M210 264h543.0q3 0 3 3v8q0 3-3 3H210z" fill="#00a888"/>
+<text x="764" y="276" text-anchor="start" fill="#666666">98%</text>
+<path d="M210 280h543.0q3 0 3 3v8q0 3-3 3H210z" fill="#6a4ce2"/>
+<text x="764" y="292" text-anchor="start" fill="#666666">98%</text>
+<text x="198" y="328" text-anchor="end" fill="#191919">แยกฟังก์ชัน</text>
+<path d="M210 308h557.0q3 0 3 3v8q0 3-3 3H210z" fill="#00a888"/>
+<text x="778" y="320" text-anchor="start" fill="#666666">100%</text>
+<path d="M210 324h557.0q3 0 3 3v8q0 3-3 3H210z" fill="#6a4ce2"/>
+<text x="778" y="336" text-anchor="start" fill="#666666">100%</text>
+<text x="198" y="372" text-anchor="end" fill="#191919">ผสม: ชื่อ ลำดับ คอมเมนต์</text>
+<path d="M210 352h557.0q3 0 3 3v8q0 3-3 3H210z" fill="#00a888"/>
+<text x="778" y="364" text-anchor="start" fill="#666666">100%</text>
+<path d="M210 368h557.0q3 0 3 3v8q0 3-3 3H210z" fill="#6a4ce2"/>
+<text x="778" y="380" text-anchor="start" fill="#666666">100%</text>
+<text x="198" y="416" text-anchor="end" fill="#191919">ผสมทุกแบบ</text>
+<path d="M210 396h39.0q3 0 3 3v8q0 3-3 3H210z" fill="#00a888"/>
+<text x="260" y="408" text-anchor="start" fill="#666666">8%</text>
+<path d="M210 412h277.0q3 0 3 3v8q0 3-3 3H210z" fill="#6a4ce2"/>
+<text x="498" y="424" text-anchor="start" fill="#666666">50%</text>
+</svg>
