@@ -10,3 +10,6 @@ backend/storage-restored/
 backend/storage-demo/
 backend/.env.demo
 demo-accounts.txt
+# ข้อมูลตัวอย่างในระบบจริง
+sample-data*.json
+sample-accounts.txt

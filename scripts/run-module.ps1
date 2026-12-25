@@ -1,4 +1,4 @@
-﻿# เรียกจาก start-demo.cmd และ reset-demo.cmd
+﻿# เรียกจากไฟล์ .cmd ของระบบสาธิตและข้อมูลตัวอย่าง ค่าแรกคือชื่อโมดูล
 $backend = Join-Path (Split-Path $PSScriptRoot) "backend"
 $python = Join-Path $backend ".venv\Scripts\python.exe"
 & (Join-Path $PSScriptRoot "thai-font.ps1")
@@ -8,5 +8,5 @@ if (-not (Test-Path $python)) {
     exit 1
 }
 Set-Location $backend
-& $python -X utf8 -u -m demo @args
+& $python -X utf8 -u -m @args
 exit $LASTEXITCODE

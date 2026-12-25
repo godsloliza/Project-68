@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import zipfile
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
 from alembic import command
@@ -36,6 +37,8 @@ STUDENTS = ["ก้อนเมฆ", "น้ำใส", "ดินสอ", "ฟ�
             "จันทร์เจ้า", "ดาวเหนือ", "สายรุ้ง", "หมอกขาว", "ลำธาร", "ต้นกล้า", "เกล็ดหิมะ",
             "หินผา", "ใบบัว", "เปลวเทียน", "ปุยฝ้าย", "กังหัน", "ร่มไม้", "คลื่นลม", "เม็ดทราย",
             "แสงดาว"]
+COURSES = {"CS101": ("CS101", "การเขียนโปรแกรมเบื้องต้น"),
+           "CS102": ("CS102", "โครงสร้างข้อมูลและอัลกอริทึม")}
 SECOND_COURSE = 14  # คนแรก ๆ ที่เรียนวิชาที่สองด้วย
 
 # (โจทย์ ภาษา ต้นแบบ): ข้อความเดิม ข้อความใหม่ ข้อผิดพลาดที่ผู้เริ่มเรียนทำจริง
@@ -127,9 +130,9 @@ def ok(response):
     return response.json()
 
 
-def login(email: str, password: str) -> TestClient:
-    client = TestClient(app, base_url=place.WEB)
-    client.headers["Origin"] = place.WEB
+def login(email: str, password: str, web: str = place.WEB) -> TestClient:
+    client = TestClient(app, base_url=web)
+    client.headers["Origin"] = web
     ok(client.post("/api/auth/login", json={"email": email, "password": password}))
     return client
 
@@ -202,33 +205,47 @@ def run() -> None:
     teachers = [login(f"teacher{number}@example.com", passwords["teacher"]) for number in (1, 2)]
     students = [login(f"student{number:02}@example.com", passwords["student"])
                 for number in range(1, len(STUDENTS) + 1)]
-    works = _courses(teachers, students, now)
+    works = courses(teachers, students, now, COURSES, _forget_limits)
     events = plan(now)
+    submit(students, works, events, _forget_limits)
+    past(events, works, now)
+    with working():
+        judge(works)
+        with SessionLocal() as db:
+            similarity.start_due(db)
+        compare(teachers, works)
+    teach(teachers, events)
+    tidy(now, works)
+    _tidy_log(now)
+    redis_client.flushdb()
+    engine.dispose()
+    data.keep_initial()
+    print("    สร้างข้อมูลสาธิตเสร็จแล้ว")
+
+
+def submit(students, works: list[int], events: list[dict], forget) -> None:
     for number, event in enumerate(events):
         if number % 10 == 0:
-            _forget_limits()
+            forget()
         event["id"] = ok(students[event["student"]].post(
             f"/api/assignments/{works[event['work']]}/submissions",
             data={"language": event["language"]},
             files=files(event["language"], source(
                 event["problem"], event["language"], event["recipe"]), event["zip"])))["id"]
     print(f"    ส่งงาน {len(events)} ครั้งแล้ว กำลังตรวจ")
-    _past(events, works, now)
+
+
+@contextmanager
+def working():
+    """เปิดตัวตรวจจริงระหว่างนี้ แล้วปิดตามปกติ"""
     worker = subprocess.Popen(
         [sys.executable, "-m", "worker"], cwd=place.BACKEND, stdout=subprocess.DEVNULL,
         creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
     try:
-        _judge(len(events))
-        _compare(teachers, works)
+        yield
     finally:
         worker.send_signal(getattr(signal, "CTRL_BREAK_EVENT", signal.SIGTERM))
         worker.wait(60)
-    _teach(teachers, events)
-    _tidy(now)
-    redis_client.flushdb()
-    engine.dispose()
-    data.keep_initial()
-    print("    สร้างข้อมูลสาธิตเสร็จแล้ว")
 
 
 def _forget_limits() -> None:
@@ -237,27 +254,29 @@ def _forget_limits() -> None:
         redis_client.delete(*keys)
 
 
-def _courses(teachers, students, now: datetime) -> list[int]:
+def courses(teachers, students, now: datetime, titles: dict[str, tuple[str, str]],
+            forget) -> list[int]:
     expected = json.loads((place.ROOT / "evaluation" / "expected.json").read_text("utf-8"))
     sections: dict[str, list[int]] = {}
-    courses = {}
-    for teacher, code, name, groups in (
-        (teachers[0], "CS101", "การเขียนโปรแกรมเบื้องต้น", (students[:13], students[13:])),
-        (teachers[1], "CS102", "โครงสร้างข้อมูลและอัลกอริทึม", (students[:SECOND_COURSE],)),
+    made = {}
+    for teacher, code, groups in (
+        (teachers[0], "CS101", (students[:13], students[13:])),
+        (teachers[1], "CS102", (students[:SECOND_COURSE],)),
     ):
-        courses[code] = ok(teacher.post("/api/courses", json={"code": code, "name": name}))["id"]
+        shown, name = titles[code]
+        made[code] = ok(teacher.post("/api/courses", json={"code": shown, "name": name}))["id"]
         for number, group in enumerate(groups, 1):
-            section = ok(teacher.post(f"/api/courses/{courses[code]}/sections", json={
+            section = ok(teacher.post(f"/api/courses/{made[code]}/sections", json={
                 "name": str(number), "term": "1/2569"}))
             sections.setdefault(code, []).append(section["id"])
             for student in group:
                 ok(student.post("/api/sections/join", json={"join_code": section["join_code"]}))
-            _forget_limits()
+            forget()
     works = []
     for problem, code, *_ in WORK:
         teacher = teachers[code == "CS102"]
         details = programs.PROBLEMS[problem]
-        work = ok(teacher.post(f"/api/courses/{courses[code]}/assignments", json={
+        work = ok(teacher.post(f"/api/courses/{made[code]}/assignments", json={
             "title": details["title"], "description": details["statement"],
             "allowed_languages": list(programs.EXTENSIONS), "time_limit_ms": 2000,
             "late_penalty_percent": 20 if problem in ("palindrome", "inventory") else 0}))["id"]
@@ -267,7 +286,7 @@ def _courses(teachers, students, now: datetime) -> list[int]:
                 "input_data": given, "expected_output": answer, "is_hidden": number > 1,
                 "weight": 2 if number > 1 else 1}))
         for section in sections[code]:
-            # เปิดกว้างไว้ก่อนเพื่อให้ส่งผ่าน API ได้ แล้วค่อยตั้งวันจริงใน _past
+            # เปิดกว้างไว้ก่อนเพื่อให้ส่งผ่าน API ได้ แล้วค่อยตั้งวันจริงใน past
             ok(teacher.put(f"/api/assignments/{work}/schedules/{section}", json={
                 "opens_at": (now - timedelta(days=1)).isoformat(),
                 "due_at": (now + timedelta(days=1)).isoformat(), "late_until": None}))
@@ -276,10 +295,11 @@ def _courses(teachers, students, now: datetime) -> list[int]:
     return works
 
 
-def _past(events: list[dict], works: list[int], now: datetime) -> None:
+def past(events: list[dict], works: list[int], now: datetime, open_days: int = 0) -> None:
     """ตั้งวันจริงของงาน และวันเวลาส่งจำลอง ก่อนตรวจ เพื่อให้การหักคะแนนส่งช้าคิดตามปกติ"""
     with SessionLocal() as db:
         for work, (_, _, opens, due, late, _) in zip(works, WORK, strict=True):
+            due = max(due, open_days) if due > 0 else due
             db.execute(text(
                 "UPDATE assignment_schedules SET opens_at = :opens, due_at = :due, "
                 "late_until = :late WHERE assignment_id = :work"), {
@@ -302,16 +322,18 @@ def _until(done, seconds: int, what: str) -> None:
         time.sleep(1)
 
 
-def _judge(total: int) -> None:
+def judge(works: list[int]) -> None:
     shown = ""
+    ours = Submission.assignment_id.in_(works)
 
     def done() -> bool:
         nonlocal shown
         with SessionLocal() as db:
+            total = db.scalar(select(func.count(Submission.id)).where(ours))
             waiting = db.scalar(select(func.count(Submission.id)).where(
-                Submission.status == "queued"))
+                ours, Submission.status == "queued"))
             advice = db.scalar(select(func.count(Submission.id)).where(
-                ~Submission.analysis.has(CodeAnalysis.status.in_(("done", "failed"))),
+                ours, ~Submission.analysis.has(CodeAnalysis.status.in_(("done", "failed"))),
                 Submission.status != "compile_error"))
         now = f"    ตรวจแล้ว {total - waiting} จาก {total} วิเคราะห์คุณภาพแล้ว {total - advice}"
         if now != shown:
@@ -323,22 +345,24 @@ def _judge(total: int) -> None:
     print()
 
 
-def _compare(teachers, works: list[int]) -> None:
+def compare(teachers, works: list[int], automatic: int = 0) -> None:
     """งานที่ปิดรับแล้ววิเคราะห์เองตามปกติ งานที่ยังเปิดอยู่ผู้สอนสั่งเอง"""
-    with SessionLocal() as db:
-        similarity.start_due(db)
     ok(teachers[0].post(f"/api/assignments/{works[3]}/similarity", json={"language": "python"}))
     ok(teachers[1].post(f"/api/assignments/{works[7]}/similarity", json={"language": "python"}))
 
     def done() -> bool:
         with SessionLocal() as db:
-            return not db.scalar(select(func.count(SimilarityRun.id)).where(
-                SimilarityRun.status.in_(("queued", "running"))))
+            ours = SimilarityRun.assignment_id.in_(works)
+            started = db.scalar(select(func.count(SimilarityRun.id)).where(
+                ours, SimilarityRun.created_by.is_(None)))
+            return started >= automatic and not db.scalar(
+                select(func.count(SimilarityRun.id)).where(
+                    ours, SimilarityRun.status.in_(("queued", "running"))))
 
     _until(done, 600, "การวิเคราะห์ความคล้าย")
 
 
-def _teach(teachers, events: list[dict]) -> None:
+def teach(teachers, events: list[dict]) -> None:
     """ตัวอย่างการทำงานของผู้สอน: แก้คะแนนหนึ่งครั้ง และบันทึกผลพิจารณาสองคู่"""
     chosen = {(event["problem"], event["recipe"]): event["id"]
               for event in events if event["language"] == "python"}
@@ -358,11 +382,12 @@ def _teach(teachers, events: list[dict]) -> None:
     review("e", "g", "cleared", "คล้ายเฉพาะส่วนรับข้อมูลซึ่งสอนในห้อง")
 
 
-def _tidy(now: datetime) -> None:
-    """ให้บันทึกการใช้งาน การแจ้งเตือน และเวลาตรวจ สอดคล้องกับวันส่งจำลอง"""
+def _tidy_log(now: datetime) -> None:
+    """ให้บันทึกการใช้งานสอดคล้องกับวันส่งจำลอง ใช้เฉพาะระบบสาธิต"""
     with SessionLocal() as db:
+        db.execute(text("UPDATE users SET created_at = :start"),
+                   {"start": now - timedelta(days=45)})
         for statement in (
-            "UPDATE users SET created_at = :start",
             "UPDATE audit_logs SET created_at = created_at - interval '44 days' WHERE action NOT "
             "IN ('submission_created', 'grade_updated', 'similarity_started', "
             "'similarity_reviewed')",
@@ -370,23 +395,39 @@ def _tidy(now: datetime) -> None:
             "JOIN assignments w ON w.id = s.assignment_id WHERE a.action = 'submission_created' "
             "AND a.actor_id = s.user_id AND a.detail->>'assignment' = w.title "
             "AND (a.detail->>'attempt')::int = s.attempt",
+        ):
+            db.execute(text(statement))
+        db.commit()
+
+
+def tidy(now: datetime, works: list[int]) -> None:
+    """ให้การแจ้งเตือนและเวลาตรวจของงานเหล่านี้ สอดคล้องกับวันส่งจำลอง"""
+    with SessionLocal() as db:
+        for statement in (
             "UPDATE execution_jobs j SET finished_at = s.submitted_at "
             "+ interval '12 seconds', created_at = s.submitted_at "
-            "FROM submissions s WHERE s.id = j.submission_id",
+            "FROM submissions s WHERE s.id = j.submission_id AND s.assignment_id = ANY(:works)",
             "UPDATE code_analysis c SET finished_at = s.submitted_at + interval '20 seconds', "
-            "created_at = s.submitted_at FROM submissions s WHERE s.id = c.submission_id",
+            "created_at = s.submitted_at FROM submissions s WHERE s.id = c.submission_id "
+            "AND s.assignment_id = ANY(:works)",
             "UPDATE notifications n SET created_at = s.submitted_at + interval '12 seconds' "
-            "FROM submissions s WHERE n.kind = 'result' AND n.target_id = s.id",
+            "FROM submissions s WHERE n.kind = 'result' AND n.target_id = s.id "
+            "AND s.assignment_id = ANY(:works)",
             # รอบที่ระบบเริ่มเองเมื่อปิดรับ
             "UPDATE similarity_runs r SET created_at = e.at + interval '1 minute', started_at = "
             "e.at + interval '1 minute', finished_at = e.at + interval '2 minutes' FROM (SELECT "
             "assignment_id, max(coalesce(late_until, due_at)) AS at FROM assignment_schedules "
-            "GROUP BY 1) e WHERE e.assignment_id = r.assignment_id AND r.created_by IS NULL",
+            "GROUP BY 1) e WHERE e.assignment_id = r.assignment_id AND r.created_by IS NULL "
+            "AND r.assignment_id = ANY(:works)",
             "UPDATE notifications n SET created_at = r.finished_at FROM similarity_runs r "
-            "WHERE n.kind = 'similarity' AND n.target_id = r.id",
-            "UPDATE notifications SET read_at = created_at WHERE created_at < :recent",
+            "WHERE n.kind = 'similarity' AND n.target_id = r.id AND r.assignment_id = ANY(:works)",
+            "UPDATE notifications n SET read_at = n.created_at WHERE n.created_at < :recent AND ("
+            "(n.kind = 'result' AND EXISTS (SELECT 1 FROM submissions s WHERE s.id = n.target_id "
+            "AND s.assignment_id = ANY(:works))) OR (n.kind = 'similarity' AND EXISTS (SELECT 1 "
+            "FROM similarity_runs r WHERE r.id = n.target_id "
+            "AND r.assignment_id = ANY(:works))))",
         ):
-            values = {"start": now - timedelta(days=45), "recent": now - timedelta(days=4)}
+            values = {"works": works, "recent": now - timedelta(days=4)}
             db.execute(text(statement), {
                 name: value for name, value in values.items() if f":{name}" in statement})
         db.commit()
