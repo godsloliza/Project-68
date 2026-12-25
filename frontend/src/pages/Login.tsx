@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { api, errorText, type User } from '../api'
 import { useAuth } from '../auth'
+import { DemoMark } from '../components/DemoMark'
 import { LoginScene } from '../components/LoginScene'
 import { useTitle } from '../page'
 
@@ -39,6 +40,7 @@ export function Login() {
       </section>
       <section className="login-form">
         <form onSubmit={submit}>
+          <DemoMark />
           <h2>เข้าสู่ระบบ</h2>
           <p>ใช้อีเมลและรหัสผ่านที่ได้จากผู้ดูแลระบบ</p>
           {error && <div className="alert alert-danger" role="alert">{error}</div>}

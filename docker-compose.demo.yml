@@ -1,0 +1,25 @@
+# ฐานข้อมูลและคิวของระบบสาธิต แยกจากระบบจริงทั้งหมด เปิดด้วย start-demo.cmd
+name: online-judge-demo
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: judge
+      POSTGRES_PASSWORD: judge
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - demodata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "judge", "-d", "postgres", "-h", "127.0.0.1"]
+      interval: 1s
+      retries: 60
+  redis:
+    image: redis:7
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:56380:6379"
+
+volumes:
+  demodata:

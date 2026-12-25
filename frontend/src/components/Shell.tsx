@@ -7,6 +7,7 @@ import { watchHeight } from '../motion'
 import { CrumbHost } from '../page'
 import { useApi } from '../useApi'
 import { Bell } from './Bell'
+import { DemoMark } from './DemoMark'
 import { Menu } from './Menu'
 
 const MENU: { to: string; label: string; icon: string; roles?: Role[] }[] = [
@@ -107,6 +108,7 @@ export function Shell() {
             <i className="bi bi-list" aria-hidden="true" />
           </button>
           <nav className="crumbs" aria-label="ตำแหน่งปัจจุบัน" ref={setCrumbHost} />
+          <DemoMark />
           <JudgeLight />
           <Bell />
           <Menu

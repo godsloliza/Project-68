@@ -108,4 +108,4 @@ async def redis_unavailable(_request: Request, _error: RedisError):
 
 @app.get("/api/health", tags=["health"])
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "demo": settings.demo_mode}

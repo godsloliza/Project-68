@@ -81,3 +81,16 @@ test('tabs still scroll sideways on a very narrow screen', async ({ page }) => {
   await expect(last).toHaveCSS('outline-style', 'solid')
   await expectNoStrayScrollbar(page, 'narrow tabs')
 })
+
+test('ป้ายระบบสาธิตขึ้นเฉพาะเมื่อ API บอกว่าเป็นโหมดสาธิต', async ({ page }) => {
+  const health = page.waitForResponse('**/api/health')
+  await page.goto('/login')
+  await health
+  await expect(page.getByRole('button', { name: 'เข้าสู่ระบบ' })).toBeVisible()
+  await expect(page.getByText('ระบบสาธิต')).toHaveCount(0)
+
+  await page.route('**/api/health', (route) => route.fulfill({ json: { status: 'ok', demo: true } }))
+  await page.reload()
+  await expect(page.getByText('ระบบสาธิต')).toBeVisible()
+  await expectAccessible(page, 'หน้าเข้าสู่ระบบของระบบสาธิต')
+})

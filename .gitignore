@@ -6,3 +6,7 @@ dist/
 *.log
 backend/storage/
 backend/storage-restored/
+# ระบบสาธิต
+backend/storage-demo/
+backend/.env.demo
+demo-accounts.txt

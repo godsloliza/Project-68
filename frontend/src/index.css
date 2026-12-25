@@ -145,6 +145,7 @@ textarea.data { font-family: var(--mono); font-size: var(--text-sm); }
 .menu-button .bi { margin: 0; }
 .judge-light { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--amber); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; }
 .judge-light.on { color: var(--pine); }
+.demo-mark { display: inline-block; padding: 0.15rem 0.6rem; border-radius: var(--r-control); background: var(--amber-soft); color: var(--amber); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
 .avatar { display: grid; place-items: center; flex: none; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: linear-gradient(140deg, #237a66, var(--pine-deep)); color: #fff; font-weight: 600; line-height: 1; }
 #content { padding: var(--s6) var(--s6) var(--s7); max-width: 108rem; }
 .skip-link:focus { position: fixed; z-index: 30; padding: var(--s3) var(--s4); background: var(--surface); }
@@ -343,6 +344,7 @@ textarea.data { font-family: var(--mono); font-size: var(--text-sm); }
 .login-form { display: grid; place-items: center; padding: var(--s6) var(--s5); background: var(--surface); }
 .login-form form { width: 100%; max-width: 23rem; }
 .login-form h2 { font-size: var(--text-2xl); }
+.login-form .demo-mark { margin-bottom: var(--s3); }
 .login-form form > p { color: var(--muted); }
 .login-form .btn { padding-block: 0.6rem; }
 @media (prefers-reduced-motion: no-preference) {
