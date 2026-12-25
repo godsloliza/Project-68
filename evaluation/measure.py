@@ -176,8 +176,7 @@ def tables(rows: list[dict]) -> str:
     out.append(table(head, lines))
 
     out.append("## โปรแกรมแบบผู้เริ่มเรียน (ตัดเกรด ภาษา Python เขียนแยกกัน)\n")
-    beginners = [row for row in rows if row["kind"] == "beginner"
-                 and row["first"] in "aefgh"]
+    beginners = [row for row in rows if row["kind"] == "beginner"]
     out.append(table(["คู่", "token", "AST"], [
         [f"{row['first']}-{row['second']}", f"{row['token']:.0f}", f"{row['structure']:.0f}"]
         for row in beginners]))
