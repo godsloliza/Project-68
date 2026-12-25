@@ -3,11 +3,13 @@ import { RULES, subject } from '../ruleText'
 
 interface Props {
   analysis: Analysis
+  /** งานนี้ให้น้ำหนักด้านคุณภาพ */
+  counted?: boolean
   onOpen: (issue: Issue) => void
 }
 
 /** คำแนะนำคุณภาพโค้ด ข้อความจากเครื่องมือแสดงเป็นตัวอักษรเท่านั้น */
-export function Advice({ analysis, onOpen }: Props) {
+export function Advice({ analysis, counted, onOpen }: Props) {
   const { status, tool, version, issues } = analysis
   const paths = [...new Set(issues.map((issue) => issue.path))]
   return (
@@ -15,7 +17,7 @@ export function Advice({ analysis, onOpen }: Props) {
       <h2 id="advice-title">คำแนะนำคุณภาพโค้ด{issues.length > 0 && ` ${issues.length} ข้อ`}</h2>
       <p className="form-text mb-3" role="status">
         {status === 'done'
-          ? `${issues.length ? 'ไม่มีผลต่อคะแนน' : 'ไม่พบสิ่งที่ควรแก้'} ตรวจด้วย ${tool} ${version}`
+          ? `${issues.length ? (counted ? 'มีผลต่อคะแนนด้านคุณภาพ' : 'ไม่มีผลต่อคะแนน') : 'ไม่พบสิ่งที่ควรแก้'} ตรวจด้วย ${tool} ${version}`
           : status === 'failed'
             ? 'วิเคราะห์โค้ดชุดนี้ไม่สำเร็จ ไม่มีผลต่อคะแนน'
             : 'กำลังวิเคราะห์ ไม่มีผลต่อคะแนน'}

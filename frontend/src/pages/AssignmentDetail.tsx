@@ -5,6 +5,7 @@ import { api, type Assignment, type Page, type RosterRow, type Schedule, type Su
 import { useUser } from '../auth'
 import { Progress } from '../components/AssignmentTable'
 import { Badge, LateBadge, PhaseBadge, ResultBadge, StatusBadge } from '../components/Badge'
+import { RubricCard } from '../components/Breakdown'
 import { JudgingBar } from '../components/JudgingBar'
 import { TabLine } from '../components/Motion'
 import { PageHeader } from '../components/PageHeader'
@@ -102,6 +103,7 @@ function StudentView({ assignment }: { assignment: Assignment }) {
               <Limits assignment={assignment} />
             </dl>
           </section>
+          {assignment.rubric && <RubricCard rubric={assignment.rubric} />}
           <section className="block" data-aos="fade-up">
             <h2 className="mb-3">การส่งของฉัน</h2>
             {latest && latest.score !== null && <p className="score"><b>{points(latest.score)}</b> จาก {assignment.max_score}</p>}
@@ -190,13 +192,17 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
             )}
             {assignment.can_edit && cases.data && <TrialRun assignment={assignment} cases={cases.data} />}
           </div>
-          <section className="panel" data-aos="fade-up">
-            <h2>เงื่อนไข</h2>
-            <dl className="facts">
-              <Limits assignment={assignment} />
-              <dt>ส่งช้า</dt><dd>หัก {assignment.late_penalty_percent}%</dd>
-            </dl>
-          </section>
+          <div>
+            <section className="panel" data-aos="fade-up">
+              <h2>เงื่อนไข</h2>
+              <dl className="facts">
+                <Limits assignment={assignment} />
+                <dt>ส่งช้า</dt><dd>หัก {assignment.late_penalty_percent}%</dd>
+                {!assignment.rubric && <><dt>วิธีคิดคะแนน</dt><dd>จาก test case อย่างเดียว</dd></>}
+              </dl>
+            </section>
+            {assignment.rubric && <RubricCard rubric={assignment.rubric} />}
+          </div>
         </div>
       )}
       {tab === 'similarity' && <Similarity assignmentId={assignment.id} />}

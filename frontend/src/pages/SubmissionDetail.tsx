@@ -4,6 +4,7 @@ import { confirm, toast } from '../alerts'
 import { api, ApiError, type Issue, type Page, type Submission, type SubmissionDetail as Detail } from '../api'
 import { useUser } from '../auth'
 import { Advice } from '../components/Advice'
+import { Breakdown } from '../components/Breakdown'
 import { LateBadge, ResultBadge } from '../components/Badge'
 import { CheckProgress, CheckResults } from '../components/CheckView'
 import { Area, Field } from '../components/Field'
@@ -63,10 +64,11 @@ function View({ submission, reload }: { submission: Detail; reload: () => void }
         <div className="note warn mb-4"><p><b>ระบบตรวจงานนี้ไม่สำเร็จ</b> ไม่ใช่ความผิดของโค้ดและไม่มีการให้ 0 คะแนน {student ? 'แจ้งผู้สอนให้สั่งตรวจซ้ำได้' : 'กดตรวจซ้ำเพื่อลองใหม่'}</p></div>
       )}
       {!waiting && submission.outdated && (
-        <div className="note warn mb-4"><p><b>ผลนี้ไม่ล่าสุด</b> ผู้สอนแก้ test case คะแนนเต็ม หรือขีดจำกัดหลังจากตรวจ {student ? 'คะแนนอาจเปลี่ยนเมื่อตรวจซ้ำ' : 'กดตรวจซ้ำเพื่อใช้เกณฑ์ปัจจุบัน'}</p></div>
+        <div className="note warn mb-4"><p><b>ผลนี้ไม่ล่าสุด</b> ผู้สอนแก้ test case เกณฑ์คะแนน หรือขีดจำกัดหลังจากตรวจ {student ? 'คะแนนอาจเปลี่ยนเมื่อตรวจซ้ำ' : 'กดตรวจซ้ำเพื่อใช้เกณฑ์ปัจจุบัน'}</p></div>
       )}
       <div className="split score-first">
         <div>
+          {!waiting && submission.breakdown && <Breakdown data={submission.breakdown} />}
           {check && (check.results.length > 0 || check.compile_output) && <CheckResults check={check} />}
           <section className="block" data-aos="fade-up">
             <h2 className="mb-3">โค้ดที่ส่ง</h2>
@@ -88,6 +90,7 @@ function View({ submission, reload }: { submission: Detail; reload: () => void }
           {submission.analysis && (
             <Advice
               analysis={submission.analysis}
+              counted={submission.breakdown?.components.some((item) => item.key === 'quality')}
               onOpen={(issue) => {
                 setFileId(submission.files.find((item) => item.path === issue.path)?.id ?? fileId)
                 setTarget({ ...issue })
@@ -133,7 +136,7 @@ function Score({ submission, student, reload }: { submission: Detail; student: b
 
   const recheck = () => confirm({
     title: 'ตรวจการส่งนี้ซ้ำ?',
-    text: `ใช้ test case และขีดจำกัดปัจจุบัน${overridden ? ' คะแนนที่ผู้สอนแก้ไว้จะไม่เปลี่ยน' : ''}`,
+    text: `ใช้ test case เกณฑ์คะแนน และขีดจำกัดปัจจุบัน${overridden ? ' คะแนนที่ผู้สอนแก้ไว้จะไม่เปลี่ยน' : ''}`,
     action: 'ตรวจซ้ำ',
     run: async () => {
       await api(`${path}/recheck`, { method: 'POST' })
@@ -156,7 +159,7 @@ function Score({ submission, student, reload }: { submission: Detail; student: b
           <dt>ผู้สอนแก้เพราะ</dt><dd className="plain-text">{submission.override_reason}</dd>
         </dl>
       )}
-      {submission.is_late && !overridden && !!score && <p className="mt-2 mb-0">หักส่งช้า {submission.late_penalty_percent}% แล้ว</p>}
+      {submission.is_late && !overridden && !!score && !submission.breakdown && <p className="mt-2 mb-0">หักส่งช้า {submission.late_penalty_percent}% แล้ว</p>}
       {submission.feedback && <><h3 className="mt-4">ความเห็นจากผู้สอน</h3><p className="plain-text mb-0">{submission.feedback}</p></>}
       {!student && (
         <div className="buttons mt-4">

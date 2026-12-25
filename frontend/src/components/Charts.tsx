@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { Work } from '../report'
+import { COMPONENT_KEYS, COMPONENTS, type Rubric } from '../rubric'
 
 export type Pick = 'submitted' | 'late' | 'missing' | 'not_yet'
 
@@ -65,6 +66,21 @@ export function Bars({ items, caption, unit }: { items: { label: string; full: s
     </figure>
   )
 }
+
+/** แท่งแนวนอนของค่าเดียว ชื่อและค่าอยู่เหนือแท่งเสมอ */
+export function Meter({ label, text, value }: { label: string; text: string; value: number }) {
+  return (
+    <div className="meter">
+      <span><b>{label}</b><span>{text}</span></span>
+      <progress max={100} value={value} aria-label={label} aria-valuetext={text} />
+    </div>
+  )
+}
+
+/** สัดส่วนน้ำหนักของแต่ละเกณฑ์ */
+export const WeightBar = ({ weights }: { weights: Rubric['weights'] }) => (
+  <Split title="สัดส่วนของคะแนนเต็ม" unit="%" parts={COMPONENT_KEYS.map((key) => ({ key, label: COMPONENTS[key].name, value: weights[key] || 0 }))} />
+)
 
 const RANGES = Array.from({ length: 10 }, (_, step) => ({ label: String(step * 10), full: step === 9 ? '90 ถึง 100%' : `${step * 10} ถึงน้อยกว่า ${step * 10 + 10}%` }))
 

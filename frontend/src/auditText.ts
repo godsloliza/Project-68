@@ -30,6 +30,8 @@ export const ACTIONS: Record<string, string> = {
   assignment_created: 'สร้างงาน',
   assignment_updated: 'แก้ไขงาน',
   assignment_deleted: 'ลบงานถาวร',
+  rubric_updated: 'เปลี่ยนเกณฑ์คะแนน',
+  reference_updated: 'เปลี่ยนเฉลยอ้างอิง',
   assignment_status_changed: 'เปลี่ยนสถานะงาน',
   schedule_set: 'กำหนดเวลางาน',
   schedule_removed: 'เอางานออกจากกลุ่ม',
@@ -90,7 +92,8 @@ export function describe({ action, detail }: AuditLog): string {
   if ('role' in detail) parts.push(ROLE_NAMES[detail.role as Role])
   if ('is_active' in detail) parts.push(detail.is_active ? 'เปิดใช้งาน' : 'ปิดใช้งาน')
   if (Array.isArray(detail.fields)) parts.push(`แก้ ${detail.fields.map((field) => FIELDS[field] ?? field).join(', ')}`)
-  if ('count' in detail) parts.push(action === 'base_code_updated' ? (detail.count ? `${detail.count} ไฟล์` : 'ลบออก') : `${detail.count} คน`)
+  if ('count' in detail) parts.push(['base_code_updated', 'reference_updated'].includes(action) ? (detail.count ? `${detail.count} ไฟล์` : 'ลบออก') : `${detail.count} คน`)
+  if (action === 'rubric_updated') parts.push(detail.weights_to ? 'แยกเกณฑ์' : 'จาก test case อย่างเดียว')
   if ('course' in detail) parts.push(String(detail.course))
   if ('section' in detail) parts.push(`กลุ่ม ${detail.section}`)
   if ('assignment' in detail) parts.push(String(detail.assignment))

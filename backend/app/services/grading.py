@@ -97,7 +97,8 @@ def evaluate(
         deduct(left - cap, kind="cap", percent=rubric["failed_cap"])
     found = facts.elements or []
     for number, (item, ok) in enumerate(zip(rubric["elements"], found, strict=False)):
-        if not ok and item["deduct"]:
+        # โค้ดที่ไวยากรณ์ผิดอ่านได้ไม่ครบ จึงไม่หักเพราะหาไม่พบ แต่ยังหักเมื่อพบสิ่งที่ห้ามใช้
+        if not ok and item["deduct"] and (facts.compiled or item["kind"] == "no_call"):
             deduct(Decimal(max_score * item["deduct"]) / 100, kind="element", element=number,
                    percent=item["deduct"])
     if late_penalty_percent:

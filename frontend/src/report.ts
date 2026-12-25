@@ -1,4 +1,5 @@
 import type { Language, Page, RosterRow } from './api'
+import type { Component } from './rubric'
 
 export type State = 'on_time' | 'late' | 'missing' | 'not_yet'
 
@@ -37,11 +38,15 @@ export interface Report {
   lowest: number | null
   distribution: number[]
   cases: { position: number; is_hidden: boolean; weight: number; passed: number; total: number }[]
+  /** ว่างเมื่องานไม่ได้ใช้เกณฑ์แยกด้าน */
+  components: { key: Component; weight: number; percent: number; count: number }[]
   similarity: SimilarityTotals
 }
 
 export interface ReportRow extends RosterRow {
   state: State
+  components: Partial<Record<Component, number>> | null
+  deducted: number | null
 }
 
 export interface MyReport {

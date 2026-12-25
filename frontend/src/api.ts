@@ -1,4 +1,5 @@
 import type { SimilarityTotals, Work } from './report'
+import type { Breakdown, RubricSummary } from './rubric'
 
 export type Role = 'student' | 'teacher' | 'admin'
 
@@ -93,6 +94,8 @@ export interface Assignment {
   student_count: number
   submitted_count: number
   unscheduled_sections: number
+  /** ว่างเมื่องานคิดคะแนนจาก test case อย่างเดียว */
+  rubric: RubricSummary | null
 }
 
 export interface Schedule {
@@ -143,11 +146,12 @@ export interface SubmissionDetail extends Submission {
   files: { id: number; path: string; size: number; sha256: string }[]
   check: Check | null
   analysis: Analysis | null
+  breakdown: Breakdown | null
   override_reason: string
   feedback: string
 }
 
-/** คำแนะนำคุณภาพโค้ด ไม่มีผลต่อคะแนน */
+/** คำแนะนำคุณภาพโค้ด มีผลต่อคะแนนเฉพาะงานที่ให้น้ำหนักด้านคุณภาพ */
 export interface Analysis {
   status: 'queued' | 'running' | 'done' | 'failed'
   tool: string

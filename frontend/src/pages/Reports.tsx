@@ -3,13 +3,14 @@ import { Link, useSearchParams } from 'react-router'
 import { apiAll, type Assignment } from '../api'
 import { useUser } from '../auth'
 import { LateBadge, ResultBadge } from '../components/Badge'
-import { ScoreBars, WorkShare } from '../components/Charts'
+import { Meter, ScoreBars, WorkShare } from '../components/Charts'
 import { Exports } from '../components/Exports'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { points } from '../judging'
 import type { MyReport, Report, ReportRow, State } from '../report'
+import { COMPONENTS } from '../rubric'
 import { dateTime } from '../time'
 import { useApi } from '../useApi'
 import { useNow } from '../useNow'
@@ -126,6 +127,15 @@ function AssignmentReport({ assignment, section }: { assignment: number; section
           </ul>
           <p className="form-text mb-0">นับเฉพาะคนที่โค้ดคอมไพล์ผ่าน</p>
         </section>
+        {data.components.length > 0 && (
+          <section className="panel">
+            <h2>คะแนนเฉลี่ยของแต่ละเกณฑ์</h2>
+            <ul className="rates">
+              {data.components.map((item) => <li key={item.key}><Meter label={COMPONENTS[item.key].name} value={item.percent} text={`ทำได้ ${points(item.percent)}%`} /></li>)}
+            </ul>
+            <p className="form-text mb-0">นับจาก {Math.max(...data.components.map((item) => item.count))} คนที่ให้คะแนนแบบแยกเกณฑ์แล้ว</p>
+          </section>
+        )}
         <SimilarityPanel totals={similarity} to={`/assignments/${data.assignment_id}?tab=similarity`} />
         <Exports assignmentId={assignment} sectionId={section ? Number(section) : undefined} />
       </div>

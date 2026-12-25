@@ -156,6 +156,18 @@ def test_the_best_reference_counts_and_padding_does_not_help(language):
     assert padded.reference <= (30 if language == "python" else 100)
 
 
+@pytest.mark.parametrize(("language", "text"), [
+    ("python", "n = int(input())\nfor i in range(n)\n    print(i)\n"),
+    ("python", "def loop(n:\n    while n > 0:\n        n = n - 1\nloop(3)\n"),
+    ("c", "int main(void) { int n = 3; for (int i = 0; i < n; i++ { printf(\"%d\", i); } }"),
+    ("java", "class Main { public static void main(String[] a) { "
+             "for (int i = 0; i < 3; i++ { System.out.println(i); } } }"),
+])
+def test_a_loop_with_a_typing_mistake_is_still_seen(language, text):
+    found, nothing = check(language, [text, "for"], [wanted("loop"), wanted("nested_loop")])
+    assert found.elements == [True, False] and nothing.elements == [False, False]
+
+
 def test_classes_and_methods():
     text = """
 class Stack:

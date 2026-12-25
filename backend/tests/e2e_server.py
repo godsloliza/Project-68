@@ -133,6 +133,10 @@ def seed() -> None:
         for number, (name, full_name) in enumerate(CLASSMATES, 1):
             student = add("student", f"{name}@example.com", student_code=f"99100{number}")
             student.full_name = full_name
+        add("teacher", "kru@example.com").full_name = "อาจารย์ต้นกล้า ตัวอย่าง"
+        for number, name in enumerate(("pim", "pon", "pat"), 1):
+            student = add("student", f"{name}@example.com", student_code=f"99200{number}")
+            student.full_name = f"{('พิมพ์', 'ปอน', 'ภัทร')[number - 1]} ตัวอย่าง"
         db.commit()
 
 
@@ -276,9 +280,63 @@ def similar() -> None:
     redis_client.flushdb()
 
 
+CORRECT = b"""def add(a, b):
+    return a + b
+
+numbers = input().split()
+total = 0
+for part in numbers:
+    total = add(total, int(part))
+print(total)
+"""
+BROKEN = CORRECT.replace(b"in numbers:", b"in numbers")
+UNFINISHED = b"""def add(a, b):
+    return a + b
+
+def helper(x):
+    return x * 2 + 1
+
+first = int(input().split()[0])
+print(add(first, 4))
+"""
+
+
+def graded() -> None:
+    """งานที่ 8 ให้คะแนนแบบแยกเกณฑ์ การส่งที่ 14 ถึง 16: ครบ คอมไพล์ไม่ผ่าน และยังไม่ครบ"""
+    teacher = login("kru")
+    course = ok(teacher.post(
+        "/api/courses", json={"code": "GRADE1", "name": "ฟังก์ชันและลูป"}))["id"]
+    section = ok(teacher.post(f"/api/courses/{course}/sections", json={
+        "name": "01", "term": "1/2569"}))
+    work = ok(teacher.post(f"/api/courses/{course}/assignments", json={
+        "title": "ผลบวกด้วยฟังก์ชัน", "description": PROBLEM, "late_penalty_percent": 10,
+        "allowed_languages": ["python"]}))["id"]
+    path = f"/api/assignments/{work}"
+    for case in ({"input_data": "3 4", "expected_output": "7"},
+                 {"input_data": "-5 5 1", "expected_output": "1", "is_hidden": True}):
+        ok(teacher.post(f"{path}/test-cases", json=case))
+    ok(teacher.put(f"{path}/schedules/{section['id']}", json={
+        "opens_at": at(-30), "due_at": at(-1), "late_until": at(30)}))
+    ok(teacher.post(f"{path}/references", data={"language": "python"},
+                    files=[("files", ("solution.py", CORRECT))]))
+    ok(teacher.put(f"{path}/rubric", json={"rubric": {
+        "weights": {"tests": 60, "compile": 10, "structure": 20, "quality": 10},
+        "failed_cap": 30, "elements": [
+            {"kind": "function", "name": "add", "deduct": 0},
+            {"kind": "loop", "deduct": 5}, {"kind": "no_call", "name": "sum", "deduct": 10,
+                                            "hidden": True}]}}))
+    ok(teacher.patch(f"{path}/status", json={"status": "published"}))
+    for name, program in zip(("pim", "pon", "pat"), (CORRECT, BROKEN, UNFINISHED), strict=True):
+        student = login(name)
+        ok(student.post("/api/sections/join", json={"join_code": section["join_code"]}))
+        send(student, work, ("main.py", program))
+    redis_client.flushdb()
+
+
 if __name__ == "__main__":
     prepare()
     seed()
     demo()
     similar()
+    graded()
     uvicorn.run(app, host="127.0.0.1", port=8100, log_level="warning")

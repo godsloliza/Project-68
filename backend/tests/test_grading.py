@@ -102,6 +102,14 @@ def test_broken_code_has_a_ceiling():
     assert breakdown["deductions"] == [{"kind": "cap", "percent": 30, "points": 50}]
 
 
+def test_broken_code_is_not_deducted_for_what_cannot_be_read():
+    banned = {"kind": "no_call", "name": "sorted", "deduct": 4, "hidden": False}
+    score, breakdown = points(Facts(False, (), 50, 100, [False, False]),
+                              elements=[LOOP | {"deduct": 15}, banned])
+    assert (score, breakdown["before"]) == (6, 10)
+    assert [item["element"] for item in breakdown["deductions"]] == [1]
+
+
 def test_same_input_gives_the_same_result():
     facts = Facts(True, SOME, 50, 33.33, [True], issues=1)
     assert points(facts, 7, elements=[LOOP]) == points(facts, 7, elements=[LOOP])

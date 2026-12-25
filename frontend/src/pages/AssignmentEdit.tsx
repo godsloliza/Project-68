@@ -3,9 +3,11 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from '../alerts'
 import { api, apiAll, errorText, type Assignment, type Course, type Language, type Schedule, type TestCase, type Trial } from '../api'
 import { StatusBadge } from '../components/Badge'
+import { WeightBar } from '../components/Charts'
 import { Area, Field, Select } from '../components/Field'
 import { JudgingBar } from '../components/JudgingBar'
 import { PageHeader } from '../components/PageHeader'
+import { RubricEditor } from '../components/RubricEditor'
 import { Schedules } from '../components/Schedules'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { TestCases } from '../components/TestCases'
@@ -15,7 +17,7 @@ import { LANGUAGES } from '../languages'
 import { dateTime } from '../time'
 import { useApi } from '../useApi'
 
-const STEPS = [['details', 'รายละเอียด'], ['schedule', 'กำหนดเวลา'], ['cases', 'Test case'], ['review', 'ตรวจทาน']]
+const STEPS = [['details', 'รายละเอียด'], ['schedule', 'กำหนดเวลา'], ['cases', 'Test case'], ['grading', 'เกณฑ์คะแนน'], ['review', 'ตรวจทาน']]
 const loadCourses = (path: string) => apiAll<Course>(path)
 
 /** สร้างและแก้ไขงานเป็นขั้นตอน ขั้นแรกบันทึกเป็นฉบับร่าง จึงกลับมาทำต่อภายหลังได้ */
@@ -98,7 +100,7 @@ function Edit({ id }: { id: string }) {
         crumbs={[...CRUMBS, { to: path, label: assignment.title }]}
       />
       <Steps id={id} step={step} />
-      {(step === 'cases' || step === 'details') && <JudgingBar assignmentId={assignment.id} editing version={cases.data} />}
+      {['cases', 'details', 'grading'].includes(step) && <JudgingBar assignmentId={assignment.id} editing version={assignment} />}
       {step === 'schedule' && (
         <section className="block" data-aos="fade-up">
           <Schedules assignmentId={assignment.id} schedules={schedules.data} onChanged={schedules.reload} />
@@ -112,6 +114,7 @@ function Edit({ id }: { id: string }) {
           <div className="buttons mt-4">{nextLink}</div>
         </>
       )}
+      {step === 'grading' && <RubricEditor assignment={assignment} next={nextLink} onSaved={reload} />}
       {step === 'review' && <Review assignment={assignment} cases={cases.data} schedules={schedules.data} />}
       {step === 'details' && (
         <DetailsForm
@@ -277,6 +280,10 @@ function Review({ assignment, cases, schedules }: { assignment: Assignment; case
         <div className="section-head"><h2>Test case</h2>{edit('cases')}</div>
         {cases.length === 0 ? <p className="problem mb-0">ยังไม่มี test case</p> : <p className="mb-0">ตัวอย่าง {cases.length - hidden} ชุด ซ่อนไว้ {hidden} ชุด</p>}
         {cases.length > 0 && trial !== undefined && <p className="mt-2 mb-0">{trialText(trial)}</p>}
+      </section>
+      <section className="panel" data-aos="fade-up">
+        <div className="section-head"><h2>เกณฑ์คะแนน</h2>{edit('grading')}</div>
+        {assignment.rubric ? <WeightBar weights={assignment.rubric.weights} /> : <p className="mb-0">จาก test case อย่างเดียว</p>}
       </section>
       </div>
       <div className="buttons mt-4">

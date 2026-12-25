@@ -61,6 +61,10 @@ def inner(node):
 
 # ---------- ชื่อ ----------
 
+BROKEN = {"for": "loop", "while": "loop", "do": "loop", "foreach": "loop",
+          "if": "choice", "switch": "choice", "match": "choice"}
+
+
 def name_node(node):
     """โหนดที่เป็นชื่อของฟังก์ชันหรือคลาส"""
     found = node.child_by_field_name("name")
@@ -272,12 +276,30 @@ def load(parser: Parser, folder: Path, language: str, keep: set[str]) -> Source:
                   sorted({unit.name for unit in gone if unit.name}))
 
 
+def broken_keywords(node, dead: set[int]) -> Iterator[tuple[str, str]]:
+    """คำสั่งที่เขียนผิดไวยากรณ์จนตัวอ่านจัดเป็นข้อผิดพลาด เช่น for ที่ลืม : ต้องมีเนื้อหาตามหลังด้วย"""
+    if node.type != "ERROR" and not (node.parent is not None and node.parent.type == "ERROR"):
+        return
+    children = [child for child in node.children if child.id not in dead]
+    beyond, outer = [], node  # คำสั่งกับเนื้อหาของมันอาจถูกแยกไว้คนละโหนด
+    while outer.type == "ERROR" and outer.parent is not None and not beyond:
+        beyond = [item for item in outer.parent.named_children
+                  if item.start_byte >= outer.end_byte and item.id not in dead]
+        outer = outer.parent
+    for at, child in enumerate(children):
+        after = [item for item in children[at + 1:] if item.is_named] + beyond
+        if child.type == "def" and after and after[0].type == "identifier":
+            yield "def", after[0].text.decode(errors="replace")
+        elif len(after) > 1 and child.type in BROKEN:
+            yield BROKEN[child.type], ""
+
+
 def elements(source: Source, wanted: list[dict], given: set[bytes]) -> list[bool]:
     own = [unit for unit in source.units
            if has_body(unit.node, source.dead) and plain(unit.node) not in given]
     functions = [unit for unit in own if not unit.is_class]
     classes = [unit for unit in own if unit.is_class]
-    calls, depths, choice = [], [], False
+    calls, depths, choice, unclosed = [], [], False, set()
     for tree in source.trees:
         stack = [(tree.root_node, 0)]
         while stack:
@@ -287,6 +309,13 @@ def elements(source: Source, wanted: list[dict], given: set[bytes]) -> list[bool
             kind = node.type
             if kind in FUNCTIONS:
                 depth = 0
+            for what, name in broken_keywords(node, source.dead):
+                if what == "def":
+                    unclosed.add(name)
+                elif what == "loop":
+                    depths.append(depth + 1)
+                else:
+                    choice = True
             shaped = kind in LOOPS or kind in COMPREHENSIONS or kind in CHOICES or (
                 kind in SHORT_CHOICES)
             if shaped and plain(node) not in given:
@@ -325,7 +354,7 @@ def elements(source: Source, wanted: list[dict], given: set[bytes]) -> list[bool
     def check(item: dict) -> bool:
         kind, name = item["kind"], item.get("name") or ""
         if kind == "function":
-            return any(unit.name == name for unit in functions)
+            return name in unclosed or any(unit.name == name for unit in functions)
         if kind == "class":
             return any(not name or unit.name == name for unit in classes)
         if kind == "recursion":
