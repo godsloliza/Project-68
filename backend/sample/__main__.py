@@ -128,6 +128,7 @@ def add(options) -> None:
     signed_in = [seed.login(email, passwords[role], web) for role, email, *_ in people]
     teachers, students = signed_in[:2], signed_in[2:]
     now = datetime.now(UTC)
+    seed.pictures(signed_in)
     works = seed.courses(teachers, students, now, COURSES, forget)
     events = seed.plan(now)
     seed.submit(students, works, events, forget)

@@ -15,9 +15,8 @@ import zipfile
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
-from alembic import command
-from alembic.config import Config
 from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw
 from sqlalchemy import func, select, text
 
 from app.core.database import SessionLocal, engine
@@ -97,6 +96,15 @@ WORK = [
     ("bank", "CS102", -3, 9, None, """
         0 python no-check|1 python a|2 python c|3 python a+renamed|5 java a|6 java c|8 csharp a"""),
 ]
+
+
+# งานที่ยังเปิดรับสองชิ้นให้คะแนนแบบแยกเกณฑ์ เฉลยอ้างอิงคือโปรแกรม a ของแต่ละภาษา
+RUBRICS = {
+    "sorting": {"weights": {"tests": 60, "compile": 10, "structure": 20, "quality": 10},
+                "failed_cap": 30, "elements": [{"kind": "loop"}]},
+    "bank": {"weights": {"tests": 70, "compile": 10, "structure": 20, "quality": 0},
+             "failed_cap": 30, "elements": [{"kind": "loop"}, {"kind": "condition", "deduct": 5}]},
+}
 
 
 def source(problem: str, language: str, recipe: str) -> str:
@@ -196,15 +204,13 @@ def plan(now: datetime) -> list[dict]:
 def run() -> None:
     data.clear()
     redis_client.flushdb()
-    with engine.begin() as connection:
-        config = Config(place.BACKEND / "alembic.ini")
-        config.attributes["connection"] = connection
-        command.upgrade(config, "head")
+    data.upgrade()
     now = datetime.now(UTC)
     passwords = accounts()
     teachers = [login(f"teacher{number}@example.com", passwords["teacher"]) for number in (1, 2)]
     students = [login(f"student{number:02}@example.com", passwords["student"])
                 for number in range(1, len(STUDENTS) + 1)]
+    pictures([*teachers, *students])
     works = courses(teachers, students, now, COURSES, _forget_limits)
     events = plan(now)
     submit(students, works, events, _forget_limits)
@@ -248,6 +254,26 @@ def working():
         worker.wait(60)
 
 
+def pictures(people) -> None:
+    """รูปโปรไฟล์เป็นลายที่วาดขึ้น ไม่ใช่รูปคน สองในสามคนมีรูป ที่เหลือใช้ตัวอักษรย่อ"""
+    chance = random.Random(68)
+    colours = ["#17594a", "#d9902a", "#1b5178", "#8d3b5c", "#4f7a28", "#6b4fa0"]
+    for number, person in enumerate(people):
+        colour, cells = chance.choice(colours), [chance.random() < 0.5 for _ in range(15)]
+        if number % 3 == 2:
+            continue
+        picture = Image.new("RGB", (280, 280), "#eef3f0")
+        draw = ImageDraw.Draw(picture)
+        for place_, filled in enumerate(cells):
+            row, column = divmod(place_, 3)
+            for x in {column, 4 - column} if filled else ():
+                draw.rectangle((40 * x + 40, 40 * row + 40, 40 * x + 79, 40 * row + 79), colour)
+        made = io.BytesIO()
+        picture.save(made, "PNG")
+        ok(person.put("/api/auth/me/avatar", content=made.getvalue(),
+                      headers={"Content-Type": "image/png"}))
+
+
 def _forget_limits() -> None:
     """ผู้ใช้จำลองทุกคนอยู่ที่ IP เดียวกันและส่งติดกัน ตัวจำกัดจำนวนครั้งจึงใช้กับการสร้างข้อมูลไม่ได้"""
     if keys := list(redis_client.scan_iter("limit:*")):
@@ -285,6 +311,13 @@ def courses(teachers, students, now: datetime, titles: dict[str, tuple[str, str]
             ok(teacher.post(f"/api/assignments/{work}/test-cases", json={
                 "input_data": given, "expected_output": answer, "is_hidden": number > 1,
                 "weight": 2 if number > 1 else 1}))
+        if rubric := RUBRICS.get(problem):
+            for language, name in programs.FILE_NAMES.items():
+                answer = programs.clean(programs.read(problem, language, "a"))
+                ok(teacher.post(f"/api/assignments/{work}/references",
+                                data={"language": language},
+                                files=[("files", (name, answer.encode()))]))
+            ok(teacher.put(f"/api/assignments/{work}/rubric", json={"rubric": rubric}))
         for section in sections[code]:
             # เปิดกว้างไว้ก่อนเพื่อให้ส่งผ่าน API ได้ แล้วค่อยตั้งวันจริงใน past
             ok(teacher.put(f"/api/assignments/{work}/schedules/{section}", json={

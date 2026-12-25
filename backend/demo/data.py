@@ -7,6 +7,8 @@ from sqlalchemy import create_engine, text
 
 from demo import place
 
+VERSION = 2  # เพิ่มเมื่อข้อมูลตัวอย่างมีส่วนใหม่
+
 
 def _server():
     return create_engine(place.SERVER + "postgres", isolation_level="AUTOCOMMIT")
@@ -45,24 +47,44 @@ def clear() -> None:
     place.FILES.mkdir(parents=True)
 
 
+def upgrade() -> None:
+    """ปรับโครงสร้างฐานข้อมูลให้ตรงกับโค้ดปัจจุบัน"""
+    from alembic import command
+    from alembic.config import Config
+
+    place.verify()
+    engine = create_engine(place.SERVER + place.DATABASE)
+    with engine.begin() as connection:
+        config = Config(place.BACKEND / "alembic.ini")
+        config.attributes["connection"] = connection
+        command.upgrade(config, "head")
+    engine.dispose()
+
+
 def keep_initial() -> None:
     place.verify()
     _replace(place.INITIAL, place.DATABASE)
     _copy_files(place.FILES, place.INITIAL_FILES)
     now = datetime.now(UTC).isoformat()
-    _write({"seeded": now, "current": now})
+    _write({"seeded": now, "current": now, "version": VERSION})
 
 
-def reset() -> None:
+def reset() -> bool:
+    """คืน False เมื่อข้อมูลตัวอย่างเป็นของรุ่นเก่า การเปิดครั้งถัดไปจะสร้างชุดใหม่"""
     from app.core.redis import redis_client
 
     place.verify()
     state = _state()
+    if state.get("version") != VERSION:
+        place.STATE.unlink()
+        return False
     _replace(place.DATABASE, place.INITIAL)
     _copy_files(place.INITIAL_FILES, place.FILES)
     redis_client.flushdb()
+    upgrade()
     _write(state | {"current": state["seeded"]})
     move_dates()
+    return True
 
 
 def move_dates(now: datetime | None = None) -> int:
@@ -89,9 +111,9 @@ def move_dates(now: datetime | None = None) -> int:
     return days
 
 
-def _state() -> dict[str, str]:
+def _state() -> dict:
     return json.loads(place.STATE.read_text(encoding="utf-8"))
 
 
-def _write(state: dict[str, str]) -> None:
+def _write(state: dict) -> None:
     place.STATE.write_text(json.dumps(state), encoding="utf-8")

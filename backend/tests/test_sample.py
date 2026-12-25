@@ -11,8 +11,11 @@ from app.core.redis import redis_client
 from sample import __main__ as sample
 from sample import rows
 from tests.test_assignments import CASE, World, at
+from tests.test_people import picture
 
 CODE = {"files": ("main.py", b"print(1)\n")}
+
+PICTURE = picture()
 
 
 class Sample:
@@ -32,6 +35,13 @@ class Sample:
         assert self.teacher.put(f"{path}/schedules/{self.section['id']}", json={
             "opens_at": at(hours=-1), "due_at": at(hours=1)}).status_code == 200
         assert self.teacher.patch(f"{path}/status", json={"status": "published"}).is_success
+        # ตารางและไฟล์ของส่วนที่เพิ่มภายหลัง ต้องถูกลบไปด้วยกัน
+        assert self.teacher.post(f"{path}/references", data={"language": "python"},
+                                 files=CODE).is_success
+        assert self.teacher.put(f"{path}/rubric", json={"rubric": {}}).is_success
+        for person in (self.teacher, self.student):
+            assert person.put("/api/auth/me/avatar", content=PICTURE,
+                              headers={"Content-Type": "image/png"}).is_success
         self.sent = self.send(self.student)
         with engine.begin() as connection:
             finish(connection)

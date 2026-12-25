@@ -51,6 +51,7 @@ def start(browser: bool) -> None:
     from demo import data
 
     if data.ready():
+        data.upgrade()
         if days := data.move_dates():
             print(f"    เลื่อนวันที่ของข้อมูลตัวอย่างไปข้างหน้า {days} วัน")
     else:
@@ -122,8 +123,10 @@ def reset(confirmed: bool) -> None:
 
     if not data.ready():
         raise Stop("ยังไม่มีข้อมูลสาธิต เปิด start-demo.cmd ก่อน")
-    data.reset()
-    print("คืนค่าเริ่มต้นแล้ว เปิดด้วย start-demo.cmd")
+    if data.reset():
+        print("คืนค่าเริ่มต้นแล้ว เปิดด้วย start-demo.cmd")
+    else:
+        print("ข้อมูลตัวอย่างเป็นของรุ่นเก่า start-demo.cmd ครั้งถัดไปจะสร้างชุดใหม่ ใช้เวลา 5 ถึง 10 นาที")
 
 
 def main() -> int:
