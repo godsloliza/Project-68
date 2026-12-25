@@ -70,7 +70,7 @@ flowchart LR
 เปิด Docker Desktop รอจนพร้อม แล้วรันทีละบรรทัด
 
 ```powershell
-git clone --branch spec-gaps https://github.com/godsloliza/Project-68.git
+git clone https://github.com/godsloliza/Project-68.git
 cd Project-68
 docker compose up -d
 cd backend
