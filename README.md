@@ -1,32 +1,77 @@
 # ระบบตรวจโค้ดอัตโนมัติ
 
-เว็บแอปสำหรับรายวิชาเขียนโปรแกรม อาจารย์สร้างโจทย์ นักศึกษาส่งโค้ด แล้วระบบตรวจคำตอบและวิเคราะห์ความคล้ายของซอร์สโค้ด
+เว็บแอปพลิเคชันสำหรับตรวจโค้ดอัตโนมัติและวิเคราะห์ความคล้ายของซอร์สโค้ด ใช้ในรายวิชาเขียนโปรแกรม อาจารย์สร้างโจทย์ นักศึกษาส่งโค้ด แล้วระบบรันกับ test case ให้คะแนน และชี้คู่ที่โค้ดคล้ายกันให้อาจารย์พิจารณา
 
-**สถานะ:** ครบทั้ง 9 phase ระบบจัดการผู้ใช้ รายวิชา และงาน ตรวจและให้คะแนน Python, C, C++, Java และ C# อัตโนมัติ แนะนำคุณภาพโค้ด วิเคราะห์ความคล้าย ออกรายงาน Excel และ PDF และมีชุดติดตั้งสำหรับใช้งานจริง
+โปรเจกต์จบการศึกษาระดับมหาวิทยาลัย ชื่อ อีเมล และโค้ดในภาพทั้งหมดเป็นข้อมูลตัวอย่าง
+
+![ผลวิเคราะห์ความคล้าย](docs/screenshots/guide/teacher-similarity.png)
+
+## ระบบทำอะไรได้
+
+- **ตรวจและให้คะแนน** Python, C, C++, Java และ C# จากไฟล์ หน้าเว็บ หรือ ZIP พร้อมข้อผิดพลาด เวลา และหน่วยความจำของแต่ละ test case
+- **วิเคราะห์ความคล้าย** สองวิธีแยกกัน คือลำดับ token (JPlag) และโครงสร้างไวยากรณ์ (AST) เทียบโค้ดสองฝั่งพร้อมส่วนที่ตรงกัน
+- **แนะนำคุณภาพโค้ด** เป็นภาษาไทย โดยไม่มีผลต่อคะแนน
+- **จัดการรายวิชา** กลุ่มเรียน กำหนดส่ง การส่งช้า และผู้ใช้สามสิทธิ์ คือผู้ดูแลระบบ อาจารย์ และนักศึกษา
+- **รายงาน** ภาพรวม ส่งออก Excel และ PDF การแจ้งเตือน และบันทึกการใช้งาน
+
+| นักศึกษาดูผลตรวจ | อาจารย์เทียบโค้ดสองคน |
+|---|---|
+| ![ผลตรวจของนักศึกษา](docs/screenshots/guide/student-result.png) | ![หน้าเทียบโค้ด](docs/screenshots/guide/teacher-compare.png) |
+| **อาจารย์กำหนด test case** | **รายงานของงาน** |
+| ![หน้า test case](docs/screenshots/guide/teacher-cases.png) | ![หน้ารายงาน](docs/screenshots/guide/teacher-report.png) |
+
+## เอกสาร
 
 | ต้องการ | อ่าน |
 |---|---|
 | ใช้งานระบบ | คู่มือ [นักศึกษา](docs/guide-student.md) [อาจารย์](docs/guide-teacher.md) [ผู้ดูแลระบบ](docs/guide-admin.md) |
-| ติดตั้งใช้งานจริง สำรองและกู้คืนข้อมูล | [docs/deploy.md](docs/deploy.md) |
-| ความเสี่ยงและผลการตรวจความปลอดภัย | [docs/security.md](docs/security.md) |
-| สิ่งที่ทำครบและไม่ครบตามข้อกำหนด | [docs/requirements-check.md](docs/requirements-check.md) |
+| เทียบกับข้อกำหนดของโครงงาน | [docs/requirements-check.md](docs/requirements-check.md) |
+| วิธีและความแม่นยำของการวัดความคล้าย | [token](docs/phase-7-similarity.md) และ [โครงสร้าง (AST)](docs/ast-similarity.md) |
 | โครงสร้างฐานข้อมูล | [docs/er-diagram.md](docs/er-diagram.md) |
+| ความเสี่ยงและผลการตรวจความปลอดภัย | [docs/security.md](docs/security.md) |
+| ติดตั้งใช้งานจริง สำรองและกู้คืนข้อมูล | [docs/deploy.md](docs/deploy.md) |
 
-ส่วนที่เหลือของไฟล์นี้คือการติดตั้งในเครื่องพัฒนา
+## สถาปัตยกรรม
 
-![หน้างานของนักศึกษา](docs/screenshots/student-assignment.png)
+```mermaid
+flowchart LR
+  browser["เบราว์เซอร์<br/>React + TypeScript"] --> api["API<br/>FastAPI"]
+  api --> db[("PostgreSQL")]
+  api --> redis[("Redis<br/>คิวและจำกัดความถี่")]
+  api --> files[("ไฟล์ที่ส่ง")]
+  worker["ตัวตรวจ<br/>Python"] --> redis
+  worker --> db
+  worker --> files
+  worker --> sandbox["Docker sandbox<br/>ไม่มีเครือข่าย จำกัด CPU, RAM และเวลา"]
+```
+
+เว็บเซิร์ฟเวอร์ไม่รันโค้ดของนักศึกษา API เก็บไฟล์และใส่คิว แล้วตัวตรวจซึ่งเป็นอีกโปรแกรมหนึ่งรันแต่ละ test case ใน container ใหม่
+
+| ส่วน | เทคโนโลยี |
+|---|---|
+| หน้าเว็บ | React 19, TypeScript, Vite, Bootstrap 5.3, CodeMirror 6 |
+| API และตัวตรวจ | Python 3.15, FastAPI, SQLAlchemy, Alembic |
+| ข้อมูล | PostgreSQL 16, Redis 7 |
+| ความคล้าย | JPlag 6.3.0, tree-sitter 0.27.0 |
+| คุณภาพโค้ด | Ruff, cppcheck, PMD, .NET analyzers |
+| ทดสอบ | pytest, Playwright, axe |
+
+ส่วนที่เหลือของไฟล์นี้คือการติดตั้ง การใช้งาน และการทดสอบในเครื่อง Windows
 
 ## สิ่งที่ต้องติดตั้ง
 
 - Docker Desktop
 - Python 3.15
+- Git
 - Node.js 24 ขึ้นไป
 
 ## ติดตั้งครั้งแรก (Windows PowerShell)
 
-เปิด Docker Desktop แล้วรันจากโฟลเดอร์หลักของโปรเจกต์
+เปิด Docker Desktop รอจนพร้อม แล้วรันทีละบรรทัด
 
 ```powershell
+git clone --branch spec-gaps https://github.com/godsloliza/Project-68.git
+cd Project-68
 docker compose up -d
 cd backend
 python -m venv .venv
@@ -40,6 +85,8 @@ npm install
 ```
 
 `worker.images` สร้าง image ของ sandbox 8 ตัว ครั้งแรกต้องใช้อินเทอร์เน็ตและเวลาหลายนาที และต้องรันซ้ำเมื่อแก้ไฟล์ใน `sandbox/` ขนาดบนดิสก์คือ C/C++ 2.2 GB, JPlag 710 MB, Java 550 MB, เครื่องมือคุณภาพโค้ด 460 MB, C# 370 MB, รายงาน PDF 330 MB, เทียบโครงสร้าง 216 MB และ Python 180 MB
+
+`create_admin.py` ถามอีเมล ชื่อ และรหัสผ่านของผู้ดูแลระบบคนแรก แล้วใช้บัญชีนั้นเข้าสู่ระบบ
 
 `setup_env.py` สร้าง `backend/.env` พร้อม `SECRET_KEY` แบบสุ่ม ไฟล์นี้ไม่อยู่ใน git และห้ามส่งให้ผู้อื่น
 
