@@ -41,7 +41,7 @@ from app.services.courses import Forbidden, NotFound
 from worker import reports
 from worker.assess import Assessment, apply
 from worker.judge import Case, Result, shorten
-from worker.similarity import MIN_NODES, Outcome
+from worker.similarity import LEVELS_VERSION, MIN_NODES, Outcome
 from worker.structure import Structure
 
 LEASE = timedelta(seconds=30)
@@ -473,7 +473,8 @@ def finish_comparison(claimed: Comparison, outcome: Outcome, min_tokens: int) ->
             row = {"run_id": run.id, "first_id": pair.first, "second_id": pair.second,
                    "average": pair.average, "maximum": pair.maximum,
                    "is_identical": pair.identical, "is_short": pair.short,
-                   "is_partial": pair.partial, "structure": pair.structure,
+                   "is_partial": pair.partial, "level": pair.level,
+                   "signals": pair.signals, "structure": pair.structure,
                    "structure_partial": pair.structure_partial, "review": "new", "note": "",
                    "reviewed_by": None, "reviewed_at": None}
             if old := reviewed.get((pair.first, pair.second)):
@@ -509,6 +510,7 @@ def finish_comparison(claimed: Comparison, outcome: Outcome, min_tokens: int) ->
             for key, (state, tokens) in sorted(outcome.members.items())
         ]
         run.clusters = outcome.clusters
+        run.levels_version = LEVELS_VERSION if outcome.structure_version else 0
         notifications.similarity_finished(db, run)
         db.commit()
         return True

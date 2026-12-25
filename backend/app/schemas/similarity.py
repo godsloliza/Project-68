@@ -8,7 +8,8 @@ from app.schemas.course import PersonOut, StudentOut
 
 Review = Literal["new", "cleared", "suspected"]
 RunStatus = Literal["queued", "running", "done", "failed"]
-Group = Literal["similar", "identical", "short"]
+Group = Literal["similar", "identical", "short", "notable", "all", "check", "some", "basic", "none"]
+Level = Literal["check", "some", "basic", "none"]
 MemberState = Literal["ok", "partial", "short", "unparsable", "too_large"]
 
 
@@ -35,6 +36,7 @@ class RunOut(BaseModel):
     submissions: int
     # มีการส่งหรือโค้ดตั้งต้นที่ใหม่กว่าผลนี้
     outdated: bool
+    notable: int | None = None  # คู่ที่ควรดู เฉพาะผลที่เสร็จแล้ว ไม่มีค่าในหน้าคู่เดียว
 
 
 class LanguageOut(BaseModel):
@@ -77,6 +79,8 @@ class RunDetailOut(RunOut):
     min_nodes: int
     short_tokens: int
     has_base_code: bool
+    has_levels: bool  # ผลเก่ายังไม่มีระดับ
+    levels: dict[Level, int]  # จำนวนคู่ที่ผู้ดูเห็นได้ในแต่ละระดับ
     problems: list[ProblemOut]
     clusters: list[ClusterOut]
     # จำนวนคู่ในแต่ละช่วงของค่าเฉลี่ยจาก JPlag 0-10, 10-20, ... 90-100
@@ -96,6 +100,7 @@ class PairOut(BaseModel):
     is_identical: bool
     is_short: bool
     is_partial: bool
+    level: Level | None
     review: Review
 
 
@@ -121,7 +126,30 @@ class MatchOut(BaseModel):
     tokens: int
 
 
+class FunctionPair(BaseModel):
+    first: str
+    first_line: int
+    second: str
+    second_line: int
+    percent: int
+
+
+class SignalsOut(BaseModel):
+    """เหตุผลของระดับ ทุกค่าอธิบายได้และย้อนดูในโค้ดได้"""
+
+    statements: float  # ร้อยละของคำสั่งที่เหมือนกันเมื่อไม่ดูชื่อ ไม่นับที่คนส่วนใหญ่เขียน
+    statements_all: float  # แบบเดียวกันแต่นับทุกคำสั่ง
+    shared: int
+    flow: float
+    adjusted: float | None  # โครงสร้างที่ตรงกันเมื่อไม่นับที่คนส่วนใหญ่เขียน
+    functions: list[FunctionPair]
+    names: list[str]
+    comments: list[str]
+    shown: Literal["token", "structure", "statements"]  # ที่มาของส่วนที่ระบายสี
+
+
 class PairDetailOut(PairOut):
+    signals: SignalsOut | None
     run: RunOut
     assignment_title: str
     first: SideOut

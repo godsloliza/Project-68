@@ -22,6 +22,7 @@ export interface SimilarityTotals {
   identical: number
   unreviewed: number
   suspected: number
+  notable: number
 }
 
 export interface Report {

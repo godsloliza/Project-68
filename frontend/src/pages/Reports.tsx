@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, Loading } from '../components/States'
 import { points } from '../judging'
 import type { MyReport, Report, ReportRow, State } from '../report'
 import { COMPONENTS } from '../rubric'
+import { NOTHING_FOUND } from '../similarity'
 import { dateTime } from '../time'
 import { useApi } from '../useApi'
 import { useNow } from '../useNow'
@@ -149,6 +150,7 @@ export function SimilarityPanel({ totals, to }: { totals: Report['similarity']; 
       <h2>ความคล้ายของโค้ด</h2>
       {totals.runs === 0 ? <p className={to ? undefined : 'mb-0'}>ยังไม่ได้วิเคราะห์</p> : (
         <dl className="facts">
+          <dt>ควรดู</dt><dd>{totals.notable ? `${totals.notable} คู่` : NOTHING_FOUND}</dd>
           <dt>คล้ายตั้งแต่ {totals.high_percent}% ในวิธีใดวิธีหนึ่ง</dt><dd>{totals.pairs} คู่ ยังไม่พิจารณา {totals.unreviewed}</dd>
           <dt>ไฟล์เหมือนกัน</dt><dd>{totals.identical} คู่</dd>
           <dt>ควรคุยเพิ่มเติม</dt><dd>{totals.suspected} คู่</dd>

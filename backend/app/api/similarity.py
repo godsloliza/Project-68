@@ -82,7 +82,7 @@ def list_pairs(
     minimum: Annotated[int, Query(ge=0, le=100)] = 0,
     section: Annotated[str | None, Query(max_length=100, pattern=r"^[^\x00]*$")] = None,
     review: Review | None = None,
-    sort: Annotated[str, Query(pattern="^(average|maximum|structure)$")] = "average",
+    sort: Annotated[str, Query(pattern="^(average|maximum|structure|level)$")] = "average",
 ):
     items, total = service.list_pairs(
         db, user, run_id, page, group=group, minimum=minimum, section=section, review=review,

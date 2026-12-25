@@ -20,6 +20,7 @@ GRAMMARS = {"python": "python", "c": "c", "cpp": "cpp", "java": "java", "csharp"
 SECONDS = 90  # เวลารวมของการเทียบทุกคู่
 MAX_MATCHES = 60  # ช่วงบรรทัดต่อคู่
 EXPLAINED = 600  # คู่ที่คล้ายที่สุดเท่านี้มีข้อมูลประกอบ คู่ที่เหลือต่ำเกินกว่าจะต้องอธิบาย
+OWN = 60  # ส่วนที่เหลือหลังตัดของร่วมต้องมีอย่างน้อยเท่านี้จึงพอเทียบ ค่าเดียวกับ SHORT_NODES
 LOW = 20.0  # ต่ำกว่านี้ทั้งสองค่าไม่ต้องอธิบาย
 
 # ทุกโปรแกรมมีเหมือนกัน จึงไม่บอกอะไร
@@ -192,7 +193,10 @@ def without_common(
     first: Program, second: Program, found: list[tuple[int, int, int]], marks: list[bytearray]
 ) -> float:
     """ร้อยละของโครงสร้างที่ตรงกัน เมื่อไม่นับส่วนที่คนส่วนใหญ่เขียนเหมือนกัน"""
-    total = first.size + second.size - sum(marks[0]) - sum(marks[1])
+    own = [first.size - sum(marks[0]), second.size - sum(marks[1])]
+    if any(any(mark) for mark in marks) and min(own) < OWN:
+        return 0.0  # แทบไม่มีส่วนที่คิดเองให้เทียบ
+    total = sum(own)
     same = sum(2 * size - sum(marks[0][one:one + size]) - sum(marks[1][two:two + size])
                for one, two, size in found)
     return round(100 * same / total, 2) if total else 0.0

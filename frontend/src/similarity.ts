@@ -3,6 +3,16 @@ import type { Language, Person, Student } from './api'
 /** ความคล้ายเป็นข้อมูลให้ผู้สอนพิจารณา ไม่มีผลต่อคะแนน และนักศึกษาไม่เห็น */
 export type Review = 'new' | 'cleared' | 'suspected'
 
+/** ระดับช่วยจัดลำดับว่าควรเปิดดูคู่ใดก่อน ไม่ใช่คำตัดสินว่าลอก */
+export type Level = 'check' | 'some' | 'basic' | 'none'
+export const LEVELS: Record<Level, { name: string; tone: 'warn' | 'wait' | 'plain'; icon: string; help: string }> = {
+  check: { name: 'ควรตรวจสอบ', tone: 'warn', icon: 'bi-search', help: 'เหมือนกันมากกว่าที่คนส่วนใหญ่ในห้องเขียน' },
+  some: { name: 'พบบางส่วน', tone: 'wait', icon: 'bi-circle-half', help: 'เหมือนกันบางส่วน ดูเมื่อมีเวลา' },
+  basic: { name: 'น่าจะเป็นพื้นฐานร่วม', tone: 'plain', icon: 'bi-people', help: 'คล้ายกันเพราะโจทย์สั้นหรือทั้งห้องเขียนแบบเดียวกัน' },
+  none: { name: 'ไม่พบที่น่าสังเกต', tone: 'plain', icon: 'bi-dash-circle', help: 'ความคล้ายอยู่ในระดับที่พบได้ทั่วไป' },
+}
+export const NOTHING_FOUND = 'ไม่พบ Code ที่มีความคล้ายคลึงในขณะนี้ (0 รายการ)'
+
 export interface Run {
   id: number
   assignment_id: number
@@ -15,6 +25,8 @@ export interface Run {
   finished_at: string | null
   submissions: number
   outdated: boolean
+  /** จำนวนคู่ที่ควรดู มีเฉพาะผลที่เสร็จแล้ว */
+  notable: number | null
 }
 
 export interface Overview {
@@ -47,6 +59,9 @@ export interface RunDetail extends Run {
   distribution: number[]
   groups: { similar: number; identical: number; short: number }
   sections: string[]
+  /** ผลที่วิเคราะห์ก่อนมีระดับเป็น false */
+  has_levels: boolean
+  levels: Record<Level, number>
 }
 
 export interface Pair {
@@ -61,6 +76,7 @@ export interface Pair {
   is_identical: boolean
   is_short: boolean
   is_partial: boolean
+  level: Level | null
   review: Review
 }
 
@@ -80,7 +96,20 @@ export interface Match {
   tokens: number
 }
 
+export interface Signals {
+  statements: number
+  statements_all: number
+  shared: number
+  flow: number
+  adjusted: number | null
+  functions: { first: string; first_line: number; second: string; second_line: number; percent: number }[]
+  names: string[]
+  comments: string[]
+  shown: 'token' | 'structure' | 'statements'
+}
+
 export interface PairDetail extends Pair {
+  signals: Signals | null
   run: Run
   assignment_title: string
   first: Side
@@ -107,6 +136,24 @@ export function similar(pair: Pair, key: 'average' | 'maximum'): string {
 export function structure(pair: Pair): string {
   if (pair.structure === null) return 'ไม่มีผล'
   return pair.structure_partial && pair.structure < 1 ? 'ตรวจได้ไม่ครบ' : percent(pair.structure)
+}
+
+/** เหตุผลของระดับเป็นประโยคที่ผู้สอนตรวจตามได้ */
+export function reasons(pair: PairDetail): string[] {
+  const { signals: found, structure: tree } = pair
+  const out: string[] = []
+  if (pair.is_identical) out.push('ไฟล์เหมือนกันทุกตัวอักษร')
+  if (pair.is_short) out.push('โค้ดสั้นมาก ความเหมือนอาจเกิดจากโจทย์ที่เขียนได้แบบเดียว')
+  if (found) {
+    if (found.shared > 0 && found.statements >= 40) out.push(`มีคำสั่งเหมือนกัน ${found.shared} คำสั่งเมื่อไม่ดูชื่อตัวแปร คิดเป็น ${percent(found.statements)} ของฝั่งที่สั้นกว่า`)
+    if (found.functions.length > 0) out.push(`มีฟังก์ชันที่เนื้อในเหมือนกัน ${found.functions.length} คู่`)
+    if (found.names.length > 0) out.push(`ใช้ชื่อเฉพาะตรงกัน ${found.names.length} ชื่อที่คนอื่นแทบไม่ใช้`)
+    if (found.comments.length > 0) out.push(`มีคอมเมนต์เหมือนกันทุกตัวอักษร ${found.comments.length} แห่ง`)
+    if (tree !== null && found.adjusted !== null && tree - found.adjusted >= 15) out.push(`โครงสร้างตรงกัน ${percent(tree)} แต่เหลือ ${percent(found.adjusted)} เมื่อไม่นับส่วนที่คนส่วนใหญ่ในห้องเขียนเหมือนกัน`)
+  }
+  if (pair.is_partial || pair.structure_partial) out.push('อ่านโค้ดได้ไม่ครบ ค่าจริงอาจสูงกว่านี้')
+  if (out.length === 0) out.push(LEVELS[pair.level ?? 'none'].help)
+  return out
 }
 
 export const RUN_ERRORS: Record<string, string> = {

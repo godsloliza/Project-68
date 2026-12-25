@@ -9,7 +9,12 @@ test('teacher ranks pairs, compares code and records a decision', async ({ page 
   await expect(page.getByRole('heading', { level: 1 })).toContainText('ความคล้ายของโค้ด Python')
   await expect(page.getByText('token อ่านได้บางส่วน, โครงสร้าง อ่านได้ครบ')).toBeVisible()
 
+  // หน้าแรกแสดงเฉพาะคู่ที่ควรดู พร้อมระดับ
   const rows = page.locator('tbody tr')
+  await expect(rows.first().locator('[data-label="ระดับ"]')).toContainText('ควรตรวจสอบ')
+  await page.getByRole('group', { name: 'กรองตามระดับ' }).getByRole('button', { name: /ไม่พบที่น่าสังเกต/ }).click()
+  await expect(rows.first().locator('[data-label="ระดับ"]')).toContainText('ไม่พบที่น่าสังเกต')
+  await page.getByLabel('ชนิดของคู่').selectOption('similar')
   await page.getByLabel('ความคล้ายขั้นต่ำ').selectOption('0')
   await expect(rows.filter({ hasText: 'ตรวจได้ไม่ครบ' }).first()).toBeVisible()
   const all = await rows.count()
@@ -31,6 +36,8 @@ test('teacher ranks pairs, compares code and records a decision', async ({ page 
   await expect(page.getByText(/^tree-sitter/)).toBeVisible()
 
   await rows.filter({ hasText: 'ใบเฟิร์น' }).filter({ hasText: 'ภูผา' }).getByRole('link', { name: /เทียบโค้ด/ }).click()
+  await expect(page.getByRole('heading', { name: 'ทำไมจึงอยู่ระดับนี้' })).toBeVisible()
+  await expect(page.locator('.reasons')).toContainText('คำสั่งเหมือนกัน')
   const [left, right] = [page.locator('.pane').first(), page.locator('.pane').last()]
   await expect(left.locator('.cm-match').first()).toBeVisible()
   await expect(right.locator('.cm-match').first()).toBeVisible()
@@ -98,6 +105,32 @@ test('on a phone one side is shown at a time', async ({ page }) => {
   await expect(page.locator('.pane').last()).toBeVisible()
   await expect(page.locator('.pane').last().locator('.cm-match').first()).toBeVisible()
   await expect(page.locator('.pane').first()).toBeHidden()
+})
+
+test('nothing found, not analysed and failed read differently', async ({ page }) => {
+  await login(page, 'sim@example.com')
+  await page.route('**/api/similarity/runs/*', async (route) => {
+    const run = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...run, notable: 0, problems: [], levels: { check: 0, some: 0, basic: 0, none: 3 } } })
+  })
+  await page.route('**/api/similarity/runs/*/pairs*', (route) => route.fulfill({ json: { items: [], total: 0, page: 1, size: 20 } }))
+  await page.goto('/similarity/1')
+  await expect(page.getByText('ไม่พบ Code ที่มีความคล้ายคลึงในขณะนี้ (0 รายการ)').first()).toBeVisible()
+  await page.route('**/api/assignments/7/similarity', async (route) => {
+    const all = await (await route.fetch()).json()
+    const [run] = all.runs
+    await route.fulfill({ json: { ...all, runs: [{ ...run, notable: 0 }, { ...run, id: 99, status: 'failed', error: 'timeout', notable: null }] } })
+  })
+  await page.goto('/assignments/7?tab=similarity')
+  await expect(page.getByText('ไม่พบ Code ที่มีความคล้ายคลึงในขณะนี้ (0 รายการ)')).toHaveCount(1)
+  await expect(page.getByText(/^วิเคราะห์ไม่สำเร็จ/)).toBeVisible()
+  await page.route('**/api/assignments/7/similarity', async (route) => {
+    const all = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...all, runs: [] } })
+  })
+  await page.reload()
+  await expect(page.getByText('ยังไม่ได้วิเคราะห์')).toBeVisible()
+  await expect(page.getByText(/ไม่พบ Code/)).toHaveCount(0)
 })
 
 test('students have no way in', async ({ page }) => {

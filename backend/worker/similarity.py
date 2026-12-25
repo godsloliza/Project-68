@@ -166,11 +166,14 @@ def analyse(
     for pair in pairs.values():
         pair.partial = any(members[key][0] == "partial" for key in (pair.first, pair.second))
         pair.short = is_short(pair.first) or is_short(pair.second)
-        pair.level = level(pair)
+        pair.level = level(pair) if trees.version else None
+        shown = "structure" if pair.average is None else "token"
         # โค้ดที่ดัดแปลงมากเหลือช่วงยาวที่ JPlag เห็นน้อย จึงแสดงคำสั่งที่เหมือนกันแทน
         if (pair.average or 0) < CHECK_TOKEN and pair.signals and pair.statement_matches:
             pair.matches = pair.statement_matches
-            pair.signals["shown"] = "statements"
+            shown = "statements"
+        if pair.signals:
+            pair.signals |= {"adjusted": pair.adjusted, "shown": shown}
     ranked = sorted(pairs.values(), key=lambda pair: (
         not pair.identical, pair.short, -max(pair.average or 0, pair.structure or 0),
         -(pair.maximum or 0), pair.first, pair.second))

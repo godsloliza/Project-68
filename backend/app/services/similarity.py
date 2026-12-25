@@ -9,7 +9,19 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, and_, delete, exists, func, literal, or_, select, true
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    case,
+    delete,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    true,
+)
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased, joinedload, selectinload
@@ -41,6 +53,7 @@ from app.schemas.similarity import (
     RunOut,
     SideFile,
     SideOut,
+    SignalsOut,
     SimilarityOut,
 )
 from app.services import audit, storage
@@ -52,6 +65,8 @@ from app.services.submissions import read_file
 from app.services.uploads import SOURCES, SourceFile
 
 ACTIVE = ("queued", "running")
+LEVELS = ("check", "some", "basic", "none")
+NOTABLE = ("check", "some")  # ระดับที่แสดงเป็นรายการแรก
 SHORT_TOKENS = 30  # ค่าเดียวกับ worker/similarity.py มีเทสต์ตรวจ
 RUNS_SHOWN = 30
 HIGH_PERCENT = 70  # ใช้สรุปจำนวนคู่ในรายงาน ไม่ใช่เกณฑ์ตัดสิน
@@ -180,6 +195,7 @@ def overview(db: Session, user: User, assignment: Assignment) -> SimilarityOut:
         select(SimilarityRun).where(SimilarityRun.assignment_id == assignment.id)
         .options(joinedload(SimilarityRun.creator))
         .order_by(SimilarityRun.id.desc()).limit(RUNS_SHOWN)).all()
+    notable = _count_notable(db, user, [run.id for run in runs])
     return SimilarityOut(
         can_edit=can_edit_course(user, assignment.course),
         languages=[
@@ -187,7 +203,8 @@ def overview(db: Session, user: User, assignment: Assignment) -> SimilarityOut:
                         base_files=[FileOut.model_validate(file) for file in base.get(name, [])])
             for name in names
         ],
-        runs=[_run_out(run, found, base) for run in runs],
+        runs=[_run_out(run, found, base).model_copy(update={
+            "notable": notable.get(run.id, 0) if run.status == "done" else None}) for run in runs],
     )
 
 
@@ -266,7 +283,26 @@ def _group(name: str) -> ColumnElement[bool]:
             SimilarityResult.average.is_not(None), SimilarityResult.structure.is_not(None))),
         "identical": SimilarityResult.is_identical,
         "short": SimilarityResult.is_short,
+        "notable": _notable(),
+        "all": true(),
+        **{level: SimilarityResult.level == level for level in LEVELS},
     }[name]
+
+
+def _notable() -> ColumnElement[bool]:
+    """คู่ที่ควรเปิดดู ผลที่วิเคราะห์ก่อนมีระดับใช้ค่าของวิธีเดิม"""
+    return or_(SimilarityResult.level.in_(NOTABLE), and_(
+        SimilarityResult.level.is_(None), ~SimilarityResult.is_short, _at_least(HIGH_PERCENT)))
+
+
+def _count_notable(db: Session, user: User, runs: Iterable[int]) -> dict[int, int]:
+    first, second = aliased(Submission), aliased(Submission)
+    return dict(db.execute(
+        select(SimilarityResult.run_id, func.count())
+        .join(first, first.id == SimilarityResult.first_id)
+        .join(second, second.id == SimilarityResult.second_id)
+        .where(SimilarityResult.run_id.in_(runs), _in_sections(user, first, second), _notable())
+        .group_by(SimilarityResult.run_id)).all())
 
 
 def totals(
@@ -286,7 +322,8 @@ def totals(
     stmt = (
         select(func.count().filter(high), func.count().filter(SimilarityResult.is_identical),
                func.count().filter(high, SimilarityResult.review == "new"),
-               func.count().filter(SimilarityResult.review == "suspected"))
+               func.count().filter(SimilarityResult.review == "suspected"),
+               func.count().filter(_notable()))
         .select_from(SimilarityResult)
         .join(first, first.id == SimilarityResult.first_id)
         .join(second, second.id == SimilarityResult.second_id)
@@ -295,11 +332,11 @@ def totals(
     if section_id:
         stmt = stmt.where(
             or_(first.section_id == section_id, second.section_id == section_id))
-    pairs, identical, unreviewed, suspected = db.execute(stmt).one()
+    pairs, identical, unreviewed, suspected, notable = db.execute(stmt).one()
     return SimilarityTotals(
         runs=db.scalar(select(func.count()).select_from(runs.subquery())) or 0,
         high_percent=HIGH_PERCENT, pairs=pairs, identical=identical,
-        unreviewed=unreviewed, suspected=suspected)
+        unreviewed=unreviewed, suspected=suspected, notable=notable)
 
 
 def run_detail(db: Session, user: User, run_id: int) -> RunDetailOut:
@@ -318,6 +355,10 @@ def run_detail(db: Session, user: User, run_id: int) -> RunDetailOut:
         .group_by(bucket)).all())
     groups = db.execute(pairs.with_only_columns(*(
         func.count().filter(_group(name)) for name in ("similar", "identical", "short")))).one()
+    levels = dict(db.execute(
+        pairs.where(SimilarityResult.level.is_not(None))
+        .with_only_columns(SimilarityResult.level, func.count())
+        .group_by(SimilarityResult.level)).all())
     problems = [
         ProblemOut(**viewer.member(submissions[member["submission_id"]]).model_dump(),
                    state=member["state"], structure=member.get("structure"))
@@ -333,11 +374,14 @@ def run_detail(db: Session, user: User, run_id: int) -> RunDetailOut:
     ]
     found, base = candidates(db, assignment.id), base_files(db, assignment.id)
     return RunDetailOut(
-        **_run_out(run, found, base).model_dump(),
+        **_run_out(run, found, base).model_dump(exclude={"notable"}),
+        notable=_count_notable(db, user, [run.id]).get(run.id, 0),
         course_id=assignment.course_id, assignment_title=assignment.title,
         course_code=assignment.course.code, tool_version=run.tool_version,
         min_tokens=run.min_tokens, structure_version=run.structure_version,
         min_nodes=run.min_nodes, short_tokens=SHORT_TOKENS, has_base_code=bool(run.base_sha),
+        has_levels=bool(run.levels_version),
+        levels={name: levels.get(name, 0) for name in LEVELS},
         problems=problems, clusters=clusters,
         distribution=[counts.get(number, 0) for number in range(10)],
         groups=dict(zip(("similar", "identical", "short"), groups, strict=True)),
@@ -367,6 +411,13 @@ def list_pairs(
         stmt = stmt.where(or_(first.section_id.in_(named), second.section_id.in_(named)))
     if review:
         stmt = stmt.where(SimilarityResult.review == review)
+    if sort == "level":
+        # แต่ละระดับเรียงตามค่าสูงสุดของวิธีใดวิธีหนึ่ง
+        stmt = stmt.order_by(
+            case({name: number for number, name in enumerate(LEVELS)},
+                 value=SimilarityResult.level, else_=len(LEVELS)),
+            func.greatest(SimilarityResult.average, SimilarityResult.structure)
+            .desc().nulls_last())
     orders = [measure.desc().nulls_last(),
               SimilarityResult.maximum.desc().nulls_last()]
     if sort == "maximum":
@@ -386,7 +437,7 @@ def _pair_out(item: SimilarityResult, viewer: _Viewer) -> PairOut:
         average=_number(item.average), maximum=_number(item.maximum),
         structure=_number(item.structure), structure_partial=item.structure_partial,
         is_identical=item.is_identical, is_short=item.is_short, is_partial=item.is_partial,
-        review=item.review)
+        level=item.level, review=item.review)
 
 
 def _number(value: Any) -> float | None:
@@ -423,7 +474,11 @@ def pair_detail(db: Session, user: User, pair_id: int) -> PairDetailOut:
             files=[SideFile(id=file.id, path=file.path, content=read_file(file).content)
                    for file in shown])
 
+    found = pair.signals and SignalsOut(**pair.signals | {"functions": [
+        dict(zip(("first", "first_line", "second", "second_line", "percent"), row, strict=True))
+        for row in pair.signals["functions"]]})
     return PairDetailOut(
+        signals=found,
         **_pair_out(pair, viewer).model_dump(exclude={"first", "second"}),
         run=_run_out(run, candidates(db, run.assignment_id), base_files(db, run.assignment_id)),
         assignment_title=run.assignment.title,

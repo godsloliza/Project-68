@@ -6,10 +6,11 @@ import { Badge } from '../components/Badge'
 import { Area } from '../components/Field'
 import { Code } from '../components/LazyCode'
 import { PageHeader } from '../components/PageHeader'
-import { SignalNote } from '../components/Similarity'
+import { Meter } from '../components/Charts'
+import { LevelBadge, SignalNote } from '../components/Similarity'
 import { ErrorState, Loading } from '../components/States'
 import { LANGUAGES } from '../languages'
-import { nameOf, partnerLine, similar, structure, type Block, type Match, type PairDetail, type Side } from '../similarity'
+import { nameOf, partnerLine, reasons, similar, structure, type Block, type Match, type PairDetail, type Side } from '../similarity'
 import { dateTime } from '../time'
 import { useApi } from '../useApi'
 
@@ -33,6 +34,7 @@ function View({ pair, reload }: { pair: PairDetail; reload: () => void }) {
       <PageHeader
         title="เทียบโค้ด"
         badge={<>
+          {pair.level && <LevelBadge level={pair.level} />}
           {pair.is_identical && <Badge tone="warn" icon="bi-files">ไฟล์เหมือนกันทุกตัวอักษร</Badge>}
           {pair.is_partial && <Badge tone="warn" icon="bi-exclamation-triangle">ตรวจได้ไม่ครบ</Badge>}
           {pair.is_short && <Badge icon="bi-dash-circle">โค้ดสั้น</Badge>}
@@ -43,9 +45,50 @@ function View({ pair, reload }: { pair: PairDetail; reload: () => void }) {
       <SignalNote />
       {pair.is_short && <div className="note warn mb-4"><p>โค้ดสั้นมาก ความเหมือนอาจเกิดจากโจทย์ที่เขียนได้แบบเดียว</p></div>}
       {pair.average === null && pair.structure !== null && <div className="note mb-4"><p>JPlag อ่านโค้ดของคู่นี้ไม่ออก ส่วนที่ระบายสีจึงมาจากการเทียบโครงสร้าง</p></div>}
+      <Why pair={pair} />
       <Compare pair={pair} />
       <Decision key={pair.reviewed_at} pair={pair} reload={reload} />
     </>
+  )
+}
+
+const SHOWN = { token: 'ช่วงที่ JPlag พบ', structure: 'ช่วงที่โครงสร้างตรงกัน', statements: 'คำสั่งที่เหมือนกันเมื่อไม่ดูชื่อ' }
+
+/** เหตุผลของระดับ และหลักฐานที่ตรวจตามได้ในโค้ด */
+function Why({ pair }: { pair: PairDetail }) {
+  const found = pair.signals
+  if (!pair.level) return null
+  const [first, second] = [nameOf(pair.first), nameOf(pair.second)]
+  return (
+    <section className="panel why mb-4">
+      <h2>ทำไมจึงอยู่ระดับนี้</h2>
+      <div className="why-grid">
+        <ul className="reasons">{reasons(pair).map((text) => <li key={text}>{text}</li>)}</ul>
+        {found && (
+          <div className="meters">
+            <Meter label="คำสั่งที่เหมือนกันเมื่อไม่ดูชื่อ" text={`${Math.round(found.statements)}%`} value={found.statements} />
+            <Meter label="โครงสร้างหลังตัดพื้นฐานร่วม" text={found.adjusted === null ? 'ไม่มีผล' : `${Math.round(found.adjusted)}%`} value={found.adjusted ?? 0} />
+            <Meter label="ลำดับการทำงานและการเรียกใช้" text={`${Math.round(found.flow)}%`} value={found.flow} />
+          </div>
+        )}
+      </div>
+      {found && (found.functions.length > 0 || found.names.length > 0 || found.comments.length > 0) && (
+        <details>
+          <summary>ดูฟังก์ชัน ชื่อ และคอมเมนต์ที่ตรงกัน</summary>
+          {found.functions.length > 0 && (
+            <div className="sheet scroll">
+              <table className="rows">
+                <thead><tr><th scope="col">ฟังก์ชันของ {first}</th><th scope="col">ฟังก์ชันของ {second}</th><th scope="col">เนื้อในเหมือนกัน</th></tr></thead>
+                <tbody>{found.functions.map((row) => <tr key={`${row.first}/${row.first_line}`}><td data-label={first}><code>{row.first}</code><small>บรรทัด {row.first_line}</small></td><td data-label={second}><code>{row.second}</code><small>บรรทัด {row.second_line}</small></td><td data-label="เนื้อในเหมือนกัน">{row.percent}%</td></tr>)}</tbody>
+              </table>
+            </div>
+          )}
+          {found.names.length > 0 && <p><b>ชื่อที่ตรงกัน</b> {found.names.map((name) => <code key={name}>{name}</code>)}</p>}
+          {found.comments.length > 0 && <div><b>คอมเมนต์ที่ตรงกัน</b><ul>{found.comments.map((text) => <li key={text}>{text}</li>)}</ul></div>}
+        </details>
+      )}
+      <p className="form-text mb-0">ลำดับการทำงานใช้ประกอบเท่านั้น เพราะโปรแกรมที่เขียนแยกกันก็คล้ายกันได้มาก{found && ` ส่วนที่ระบายสีด้านล่างคือ${SHOWN[found.shown]}`}</p>
+    </section>
   )
 }
 

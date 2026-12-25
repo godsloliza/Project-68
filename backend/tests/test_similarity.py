@@ -186,6 +186,126 @@ def compare(work: int, language: str = "python") -> SimilarityRun:
     return item.id
 
 
+def test_signals_explain_a_disguised_copy():
+    copied = similarity.analyse("python", {1: _f(DISGUISED[0]), 2: _f(DISGUISED[1])}, {})
+    pair, = copied.pairs
+    assert pair.level == "check" and pair.signals["statements"] == 100
+    assert pair.signals["shown"] == "statements" and pair.matches
+    assert pair.signals["names"] == [] and pair.signals["comments"] == [
+        "remember the biggest gap so far"]
+    assert {(row[0], row[2], row[4]) for row in pair.signals["functions"]} == {
+        ("widest", "zzz", 100), ("scaled", "aaa", 100)}
+    # บรรทัดที่ชี้ต้องเป็นคำสั่งเดียวกันจริง
+    lines = [text.splitlines() for text in DISGUISED]
+    places = {(match.first_lines[0], match.second_lines[0]) for match in pair.matches}
+    assert any("abs(" in lines[0][one - 1] and "abs(" in lines[1][two - 1]
+               for one, two in places), places
+
+
+def _f(text: str) -> dict[str, bytes]:
+    return {"main.py": text.encode()}
+
+
+DISGUISED = ("""
+def widest(readings, limit):
+    # remember the biggest gap so far
+    biggest = 0
+    for i in range(1, len(readings)):
+        gap = abs(readings[i] - readings[i - 1])
+        if gap > biggest and gap < limit:
+            biggest = gap
+    return biggest
+
+def scaled(readings, ratio):
+    changed = []
+    for i in range(0, len(readings)):
+        changed.append(round(readings[i] * ratio + 32, 2))
+    return changed
+
+values = [float(x) for x in input().split()]
+print(widest(scaled(values, 1.8), 500))
+""", """
+def aaa(p, w):
+    r1 = []
+    k = 0
+    while k < len(p):
+        dummy1 = 5
+        r1.append(round(p[k] * w + 32, 2))
+        k = k + 1
+    return r1
+
+def zzz(p, w):
+    dummy2 = 7
+    q7 = 0
+    k = 1
+    # remember the biggest gap so far
+    while k < len(p):
+        g = abs(p[k] - p[k - 1])
+        if g > q7 and g < w:
+            q7 = g
+        k = k + 1
+    return q7
+
+m = [float(t) for t in input().split()]
+dummy3 = 9
+print(zzz(aaa(m, 1.8), 500))
+""")
+
+
+def test_what_the_whole_class_writes_is_not_evidence():
+    """ทุกคนใช้ตัวอ่านข้อมูลเดียวกัน แต่ส่วนที่คิดเองต่างกัน"""
+    shared = """
+def read_table():
+    rows = []
+    for number in range(int(input())):
+        name, price, amount = input().split()
+        rows.append((name, float(price) * 1.07, int(amount) + 10))
+    return sorted(rows, key=lambda row: (row[1], row[0]), reverse=True)
+
+def show(rows):
+    for position in range(0, len(rows)):
+        print(position + 1, rows[position][0], round(rows[position][1], 2))
+"""
+    endings = ["print(sum(row[2] for row in read_table()) // 3)",
+               "table = read_table()\nshow(table)\nprint(max(table)[0].upper())",
+               "best = None\nfor row in read_table():\n    if best is None or row[2] > best[2]:\n"
+               "        best = row\nprint(best)",
+               "print(*(row[0][::-1] for row in read_table() if row[1] > 50), sep='-')",
+               "names = {row[0] for row in read_table()}\nwhile names:\n    print(names.pop())",
+               "import math\nprint(math.prod(row[2] for row in read_table()) % 97)"]
+    outcome = similarity.analyse("python", {
+        number: _f(shared + ending) for number, ending in enumerate(endings)}, {})
+    assert {pair.level for pair in outcome.pairs} == {"basic"}
+    assert all(pair.structure > 60 for pair in outcome.pairs)
+    # คนที่ลอกส่วนที่คิดเองด้วย ยังเห็นแม้อยู่ในห้องเดียวกัน
+    copied = similarity.analyse("python", {
+        number: _f(shared + DISGUISED[0].replace("input()", "'1 2'") + ending)
+        for number, ending in enumerate(endings[:2])} | {
+        number: _f(shared + ending) for number, ending in enumerate(endings[2:], 2)}, {})
+    levels = {(pair.first, pair.second): pair.level for pair in copied.pairs}
+    assert levels.pop((0, 1)) == "check"
+    assert set(levels.values()) == {"basic"}
+
+
+@pytest.mark.parametrize(("values", "expected"), [
+    ({"identical": True}, "check"),
+    ({"identical": True, "short": True}, "some"),
+    ({"average": 100, "structure": 100, "short": True}, "basic"),
+    ({"average": 20, "structure": 20, "short": True}, "none"),
+    ({"average": 0, "structure": 30}, "none"),
+    ({"average": 40, "structure": 36}, "some"),
+    ({"average": 80, "structure": 60, "adjusted": 10.0}, "basic"),
+    ({"average": 95, "structure": 95, "adjusted": 0.0}, "check"),
+    ({"average": 0, "structure": 30, "signals": {"statements": 90, "shared": 4}}, "none"),
+    ({"average": 0, "structure": 30, "signals": {"statements": 90, "shared": 5}}, "check"),
+    ({"average": 0, "structure": 30, "signals": {"statements": 45, "shared": 5}}, "some"),
+    ({"average": 0, "structure": 30, "signals": {
+        "statements": 45, "shared": 5, "comments": ["x"]}}, "check"),
+])
+def test_levels(values, expected):
+    assert similarity.level(similarity.Pair(1, 2, **values)) == expected
+
+
 def test_a_teacher_sees_only_pairs_of_their_students(world, login_as, db):
     work = world.assignment()
     a2, b2 = (World.student(login_as, name, section)

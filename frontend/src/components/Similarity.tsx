@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { confirm, toast } from '../alerts'
 import { api, ApiError, type Language } from '../api'
 import { fileSize, LANGUAGES } from '../languages'
-import { active, RUN_ERRORS, type Overview, type Run } from '../similarity'
+import { active, LEVELS, NOTHING_FOUND, RUN_ERRORS, type Level, type Overview, type Run } from '../similarity'
 import { dateTime } from '../time'
 import { useApi } from '../useApi'
 import { usePoll } from '../usePoll'
@@ -18,6 +18,12 @@ export function RunBadge({ run }: { run: Run }) {
   if (run.status === 'queued') return <Badge tone="wait" icon="bi-hourglass">รอวิเคราะห์</Badge>
   if (run.status === 'running') return <Badge tone="wait" icon="bi-arrow-repeat">กำลังวิเคราะห์</Badge>
   return run.outdated ? <Badge tone="warn" icon="bi-clock-history">ไม่ล่าสุด</Badge> : <Badge tone="good" icon="bi-check-circle">ล่าสุด</Badge>
+}
+
+export function LevelBadge({ level }: { level: Level | null }) {
+  if (level === null) return <Badge icon="bi-question-circle">ยังไม่มีระดับ</Badge>
+  const { name, tone, icon } = LEVELS[level]
+  return <Badge tone={tone} icon={icon}>{name}</Badge>
 }
 
 export const SignalNote = () => (
@@ -90,7 +96,7 @@ export function Similarity({ assignmentId }: { assignmentId: number }) {
       <section className="block">
         <h2 className="mb-3">ผลที่ผ่านมา</h2>
         {data.runs.length === 0 ? (
-          <EmptyState title="ยังไม่เคยวิเคราะห์">ระบบเริ่มเองหนึ่งครั้งหลังปิดรับครบทุกกลุ่ม หรือกดวิเคราะห์ได้ทุกเมื่อ</EmptyState>
+          <EmptyState title="ยังไม่ได้วิเคราะห์">ระบบเริ่มเองหนึ่งครั้งหลังปิดรับครบทุกกลุ่ม หรือกดวิเคราะห์ได้ทุกเมื่อ</EmptyState>
         ) : (
           <ul className="ledger" data-aos="fade-up">
             {data.runs.map((run) => (
@@ -100,6 +106,7 @@ export function Similarity({ assignmentId }: { assignmentId: number }) {
                   {run.status === 'done' ? <Link to={`/similarity/${run.id}`}>ผลวันที่ {dateTime(run.finished_at!)}</Link> : <span>{run.status === 'failed' ? `วิเคราะห์ไม่สำเร็จ ${dateTime(run.finished_at!)}` : `เริ่มเมื่อ ${dateTime(run.created_at)}`}</span>}
                   <small>
                     <span>{run.automatic ? 'ระบบเริ่มเองหลังปิดรับ' : `เริ่มโดย ${run.created_by?.full_name}`}</span>
+                    {run.notable !== null && <span>{run.notable ? `ควรดู ${run.notable} คู่` : NOTHING_FOUND}</span>}
                     {run.error && <span className="problem">{RUN_ERRORS[run.error] ?? RUN_ERRORS.system}</span>}
                   </small>
                 </div>

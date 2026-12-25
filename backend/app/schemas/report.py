@@ -27,6 +27,7 @@ class SimilarityTotals(BaseModel):
     identical: int
     unreviewed: int  # ในจำนวน pairs
     suspected: int
+    notable: int  # ระดับควรตรวจสอบหรือพบบางส่วน ผลเก่าที่ไม่มีระดับใช้ high_percent
 
 
 class DayCount(BaseModel):

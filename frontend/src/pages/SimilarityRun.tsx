@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Badge } from '../components/Badge'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
-import { RunBadge, SignalNote } from '../components/Similarity'
+import { LevelBadge, RunBadge, SignalNote } from '../components/Similarity'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { LANGUAGES } from '../languages'
-import { nameOf, RUN_ERRORS, similar, structure, type Member, type MemberState, type Pair, type Review, type RunDetail } from '../similarity'
+import { LEVELS, nameOf, NOTHING_FOUND, RUN_ERRORS, similar, structure, type Level, type Member, type MemberState, type Pair, type Review, type RunDetail } from '../similarity'
 import { dateTime } from '../time'
 import { useApi } from '../useApi'
 
@@ -42,11 +42,12 @@ const Who = ({ member }: { member: Member }) => (
 )
 
 function View({ run }: { run: RunDetail }) {
-  const [group, setGroup] = useState<'similar' | 'identical' | 'short'>(run.groups.similar || !run.groups.short ? 'similar' : 'short')
+  const [group, setGroup] = useState<'notable' | 'all' | 'similar' | 'identical' | 'short' | Level>(run.has_levels ? 'notable' : run.groups.similar || !run.groups.short ? 'similar' : 'short')
   const [minimum, setMinimum] = useState(START)
   const [section, setSection] = useState('')
   const [review, setReview] = useState('')
-  const [sort, setSort] = useState('average')
+  const [sort, setSort] = useState(run.has_levels ? 'level' : 'average')
+  const list = useRef<HTMLElement>(null)
   const query = new URLSearchParams({ group, sort })
   if (group === 'similar' && minimum) query.set('minimum', String(minimum))
   if (section) query.set('section', section)
@@ -65,47 +66,83 @@ function View({ run }: { run: RunDetail }) {
       {run.error && <div className="note warn mb-4"><p>{RUN_ERRORS[run.error] ?? RUN_ERRORS.system}</p></div>}
       {run.outdated && <div className="note warn mb-4"><p><b>ผลนี้ไม่ล่าสุด</b> มีการส่งใหม่หรือเปลี่ยนโค้ดตั้งต้นหลังจากวิเคราะห์ <Link to={`/assignments/${run.assignment_id}?tab=similarity`}>กลับไปวิเคราะห์ใหม่</Link></p></div>}
       <SignalNote />
+      {run.has_levels ? (
+        <section className="mb-4" aria-label="สรุปตามระดับ">
+          {run.notable === 0 && (
+            <div className="found-none">
+              <i className="bi bi-shield-check" aria-hidden="true" />
+              <div><b>{NOTHING_FOUND}</b><p>{run.problems.length ? `เทียบแล้ว ${run.submissions} คน แต่อ่านโค้ดได้ไม่เต็มที่ ${run.problems.length} คน ดูรายชื่อได้ด้านล่าง` : `เทียบโค้ดของ ${run.submissions} คนครบทุกคู่แล้ว`}</p></div>
+            </div>
+          )}
+          <div className="levels" role="group" aria-label="กรองตามระดับ">
+            {(Object.keys(LEVELS) as Level[]).map((level) => (
+              <button key={level} type="button" className={level} aria-pressed={group === level} onClick={() => setGroup(group === level ? 'notable' : level)}>
+                <span><i className={`bi ${LEVELS[level].icon}`} aria-hidden="true" /> {LEVELS[level].name}</span>
+                <b>{run.levels[level]} <small>คู่</small></b>
+                <small>{LEVELS[level].help}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : run.status === 'done' && <div className="note mb-4"><p>ผลนี้วิเคราะห์ก่อนมีการจัดระดับ <Link to={`/assignments/${run.assignment_id}?tab=similarity`}>วิเคราะห์ใหม่</Link>เพื่อดูระดับและเหตุผล</p></div>}
+      <section className="mb-4" ref={list}>
+        <h2 className="mb-3">คู่ที่คล้ายที่สุด</h2>
+        <div className="filter">
+          <select className="form-select" aria-label="ชนิดของคู่" value={group} onChange={(event) => setGroup(event.target.value as typeof group)}>
+            {run.has_levels && <option value="notable">คู่ที่ควรดู {run.notable} คู่</option>}
+            {run.has_levels && (Object.keys(LEVELS) as Level[]).map((level) => <option key={level} value={level}>{LEVELS[level].name} {run.levels[level]} คู่</option>)}
+            <option value="all">ทุกคู่ที่พบความเหมือน</option>
+            <option value="similar">จัดอันดับได้ {run.groups.similar} คู่</option>
+            <option value="identical">ไฟล์เหมือนกันทุกตัวอักษร {run.groups.identical} คู่</option>
+            <option value="short">โค้ดสั้น {run.groups.short} คู่</option>
+          </select>
+          {group === 'similar' && (
+            <select className="form-select" aria-label="ความคล้ายขั้นต่ำ" value={minimum} onChange={(event) => setMinimum(Number(event.target.value))}>
+              {Array.from({ length: 10 }, (_, step) => step * 10).map((value) => <option key={value} value={value}>{value ? `ตั้งแต่ ${value}%` : 'ทุกค่า'}</option>)}
+            </select>
+          )}
+          {run.sections.length > 1 && (
+            <select className="form-select" aria-label="กลุ่มเรียน" value={section} onChange={(event) => setSection(event.target.value)}>
+              <option value="">ทุกกลุ่ม</option>
+              {run.sections.map((name) => <option key={name} value={name}>กลุ่ม {name}</option>)}
+            </select>
+          )}
+          <select className="form-select" aria-label="ผลการพิจารณา" value={review} onChange={(event) => setReview(event.target.value)}>
+            <option value="">พิจารณาแล้วและยัง</option>
+            {Object.entries(REVIEWS).map(([value, [label]]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <select className="form-select" aria-label="เรียงตาม" value={sort} onChange={(event) => setSort(event.target.value)}>
+            {run.has_levels && <option value="level">เรียงตามระดับ</option>}
+            <option value="average">เรียงตาม token เฉลี่ย</option>
+            <option value="maximum">เรียงตาม token สูงสุด</option>
+            {run.structure_version && <option value="structure">เรียงตามโครงสร้าง</option>}
+          </select>
+        </div>
+        {group === 'short' && <div className="note warn mb-4"><p>โค้ดที่เขียนเองสั้นกว่า {run.short_tokens} หน่วยมักเหมือนกันเพราะเขียนได้แบบเดียว จึงไม่จัดอันดับรวมกับคู่อื่น</p></div>}
+        <PagedList<Pair> key={path} path={path} empty={group === 'similar' && minimum && run.groups.similar
+          ? <EmptyState title={`ไม่มีคู่ที่คล้ายกันตั้งแต่ ${minimum}% ตามตัวกรองนี้`} action={<button type="button" className="btn btn-quiet" onClick={() => setMinimum(0)}>ดูทุกค่า</button>} />
+          : group === 'notable' && run.notable === 0 ? <EmptyState title={NOTHING_FOUND} action={<button type="button" className="btn btn-quiet" onClick={() => setGroup('all')}>ดูทุกคู่</button>} />
+          : <EmptyState title="ไม่มีคู่ที่ตรงกับตัวกรองนี้" />}>
+          {(pairs) => <Pairs items={pairs} />}
+        </PagedList>
+      </section>
       <div className="split">
         <div>
           <section className="panel">
             <h2>คู่ทั้งหมดกระจายอย่างไร</h2>
-            {run.distribution.every((count) => count === 0) ? <p className="mb-0">ไม่มีคู่ที่ยาวพอจะเทียบด้วย token</p> : <Distribution counts={run.distribution} minimum={group === 'similar' ? minimum : 0} onPick={(value) => { setGroup('similar'); setMinimum(value) }} />}
+            {run.distribution.every((count) => count === 0) ? <p className="mb-0">ไม่มีคู่ที่ยาวพอจะเทียบด้วย token</p> : <Distribution counts={run.distribution} minimum={group === 'similar' ? minimum : 0} onPick={(value) => { setGroup('similar'); setMinimum(value); list.current?.scrollIntoView({ block: 'start' }) }} />}
           </section>
-          <section className="block">
-            <h2 className="mb-3">คู่ที่คล้ายที่สุด</h2>
-            <div className="filter">
-              <select className="form-select" aria-label="ชนิดของคู่" value={group} onChange={(event) => setGroup(event.target.value as typeof group)}>
-                <option value="similar">จัดอันดับได้ {run.groups.similar} คู่</option>
-                <option value="identical">ไฟล์เหมือนกันทุกตัวอักษร {run.groups.identical} คู่</option>
-                <option value="short">โค้ดสั้น {run.groups.short} คู่</option>
-              </select>
-              {group === 'similar' && (
-                <select className="form-select" aria-label="ความคล้ายขั้นต่ำ" value={minimum} onChange={(event) => setMinimum(Number(event.target.value))}>
-                  {Array.from({ length: 10 }, (_, step) => step * 10).map((value) => <option key={value} value={value}>{value ? `ตั้งแต่ ${value}%` : 'ทุกค่า'}</option>)}
-                </select>
-              )}
-              {run.sections.length > 1 && (
-                <select className="form-select" aria-label="กลุ่มเรียน" value={section} onChange={(event) => setSection(event.target.value)}>
-                  <option value="">ทุกกลุ่ม</option>
-                  {run.sections.map((name) => <option key={name} value={name}>กลุ่ม {name}</option>)}
-                </select>
-              )}
-              <select className="form-select" aria-label="ผลการพิจารณา" value={review} onChange={(event) => setReview(event.target.value)}>
-                <option value="">พิจารณาแล้วและยัง</option>
-                {Object.entries(REVIEWS).map(([value, [label]]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-              <select className="form-select" aria-label="เรียงตาม" value={sort} onChange={(event) => setSort(event.target.value)}>
-                <option value="average">เรียงตาม token เฉลี่ย</option>
-                <option value="maximum">เรียงตาม token สูงสุด</option>
-                {run.structure_version && <option value="structure">เรียงตามโครงสร้าง</option>}
-              </select>
-            </div>
-            {group === 'short' && <div className="note warn mb-4"><p>โค้ดที่เขียนเองสั้นกว่า {run.short_tokens} หน่วยมักเหมือนกันเพราะเขียนได้แบบเดียว จึงไม่จัดอันดับรวมกับคู่อื่น</p></div>}
-            <PagedList<Pair> key={path} path={path} empty={group === 'similar' && minimum && run.groups.similar
-              ? <EmptyState title={`ไม่มีคู่ที่คล้ายกันตั้งแต่ ${minimum}% ตามตัวกรองนี้`} action={<button type="button" className="btn btn-quiet" onClick={() => setMinimum(0)}>ดูทุกค่า</button>} />
-              : <EmptyState title="ไม่มีคู่ที่ตรงกับตัวกรองนี้" />}>
-              {(pairs) => <Pairs items={pairs} />}
-            </PagedList>
+          <section className="panel">
+            <h2>วิธีวิเคราะห์</h2>
+            <dl className="facts">
+              <dt>token</dt><dd>JPlag {run.tool_version} นับช่วงที่ตรงกันติดต่อกันตั้งแต่ {run.min_tokens} หน่วย</dd>
+              <dt>โครงสร้าง</dt><dd>{run.structure_version ? `tree-sitter ${run.structure_version} นับกิ่งที่เหมือนกันตั้งแต่ ${run.min_nodes} โหนด` : 'ผลนี้ยังไม่มี วิเคราะห์ใหม่เพื่อเทียบ'}</dd>
+              <dt>โค้ดตั้งต้น</dt><dd>{run.has_base_code ? 'ตัดออกแล้ว' : 'ไม่มี'}</dd>
+            </dl>
+            <p className="form-text">token อ่านโปรแกรมเป็นลำดับของคำสั่ง แล้วหาช่วงที่เรียงเหมือนกัน ค่าเฉลี่ยเทียบกับโค้ดทั้งสองฝั่ง ค่าสูงสุดเทียบกับฝั่งที่สั้นกว่า</p>
+            <p className="form-text">โครงสร้างอ่านโปรแกรมเป็นต้นไม้ของคำสั่งที่ซ้อนกัน (AST) แล้วหากิ่งที่เหมือนกัน ค่าคือส่วนของโค้ดทั้งสองฝั่งที่อยู่ในกิ่งที่ตรงกัน</p>
+            {run.has_levels && <p className="form-text">ระดับดูทั้งสองวิธีร่วมกับคำสั่งที่เหมือนกันเมื่อไม่ดูชื่อ โดยไม่นับส่วนที่คนอื่นอย่างน้อยครึ่งห้องเขียนเหมือนกัน (ห้องเล็กต้องมีอย่างน้อย 3 คน) จึงแยกพื้นฐานร่วมออกจากส่วนที่เหมือนกันเฉพาะคู่</p>}
+            <p className="form-text mb-0">ทั้งสองวิธีไม่สนใจชื่อตัวแปร ค่าคงที่ คอมเมนต์ และช่องว่าง และไม่นำมารวมเป็นคะแนนเดียว ตัวกรองขั้นต่ำนับคู่ที่ถึงเกณฑ์ในวิธีใดวิธีหนึ่ง</p>
           </section>
         </div>
         <div>
@@ -132,17 +169,6 @@ function View({ run }: { run: RunDetail }) {
               </ul>
             </section>
           )}
-          <section className="panel">
-            <h2>วิธีวิเคราะห์</h2>
-            <dl className="facts">
-              <dt>token</dt><dd>JPlag {run.tool_version} นับช่วงที่ตรงกันติดต่อกันตั้งแต่ {run.min_tokens} หน่วย</dd>
-              <dt>โครงสร้าง</dt><dd>{run.structure_version ? `tree-sitter ${run.structure_version} นับกิ่งที่เหมือนกันตั้งแต่ ${run.min_nodes} โหนด` : 'ผลนี้ยังไม่มี วิเคราะห์ใหม่เพื่อเทียบ'}</dd>
-              <dt>โค้ดตั้งต้น</dt><dd>{run.has_base_code ? 'ตัดออกแล้ว' : 'ไม่มี'}</dd>
-            </dl>
-            <p className="form-text">token อ่านโปรแกรมเป็นลำดับของคำสั่ง แล้วหาช่วงที่เรียงเหมือนกัน ค่าเฉลี่ยเทียบกับโค้ดทั้งสองฝั่ง ค่าสูงสุดเทียบกับฝั่งที่สั้นกว่า</p>
-            <p className="form-text">โครงสร้างอ่านโปรแกรมเป็นต้นไม้ของคำสั่งที่ซ้อนกัน (AST) แล้วหากิ่งที่เหมือนกัน ค่าคือส่วนของโค้ดทั้งสองฝั่งที่อยู่ในกิ่งที่ตรงกัน</p>
-            <p className="form-text mb-0">ทั้งสองวิธีไม่สนใจชื่อตัวแปร ค่าคงที่ คอมเมนต์ และช่องว่าง และไม่นำมารวมเป็นคะแนนเดียว ตัวกรองขั้นต่ำนับคู่ที่ถึงเกณฑ์ในวิธีใดวิธีหนึ่ง</p>
-          </section>
         </div>
       </div>
     </>
@@ -175,6 +201,7 @@ function Pairs({ items }: { items: Pair[] }) {
         <thead>
           <tr>
             <th scope="col">คู่</th>
+            <th scope="col">ระดับ</th>
             <th scope="col">token</th>
             <th scope="col">โครงสร้าง</th>
             <th scope="col">การพิจารณา</th>
@@ -187,6 +214,7 @@ function Pairs({ items }: { items: Pair[] }) {
             return (
               <tr key={pair.id}>
                 <td data-label="คู่" className="pair"><div><Who member={pair.first} /></div><div><Who member={pair.second} /></div></td>
+                <td data-label="ระดับ"><LevelBadge level={pair.level} /></td>
                 <td data-label="token"><b>{similar(pair, 'average')}</b>{pair.maximum !== null && <small>สูงสุด {similar(pair, 'maximum')}</small>}{pair.is_partial && pair.average! >= 1 && <small>ตรวจได้ไม่ครบ</small>}{pair.is_identical && <small>ไฟล์เหมือนกัน</small>}</td>
                 <td data-label="โครงสร้าง"><b>{structure(pair)}</b>{pair.structure_partial && pair.structure! >= 1 && <small>ตรวจได้ไม่ครบ</small>}</td>
                 <td data-label="การพิจารณา"><Badge tone={tone} icon={icon}>{label}</Badge></td>
