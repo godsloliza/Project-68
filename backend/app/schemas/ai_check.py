@@ -7,13 +7,22 @@ from app.schemas.course import PersonOut, StudentOut
 
 AiPolicy = Literal["forbidden", "declare", "allowed"]
 AiLevel = Literal["high", "some", "low"]
-AiGroup = Literal["high", "some", "low", "unrated", "waiting"]
+AiGroup = Literal["high", "some", "low", "unrated", "waiting", "traces"]
 AiReview = Literal["new", "cleared", "talk"]
 
 
 class AiReviewIn(InputModel):
     review: AiReview
     note: Annotated[str, StringConstraints(max_length=2000, strip_whitespace=True)] = ""
+
+
+class StyleChange(BaseModel):
+    """ลักษณะการเขียนที่ต่างจากทุกงานก่อนหน้าของนักศึกษาคนเดียวกันอย่างชัดเจน"""
+
+    name: str
+    value: float
+    low: float
+    high: float
 
 
 class AiCheckOut(BaseModel):
@@ -29,6 +38,8 @@ class AiCheckOut(BaseModel):
     model_version: str
     reasons: list[dict[str, Any]]
     traces: list[dict[str, Any]]
+    earlier: int  # จำนวนงานก่อนหน้าที่ใช้เทียบ
+    changes: list[StyleChange]
     review: AiReview
     note: str
     reviewer: PersonOut | None
@@ -63,6 +74,7 @@ class AiCounts(BaseModel):
     low: int
     unrated: int  # ตรวจแล้วแต่ประเมินไม่ได้
     waiting: int
+    traces: int  # พบข้อความที่อาจหลงเหลือจากการคุยกับ AI นับซ้อนกับช่องอื่นได้
 
 
 class AiWork(AiCounts):

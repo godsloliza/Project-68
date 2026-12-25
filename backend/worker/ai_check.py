@@ -2,6 +2,7 @@
 
 ตัวประเมินเป็นสมการถ่วงน้ำหนัก เก็บเป็นตัวเลขใน ai_model.json ไม่มีการส่งโค้ดออกไปที่อื่น
 ภาษาหรือความยาวที่วัดแล้วยังไม่ดีพอ จะตอบว่าประเมินไม่ได้แทนการให้ตัวเลข
+รุ่นนี้ยังไม่มีภาษาใดผ่านเกณฑ์ จึงไม่มีไฟล์ ai_model.json ดู docs/ai-likelihood.md
 """
 import json
 import math
@@ -17,6 +18,7 @@ from worker.similarity import MAX_SOURCE_BYTES, Files, _sources
 
 SECONDS = 30.0
 MEMORY_MB = 512
+LEAST_TOKENS = 50  # สั้นกว่านี้สัดส่วนต่าง ๆ แกว่งเกินกว่าจะบอกลักษณะการเขียน
 MAX_BROKEN = 0.05  # ส่วนที่อ่านเป็นโค้ดไม่ได้มากกว่านี้ ลักษณะที่วัดได้เชื่อไม่ได้
 REASONS = 4
 MODEL = Path(__file__).with_name("ai_model.json")
@@ -48,7 +50,7 @@ def score(language: str, measured: dict[str, Any], used: dict[str, Any]) -> Esti
     known = used["languages"].get(language)
     features = measured["features"]
     found = Estimate("ok", used["version"], traces=measured["traces"], features=features)
-    if not measured["tokens"]:
+    if measured["tokens"] < LEAST_TOKENS:
         found.outcome, found.features = "short", None
     elif measured["broken"] > MAX_BROKEN:
         found.outcome, found.features = "unparsable", None

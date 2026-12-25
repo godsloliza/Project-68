@@ -163,7 +163,7 @@ def _similarity(item: SimilarityTotals) -> Table:
 
 
 def _ai(checks: list[AiCheckRow]) -> Table:
-    return Table("โอกาสที่ใช้ AI", [
+    return Table("การใช้ AI", [
         Column("รหัสนักศึกษา", 16), Column("ชื่อ", 30),
         Column("ผล (ค่าประมาณ ไม่ใช่หลักฐาน ไม่มีผลต่อคะแนน)", 46),
         Column("คล้ายโค้ดที่ AI เขียน (%)", 18, True), Column("ข้อความที่หลงเหลือ (แห่ง)", 18, True),

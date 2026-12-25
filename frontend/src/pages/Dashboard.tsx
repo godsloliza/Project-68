@@ -49,6 +49,11 @@ function Overview({ work, trend, scores, unit }: Pick<Data, 'work' | 'trend' | '
 
 const average = (work: Data['work']) => (work.average_percent === null ? 'ยังไม่มี' : `${Math.round(work.average_percent)}%`)
 
+/** ไม่มีภาษาที่วัดผ่านเกณฑ์ก็ไม่มีระดับ จึงนับสิ่งที่เปิดดูในโค้ดได้แทน */
+const aiTile = (ai: Data['ai']): Tile => ai && rated(ai)
+  ? { label: 'โค้ดที่คล้าย AI เขียนมาก', value: ai.high, unit: 'รายการ', note: 'ค่าประมาณ ไม่ใช่หลักฐาน', icon: 'bi-robot', to: '/ai-checks?level=high' }
+  : { label: 'พบข้อความจากการคุยกับ AI', value: ai?.unrated ? ai.traces : ai?.waiting ? 'รอตรวจ' : 'ยังไม่ได้ตรวจ', unit: 'รายการ', note: 'ในโค้ด ไม่ใช่หลักฐาน', icon: 'bi-robot', to: ai?.unrated ? '/ai-checks?level=traces' : '/ai-checks' }
+
 /** การ์ดที่อาจารย์และผู้ดูแลระบบเห็นเหมือนกัน ทุกใบเปิดรายการที่มีจำนวนเท่ากัน */
 const classTiles = (work: Data['work'], similarity: Data['similarity'], ai: Data['ai']): Tile[] => [
   { label: 'นักศึกษาที่ส่งงานแล้ว', value: work.submitters, unit: 'คน', note: 'ส่งอย่างน้อย 1 งาน', icon: 'bi-send-check', to: '/students?sent=true' },
@@ -56,7 +61,7 @@ const classTiles = (work: Data['work'], similarity: Data['similarity'], ai: Data
   { label: 'ผ่านทุกชุดทดสอบ', value: work.passed, unit: 'รายการ', note: `จากที่ส่งแล้ว ${work.submitted.toLocaleString('th-TH')} รายการ`, icon: 'bi-check-circle', to: '/submissions?state=passed' },
   { label: 'ยังไม่ผ่านทุกชุด', value: work.failed, unit: 'รายการ', note: `จากที่ส่งแล้ว ${work.submitted.toLocaleString('th-TH')} รายการ`, icon: 'bi-x-circle', to: '/submissions?state=failed' },
   { label: 'คู่ที่โค้ดคล้ายกัน', value: similarity?.runs ? similarity.notable : 'ยังไม่วิเคราะห์', unit: 'คู่', note: similarity?.runs ? 'ควรเปิดดู จากผลวิเคราะห์ล่าสุด' : undefined, icon: 'bi-files', to: '/similarity' },
-  { label: 'โค้ดที่คล้าย AI เขียนมาก', value: ai && rated(ai) ? ai.high : ai?.waiting ? 'รอประเมิน' : 'ยังไม่มีผล', unit: 'รายการ', note: 'ค่าประมาณ ไม่ใช่หลักฐาน', icon: 'bi-robot', to: ai && rated(ai) ? '/ai-checks?level=high' : '/ai-checks' },
+  aiTile(ai),
 ]
 const WAITING = (stats: Data['stats']): Tile => ({ label: 'รอตรวจ', value: stats.waiting ?? 0, unit: 'รายการ', icon: 'bi-hourglass', to: '/submissions?state=waiting' })
 const BROKEN = (stats: Data['stats']): Tile => ({ label: 'ระบบตรวจไม่สำเร็จ', value: stats.failed ?? 0, unit: 'รายการ', icon: 'bi-tools', to: '/submissions?state=error', alert: true })

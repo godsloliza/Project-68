@@ -1,4 +1,4 @@
-import type { AiSummary } from '../ai'
+import { rated, type AiCounts, type AiSummary } from '../ai'
 import { AI_TITLE, AiList, AiNote } from '../components/AiCheck'
 import { PageHeader } from '../components/PageHeader'
 import { ErrorState, Loading } from '../components/States'
@@ -14,7 +14,7 @@ export function AiChecks() {
   const all = data?.assignments ?? []
   const works = all.filter((item) => !course || String(item.course_id) === course)
   const chosen = works.filter((item) => !assignment || String(item.assignment_id) === assignment)
-  const sum = (name: 'submitted' | 'high' | 'some' | 'low' | 'unrated' | 'waiting') => chosen.reduce((total, item) => total + item[name], 0)
+  const sum = (name: keyof AiCounts) => chosen.reduce((total, item) => total + item[name], 0)
   const query = new URLSearchParams()
   if (course) query.set('course_id', course)
   if (assignment) query.set('assignment_id', assignment)
@@ -24,7 +24,7 @@ export function AiChecks() {
       <PageHeader title={AI_TITLE} description="รวมจากทุกงาน นับการส่งครั้งล่าสุดของแต่ละคนในแต่ละงาน" crumbs={[{ to: '/assignments', label: 'งาน' }]} />
       {error ? <ErrorState message={error} status={status} onRetry={retry} /> : !data ? <Loading lines={8} /> : (
         <>
-          <AiNote />
+          <AiNote numbers={rated(data) > 0} />
           <div className="filter">
             <select className="form-select" aria-label="รายวิชา" value={course} onChange={(event) => set({ course: event.target.value, assignment: '' })}>
               <option value="">ทุกวิชา</option>
@@ -35,7 +35,7 @@ export function AiChecks() {
               {works.map((item) => <option key={item.assignment_id} value={item.assignment_id}>{item.title}</option>)}
             </select>
           </div>
-          <AiList counts={{ assignments: chosen, submitted: sum('submitted'), high: sum('high'), some: sum('some'), low: sum('low'), unrated: sum('unrated'), waiting: sum('waiting') }} query={query.toString()} />
+          <AiList counts={{ assignments: chosen, submitted: sum('submitted'), high: sum('high'), some: sum('some'), low: sum('low'), unrated: sum('unrated'), waiting: sum('waiting'), traces: sum('traces') }} query={query.toString()} />
         </>
       )}
     </>

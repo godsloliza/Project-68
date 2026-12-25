@@ -57,12 +57,12 @@ def test_students_never_see_the_result(world):
 
 
 def test_the_number_on_the_card_is_the_length_of_its_list(world):
-    done(), done(percent=12, level="low")
+    done(traces=[{"file": 1, "line": 1, "text": "x"}]), done(percent=12, level="low")
     for client, total in ((world.admin, 2), (world.owner, 1), (world.other, 1),
                           (world.outsider, 0)):
         counts = client.get("/api/ai-checks/summary").json()
         assert counts["submitted"] == total
-        for level in ("high", "some", "low", "unrated", "waiting"):
+        for level in ("high", "some", "low", "unrated", "waiting", "traces"):
             listed = client.get("/api/ai-checks", params={"level": level}).json()
             assert counts[level] == listed["total"] == len(listed["items"]), level
     seen = world.owner.get("/api/ai-checks").json()["items"]
@@ -141,12 +141,30 @@ def test_overview_and_report_use_the_same_results(world, db):
     def table(email):
         user = db.scalar(select(User).where(User.email == email))
         item = ReportExport(user=user, assignment_id=world.work, section_id=None, format="xlsx")
-        return next(t for t in reports.gather(db, item).tables if t.title == "โอกาสที่ใช้ AI").rows
+        return next(t for t in reports.gather(db, item).tables if t.title == "การใช้ AI").rows
 
     mine, = table("owner@example.com")
     assert mine[2:4] == ["คล้ายมาก", 92]
     theirs, = table("other@example.com")
     assert theirs[2:4] == ["ข้อมูลไม่พอที่จะประเมิน", None]
+
+
+def test_a_change_of_style_is_shown_against_enough_earlier_work_only(world, db):
+    done(features=None), done(features=None)
+    works = [world.assignment() for _ in range(4)]
+    habits = {"tab_indent": 0.0, "operator_space": 0.1, "name_snake": 0.5}
+    numbers = []
+    for at, work in enumerate(works):
+        numbers.append(send(world.sa, work).json()["id"])
+        finish()
+        done(features=habits if at < 3 else habits | {"operator_space": 0.95, "name_snake": 0.9})
+    third, last = (world.owner.get(f"/api/submissions/{number}/ai-check").json()
+                   for number in numbers[2:])
+    assert (third["earlier"], third["changes"]) == (2, [])
+    # ต่างไม่ถึงเกณฑ์ไม่ขึ้น
+    assert last["earlier"] == 3
+    assert last["changes"] == [
+        {"name": "operator_space", "value": 0.95, "low": 0.1, "high": 0.1}]
 
 
 # ---------- การคำนวณ ----------
@@ -162,6 +180,7 @@ def test_score_explains_itself_and_refuses_when_unsure():
     assert found.reasons[0] == {"name": "line_mean", "value": 40.0, "usual": 18, "toward": "ai"}
     for language, change, outcome in (
             ("java", {}, "language"), ("python", {"tokens": 9}, "short"),
+            ("java", {"tokens": 49}, "short"),
             ("python", {"tokens": 0}, "short"), ("python", {"broken": 0.3}, "unparsable")):
         refused = ai_check.score(language, measured(**change), FAKE)
         assert (refused.outcome, refused.percent, refused.level) == (outcome, None, None)

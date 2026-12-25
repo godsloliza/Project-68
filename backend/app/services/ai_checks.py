@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import AiCheck, Assignment, Course, Submission, User
-from app.schemas.ai_check import AiCheckRow, AiReviewIn, AiSummary, AiWork
+from app.schemas.ai_check import AiCheckRow, AiReviewIn, AiSummary, AiWork, StyleChange
 from app.schemas.common import PageParams
 from app.schemas.course import StudentOut
 from app.services import audit, submissions
@@ -22,7 +22,13 @@ GROUPS: dict[str, ColumnElement[bool]] = {
        for level in ("high", "some", "low")},
     "unrated": and_(AiCheck.status == "done", AiCheck.level.is_(None)),
     "waiting": AiCheck.status.in_(ACTIVE),
+    "traces": and_(AiCheck.status == "done", func.jsonb_array_length(AiCheck.traces) > 0),
 }
+# นิสัยการเขียนที่ไม่ขึ้นกับโจทย์มากนัก ทุกค่าเป็นสัดส่วน 0 ถึง 1
+HABITS = ("tab_indent", "indent_four", "lone_brace", "operator_space", "comma_space",
+          "name_snake", "name_camel", "name_single")
+LEAST_EARLIER, MOST_EARLIER = 3, 5
+FAR = 0.6  # ต้องห่างจากทุกงานก่อนหน้าเท่านี้ ผลการลองอยู่ใน docs/ai-likelihood.md
 
 
 def _seen(user: User) -> tuple[ColumnElement[bool], ...]:
@@ -36,9 +42,39 @@ def get(db: Session, user: User, submission_id: int) -> AiCheck | None:
     if user.role == "student":
         raise Forbidden
     submissions.get(db, user, submission_id)
-    return db.scalar(select(AiCheck).where(AiCheck.submission_id == submission_id)
+    item = db.scalar(select(AiCheck).where(AiCheck.submission_id == submission_id)
                      .options(joinedload(AiCheck.reviewer))
                      .execution_options(populate_existing=True))
+    if item:
+        item.earlier, item.changes = _style_changes(db, user, item)
+    return item
+
+
+def _style_changes(db: Session, user: User, item: AiCheck) -> tuple[int, list[StyleChange]]:
+    """เทียบกับงานอื่นที่ส่งไว้ก่อน ภาษาเดียวกัน และผู้สอนคนนี้มีสิทธิ์เห็นเท่านั้น"""
+    if item.status != "done" or not item.features:
+        return 0, []
+    sent = item.submission
+    earlier = db.scalars(
+        select(AiCheck.features).join(Submission, Submission.id == AiCheck.submission_id)
+        .where(*_seen(user), Submission.user_id == sent.user_id,
+               Submission.language == sent.language,
+               Submission.assignment_id != sent.assignment_id,
+               Submission.submitted_at < sent.submitted_at,
+               AiCheck.status == "done", AiCheck.features.is_not(None))
+        .order_by(Submission.submitted_at.desc()).limit(MOST_EARLIER)).all()
+    if len(earlier) < LEAST_EARLIER:
+        return len(earlier), []
+    found = []
+    for name in HABITS:
+        now = item.features.get(name)
+        before = [features[name] for features in earlier if name in features]
+        if now is None or len(before) < LEAST_EARLIER:
+            continue
+        low, high = min(before), max(before)
+        if now >= high + FAR or now <= low - FAR:
+            found.append(StyleChange(name=name, value=now, low=low, high=high))
+    return len(earlier), found
 
 
 def request(db: Session, user: User, submission_id: int) -> AiCheck:

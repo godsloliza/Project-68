@@ -121,21 +121,21 @@ function View({ student, sections, totals, work, analysed, similar }: StudentRep
             <p className="form-text mb-0">{analysed ? `จากการวิเคราะห์ล่าสุด ${analysed} งาน จากที่ส่งแล้ว ${totals.submitted} งาน` : 'เริ่มวิเคราะห์ได้ในแท็บความคล้ายของโค้ดของแต่ละงาน'}</p>
           </section>
           <section className="panel">
-            <h2>{AI_TITLE} <small>(ค่าประมาณ)</small></h2>
+            <h2>{AI_TITLE}</h2>
             <PagedList<AiRow> path={`/ai-checks?user_id=${student.id}`} pending={aiWaiting} empty={<p>งานของนักศึกษาคนนี้ยังไม่ได้ประเมิน</p>}>
               {(items) => (
                 <ul className="clusters mb-3">
                   {items.map((item) => (
                     <li key={item.submission_id}>
                       <Link to={`/submissions/${item.submission_id}`}>{item.assignment_title}</Link>
-                      <span>{LANGUAGES[item.language].name} {item.level ? percent(item.percent) : aiWaiting(item) ? 'รอประเมิน' : unrated(item.outcome)}{item.review !== 'new' && ` ${AI_REVIEWS[item.review]}`}</span>
+                      <span>{LANGUAGES[item.language].name} {item.level ? percent(item.percent) : aiWaiting(item) ? 'รอประเมิน' : unrated(item.outcome)}{item.traces > 0 && ` พบข้อความจากการคุยกับ AI ${item.traces} แห่ง`}{item.review !== 'new' && ` ${AI_REVIEWS[item.review]}`}</span>
                       {item.level && <AiBadge level={item.level} policy={item.policy} />}
                     </li>
                   ))}
                 </ul>
               )}
             </PagedList>
-            <p className="form-text mb-0">บอกว่าโค้ดคล้ายที่ AI เขียนแค่ไหน ไม่ใช่หลักฐาน และไม่มีผลต่อคะแนน</p>
+            <p className="form-text mb-0">ใช้ประกอบการพูดคุย ไม่ใช่หลักฐาน และไม่มีผลต่อคะแนน</p>
           </section>
         </div>
       </div>

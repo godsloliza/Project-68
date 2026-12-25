@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from '../alerts'
-import { AI_GROUPS, AI_LEVELS, AI_POLICIES, AI_REVIEWS, aiWaiting, explain, rated, unrated, type AiCheck, type AiGroup, type AiLevel, type AiPolicy, type AiReview, type AiRow, type AiSummary } from '../ai'
+import { describeChange, AI_GROUPS, AI_LEVELS, AI_POLICIES, AI_REVIEWS, aiWaiting, explain, rated, unrated, type AiCheck, type AiGroup, type AiLevel, type AiPolicy, type AiReview, type AiRow, type AiSummary } from '../ai'
 import { api, errorText, type Assignment } from '../api'
 import { courseTitle } from '../course'
 import { LANGUAGES } from '../languages'
@@ -17,10 +17,12 @@ import { FormDialog } from './FormDialog'
 import { PagedList } from './PagedList'
 import { EmptyState, ErrorState, Loading } from './States'
 
-export const AI_TITLE = 'โอกาสที่ใช้ AI'
+export const AI_TITLE = 'การใช้ AI'
 
-/** ต้องอยู่ทุกที่ที่แสดงตัวเลข */
-export const AiNote = () => (
+/** มีตัวเลขเมื่อมีภาษาที่วัดแล้วแม่นพอเท่านั้น ไม่เช่นนั้นบอกเหตุผลที่ไม่มี */
+export const AiNote = ({ numbers }: { numbers: boolean }) => !numbers ? (
+  <div className="note mb-4"><p><b>ระบบไม่แสดงเปอร์เซ็นต์ เพราะวัดแล้วยังไม่แม่นพอ</b> เมื่อลองกับโค้ดจากแหล่งอื่น โค้ดที่คนเขียน 100 ชิ้นถูกชี้ผิดว่าเป็น AI ประมาณ 63 ถึง 70 ชิ้น หน้านี้จึงแสดงเฉพาะสิ่งที่เปิดดูในโค้ดได้ ใช้ประกอบการพูดคุย ไม่ใช่หลักฐาน ไม่มีผลต่อคะแนน และนักศึกษาไม่เห็น</p></div>
+) : (
   <div className="note mb-4"><p><b>เป็นค่าประมาณ ไม่ใช่หลักฐาน</b> บอกว่าโค้ดคล้ายที่ AI เขียนแค่ไหน ไม่ได้บอกว่า AI เขียนกี่ส่วน โค้ดที่คนเขียนอย่างเรียบร้อยก็อาจได้ค่าสูง ผลนี้ไม่มีผลต่อคะแนน และนักศึกษาไม่เห็น</p></div>
 )
 
@@ -68,12 +70,12 @@ export function AiPanel({ submissionId, assignmentId }: { submissionId: number; 
   const waiting = !!data && aiWaiting(data)
   return (
     <section className="panel ai-panel" data-aos="fade-up">
-      <h2>{AI_TITLE} <small>(ค่าประมาณ)</small></h2>
+      <h2>{AI_TITLE}{data?.level && <small> (ค่าประมาณ)</small>}</h2>
       {policy && <p>{AI_POLICIES[policy].teacher}</p>}
       {data === null ? <p>ยังไม่ได้ประเมินการส่งนี้</p>
         : waiting ? <p role="status">กำลังรอประเมิน ผลจะขึ้นเอง</p>
         : data.status === 'failed' ? <p>ประเมินไม่สำเร็จ ลองประเมินใหม่ได้</p>
-        : data.level === null ? <p><b>{unrated(data.outcome)}</b> จึงไม่แสดงตัวเลข</p>
+        : data.level === null ? <p><b>{unrated(data.outcome)}</b> เป็นเปอร์เซ็นต์ ดูเฉพาะสิ่งที่พบในโค้ดด้านล่าง</p>
         : (
           <>
             <p className="score"><b>{Math.round(data.percent!)}%</b> <AiBadge level={data.level} policy={policy} /></p>
@@ -84,11 +86,19 @@ export function AiPanel({ submissionId, assignmentId }: { submissionId: number; 
             </ul>
           </>
         )}
+      {data?.status === 'done' && data.traces.length === 0 && <p>ไม่พบข้อความที่หลงเหลือจากการคุยกับ AI</p>}
       {data && !waiting && data.traces.length > 0 && (
         <>
           <h3>ข้อความที่อาจหลงเหลือจากการคุยกับ AI</h3>
           <ul className="ai-reasons">{data.traces.map((item) => <li key={`${item.file}/${item.line}`}>ไฟล์ที่ {item.file} บรรทัด {item.line} <code>{item.text}</code></li>)}</ul>
           <p className="form-text">พบข้อความเท่านั้น นักศึกษาอาจเขียนถึงเรื่องนี้เอง ให้เปิดดูในโค้ด</p>
+        </>
+      )}
+      {data?.status === 'done' && data.changes.length > 0 && (
+        <>
+          <h3>เขียนต่างจากงานก่อนหน้า</h3>
+          <ul className="ai-reasons">{data.changes.map((item) => <li key={item.name}>{describeChange(item)}</li>)}</ul>
+          <p className="form-text">เทียบกับ {data.earlier} งานก่อนหน้าของนักศึกษาคนนี้ อาจเกิดจากเปลี่ยนโปรแกรมที่ใช้เขียนหรือฝึกจนเขียนดีขึ้น</p>
         </>
       )}
       {data && data.review !== 'new' && (
@@ -121,19 +131,17 @@ export function AiPanel({ submissionId, assignmentId }: { submissionId: number; 
 export function AiList({ counts, query, one }: { counts: AiSummary; query: string; one?: boolean }) {
   const { get, set } = useFilters()
   const level = get('level')
-  const all = counts.high + counts.some + counts.low + counts.unrated + counts.waiting
+  // ไม่เสนอระดับที่ไม่มีทางมีรายการ
+  const groups = (Object.keys(AI_GROUPS) as AiGroup[]).filter((name) => rated(counts) > 0 || !(name in AI_LEVELS))
   const path = `/ai-checks?${query}${level ? `${query && '&'}level=${level}` : ''}`
   return (
     <>
       <div className="filter">
         <select className="form-select" aria-label="ระดับ" value={level} onChange={(event) => set({ level: event.target.value })}>
           <option value="">ทุกผล</option>
-          {(Object.keys(AI_GROUPS) as AiGroup[]).map((name) => <option key={name} value={name}>{AI_GROUPS[name]} ({counts[name]} รายการ)</option>)}
+          {groups.map((name) => <option key={name} value={name}>{AI_GROUPS[name]} ({counts[name]} รายการ)</option>)}
         </select>
       </div>
-      {all > 0 && rated(counts) === 0 && counts.waiting === 0 && (
-        <div className="note mb-4"><p><b>ยังไม่มีตัวเลขให้ดู</b> ระบบแสดงตัวเลขเฉพาะภาษาและความยาวที่วัดความแม่นยำแล้วว่าดีพอ รายการนี้จึงแสดงเหตุผลที่ประเมินไม่ได้แทน</p></div>
-      )}
       <PagedList<AiRow> key={path} path={path} unit="รายการ" pending={aiWaiting} empty={level
         ? <EmptyState art="search" title="ไม่มีรายการที่ตรงกับตัวกรองนี้" action={<button type="button" className="btn btn-quiet" onClick={() => set({ level: '' })}>ล้างตัวกรอง</button>} />
         : <EmptyState art="done" title="ยังไม่มีการส่งที่ประเมินแล้ว">งานที่ส่งใหม่จะประเมินเองหลังตรวจเสร็จ งานที่ส่งไว้ก่อนให้เปิดแท็บ {AI_TITLE} ของงาน แล้วกดประเมินทุกคน</EmptyState>}>
@@ -187,7 +195,7 @@ export function AiTab({ assignment }: { assignment: Assignment }) {
 
   return (
     <>
-      <AiNote />
+      <AiNote numbers={rated(data) > 0} />
       {waiting && <JudgeOffline />}
       <section className="panel" data-aos="fade-up">
         <h2>{AI_TITLE} ในงานนี้</h2>

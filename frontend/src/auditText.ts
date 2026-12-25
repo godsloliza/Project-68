@@ -50,7 +50,7 @@ export const ACTIONS: Record<string, string> = {
   similarity_started: 'เริ่มวิเคราะห์ความคล้าย',
   similarity_reviewed: 'พิจารณาคู่ที่คล้ายกัน',
   base_code_updated: 'เปลี่ยนโค้ดตั้งต้น',
-  ai_check_started: 'สั่งประเมินโอกาสที่ใช้ AI',
+  ai_check_started: 'สั่งตรวจการใช้ AI',
   ai_check_reviewed: 'พิจารณาเรื่องการใช้ AI',
   report_exported: 'สร้างไฟล์รายงาน',
   setting_changed: 'เปลี่ยนการตั้งค่าระบบ',
