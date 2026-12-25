@@ -40,6 +40,14 @@ SHORT_TOKENS = 30
 MIN_NODES = 7
 SHORT_NODES = 60
 
+# ---------- ระดับของคู่ ไม่ใช่คำตัดสินว่าลอก ----------
+# ค่าเลือกจากโจทย์ชุดเลือกของ evaluation/ เท่านั้น เหตุผลอยู่ใน docs/similarity-accuracy.md
+LEVELS_VERSION = 1
+CHECK_STATEMENTS, CHECK_STRUCTURE, CHECK_TOKEN = 65, 50, 50
+SOME_STATEMENTS, SOME_STRUCTURE, SOME_TOKEN = 40, 35, 35
+FEW_STATEMENTS = 5  # คำสั่งที่เหมือนกันน้อยกว่านี้ไม่พอบอกอะไร
+ALMOST_ALL = 90  # เหมือนกันแทบทั้งหมด แม้หลายคนในห้องจะเขียนคล้ายกันด้วย
+
 # JPlag ไม่ออกรายงานถ้าเหลืองานที่อ่านได้ไม่ถึงสองงาน จึงใส่โปรแกรมของเราไปด้วยสองชุดเสมอ
 _LINES = "a = 1;" * 12
 FILLERS = {
@@ -85,6 +93,11 @@ class Pair:
     short: bool = False
     partial: bool = False
     matches: list[Match] = field(default_factory=list)
+    # โครงสร้างที่ตรงกันเมื่อไม่นับส่วนที่คนส่วนใหญ่ในห้องเขียนเหมือนกัน
+    adjusted: float | None = None
+    signals: dict | None = None  # ข้อมูลประกอบจาก sandbox/ast/signals.py และเหตุผลของระดับ
+    level: str | None = None
+    statement_matches: list[Match] = field(default_factory=list)
 
 
 @dataclass
@@ -138,6 +151,8 @@ def analyse(
     for tree in trees.pairs:
         pair = pairs.setdefault((tree.first, tree.second), tree)
         pair.structure, pair.matches = tree.structure, pair.matches or tree.matches
+        pair.adjusted, pair.signals = tree.adjusted, tree.signals
+        pair.statement_matches = tree.statement_matches
         pair.structure_partial = any(
             trees.members[key][0] == "partial" for key in (pair.first, pair.second))
 
@@ -151,6 +166,11 @@ def analyse(
     for pair in pairs.values():
         pair.partial = any(members[key][0] == "partial" for key in (pair.first, pair.second))
         pair.short = is_short(pair.first) or is_short(pair.second)
+        pair.level = level(pair)
+        # โค้ดที่ดัดแปลงมากเหลือช่วงยาวที่ JPlag เห็นน้อย จึงแสดงคำสั่งที่เหมือนกันแทน
+        if (pair.average or 0) < CHECK_TOKEN and pair.signals and pair.statement_matches:
+            pair.matches = pair.statement_matches
+            pair.signals["shown"] = "statements"
     ranked = sorted(pairs.values(), key=lambda pair: (
         not pair.identical, pair.short, -max(pair.average or 0, pair.structure or 0),
         -(pair.maximum or 0), pair.first, pair.second))
@@ -161,6 +181,29 @@ def analyse(
             clusters.append({"average": average, "members": sorted(keys)})
     return Outcome(report.version, members, ranked[:MAX_PAIRS], clusters,
                    trees.version, trees.members)
+
+
+def level(pair: Pair) -> str:
+    """check ควรตรวจสอบ, some พบบางส่วน, basic น่าจะเป็นพื้นฐานร่วมกัน, none ไม่พบที่น่าสังเกต"""
+    token, structure = float(pair.average or 0), float(pair.structure or 0)
+    found = pair.signals or {}
+    statements = found.get("statements", 0) if found.get("shared", 0) >= FEW_STATEMENTS else 0
+    adjusted = structure if pair.adjusted is None else pair.adjusted
+    highest = max(token, structure, found.get("statements_all", 0))
+    if pair.short:
+        return "some" if pair.identical else "basic" if highest >= SOME_STRUCTURE else "none"
+    if pair.identical or min(token, structure) >= ALMOST_ALL:
+        return "check"
+    # ส่วนที่ตรงกันเป็นของที่ทั้งห้องเขียนเหมือนกัน token จึงใช้ยืนยันได้เมื่อวิธีอื่นยังเห็นด้วย
+    own = pair.adjusted is None or max(adjusted, statements) >= SOME_STRUCTURE
+    if statements >= CHECK_STATEMENTS or adjusted >= CHECK_STRUCTURE or (
+            token >= CHECK_TOKEN and own):
+        return "check"
+    if statements >= SOME_STATEMENTS or adjusted >= SOME_STRUCTURE or token >= SOME_TOKEN and own:
+        return "check" if found.get("comments") else "some"
+    if len(found.get("comments", ())) > 1:
+        return "some"
+    return "basic" if highest >= CHECK_STRUCTURE else "none"
 
 
 def _sources(language: str, files: Files) -> Files:
@@ -339,18 +382,30 @@ def _structure(
     data = json.loads(ran.stdout)
     names = {key: list(files) for key, files in programs.items()}
     pairs = []
-    for one, two, percent, lines in data["pairs"]:
+    for one, two, percent, lines, adjusted, found in data["pairs"]:
         first, second = folders[one], folders[two]
         swapped = first > second
-        matches = []
-        for file_1, start_1, end_1, file_2, start_2, end_2, nodes in lines:
-            sides = [(names[first][file_1 - 1], (start_1, end_1)),
-                     (names[second][file_2 - 1], (start_2, end_2))]
+
+        def places(rows: list[list[int]], first=first, second=second,
+                   swapped=swapped) -> list[Match]:
+            matches = []
+            for file_1, start_1, end_1, file_2, start_2, end_2, nodes in rows:
+                sides = [(names[first][file_1 - 1], (start_1, end_1)),
+                         (names[second][file_2 - 1], (start_2, end_2))]
+                if swapped:
+                    sides.reverse()
+                matches.append(Match(*sides[0], *sides[1], tokens=nodes))
+            return matches
+
+        statements: list[Match] = []
+        if found:
+            statements = places(found.pop("places"))
             if swapped:
-                sides.reverse()
-            matches.append(Match(*sides[0], *sides[1], tokens=nodes))
-        pairs.append(Pair(min(first, second), max(first, second), matches=matches,
-                          structure=Decimal(str(percent))))
+                found["functions"] = [[row[2], row[3], row[0], row[1], row[4]]
+                                      for row in found["functions"]]
+        pairs.append(Pair(min(first, second), max(first, second), matches=places(lines),
+                          structure=Decimal(str(percent)), adjusted=adjusted, signals=found,
+                          statement_matches=statements))
     return _Trees(data["version"], {folders[name]: (state, nodes) for name, (state, nodes)
                                     in data["members"].items()}, pairs)
 

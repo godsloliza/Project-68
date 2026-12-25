@@ -10,6 +10,7 @@ import json
 import statistics
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from itertools import combinations
 from pathlib import Path
 
@@ -18,7 +19,7 @@ sys.path[:0] = [str(ROOT), str(ROOT.parent / "backend")]
 
 from programs import EXTENSIONS, FILE_NAMES, KINDS, PROBLEMS, everything  # noqa: E402
 
-from worker.similarity import analyse  # noqa: E402
+from worker.similarity import _structure, analyse, level  # noqa: E402
 
 RESULTS = ROOT / "results.json"
 TABLES = ROOT / "tables.md"
@@ -54,7 +55,32 @@ def measure(problem: str, language: str) -> list[dict]:
             "states": [outcome.members[one][0], outcome.members[two][0]],
             "tokens": [outcome.members[one][1], outcome.members[two][1]],
         })
+    _levels(rows, programs, language)
     return rows
+
+
+def _levels(rows: list[dict], programs: dict[str, str], language: str) -> None:
+    """ระดับของแต่ละคู่ในห้องสมมติ 5 คน: ต้นฉบับ ฉบับดัดแปลงหนึ่งแบบ และอีก 3 คนที่เขียนเอง
+
+    ทุกฉบับดัดแปลงอยู่ห้องเดียวกันไม่ได้ เพราะของที่ลอกกันทั้งห้องจะกลายเป็นสิ่งที่คนส่วนใหญ่เขียน
+    """
+    beginners = [name for name in programs if name in "efgh"]
+    for kind in KINDS:
+        names = ["a", kind, "b", "c", "d", *beginners]
+        trees = _structure(language, {
+            number: {FILE_NAMES[language]: programs[name].encode()}
+            for number, name in enumerate(names)}, {}, set(), ("online-judge.evaluation=1",),
+            lambda: False)
+        found = {(names[pair.first], names[pair.second]): pair for pair in trees.pairs}
+        for row in rows:
+            pair = found.get((row["first"], row["second"]))
+            if pair is None or "level" in row:
+                continue
+            pair.average = Decimal(str(row["token"]))
+            row["statements"] = (pair.signals or {}).get("statements", 0.0)
+            row["shared"] = (pair.signals or {}).get("shared", 0)
+            row["adjusted"] = pair.adjusted
+            row["level"] = level(pair)
 
 
 def score(row: dict, method: str) -> float:
@@ -76,6 +102,31 @@ def rates(rows: list[dict], method: str, limit: int) -> dict:
 def choose(rows: list[dict], method: str) -> int:
     train = [row for row in rows if row["problem"] in TRAIN]
     return max(range(5, 100, 5), key=lambda limit: (rates(train, method, limit)["f1"], limit))
+
+
+def by_level(rows: list[dict]) -> list[str]:
+    """ระดับที่แอปแสดง ค่าที่ใช้แบ่งเลือกจากชุดเลือก จึงแยกผลของชุดวัดไว้ต่างหาก"""
+    names = {"check": "ควรตรวจสอบ", "some": "พบบางส่วน", "basic": "พื้นฐานร่วม", "none": "ไม่พบ"}
+    out = ["## ระดับที่แอปแสดง ในห้องสมมติ 5 คน\n"]
+    groups = [("เขียนแยกกัน", "independent"), *((title, kind) for kind, (title, _) in KINDS.items()),
+              ("แบบผู้เริ่มเรียน", "beginner")]
+    for title, wanted in (("ชุดเลือก", TRAIN), ("ชุดวัด", TEST)):
+        lines = []
+        for name, kind in groups:
+            chosen = [row["level"] for row in rows
+                      if row["kind"] == kind and row["problem"] in wanted]
+            if chosen:
+                lines.append([name, str(len(chosen)), *(str(chosen.count(key)) for key in names)])
+        out += [f"### {title}\n", table(["คู่", "จำนวน", *names.values()], lines)]
+    lines = []
+    for language in NAMES:
+        chosen = [row["level"] for row in rows if row["language"] == language
+                  and row["kind"] == "heavy" and row["problem"] in TEST]
+        lines.append([NAMES[language], str(len(chosen)),
+                      *(str(chosen.count(key)) for key in names)])
+    out += ["### ผสมทุกแบบ แยกตามภาษา (ชุดวัด)\n",
+            table(["ภาษา", "จำนวน", *names.values()], lines)]
+    return out
 
 
 def table(head: list[str], rows: list[list[str]]) -> str:
@@ -193,6 +244,7 @@ def tables(rows: list[dict]) -> str:
     out.append(table(["โจทย์และแบบ", "ภาษา", "token", "AST"], [
         [f"{row['problem']} {KINDS[row['kind']][0]}", NAMES[row["language"]],
          f"{row['token']:.0f}", f"{row['structure']:.0f}"] for row in missed]))
+    out += by_level(rows)
     return "\n".join(out)
 
 

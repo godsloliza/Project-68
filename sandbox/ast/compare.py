@@ -8,6 +8,7 @@
 import json
 import sys
 import time
+from collections import Counter
 from importlib import import_module
 from importlib.metadata import version
 from itertools import combinations
@@ -18,6 +19,8 @@ from tree_sitter import Language, Parser
 GRAMMARS = {"python": "python", "c": "c", "cpp": "cpp", "java": "java", "csharp": "c_sharp"}
 SECONDS = 90  # เวลารวมของการเทียบทุกคู่
 MAX_MATCHES = 60  # ช่วงบรรทัดต่อคู่
+EXPLAINED = 600  # คู่ที่คล้ายที่สุดเท่านี้มีข้อมูลประกอบ คู่ที่เหลือต่ำเกินกว่าจะต้องอธิบาย
+LOW = 20.0  # ต่ำกว่านี้ทั้งสองค่าไม่ต้องอธิบาย
 
 # ทุกโปรแกรมมีเหมือนกัน จึงไม่บอกอะไร
 SKIP = {"comment", "line_comment", "block_comment", "import_statement", "import_from_statement",
@@ -170,25 +173,60 @@ def spans(first: Program, second: Program, found: list[tuple[int, int, int]]) ->
     return result
 
 
+def common_nodes(programs: dict[str, Program]) -> dict[str, bytearray]:
+    """โหนดที่อยู่ในกิ่งซึ่งคนอื่นอย่างน้อยครึ่งห้อง (และไม่น้อยกว่า 3 คน) ก็เขียน"""
+    seen = Counter(shape for item in programs.values() for shape in item.branches)
+    need = max(3, (len(programs) - 1) / 2)
+    marks = {}
+    for name, item in programs.items():
+        marks[name] = mark = bytearray(item.size)
+        for shape, starts in item.branches.items():
+            if seen[shape] - 1 >= need:
+                size = item.sizes[shape]
+                for start in starts:
+                    mark[start:start + size] = b"\1" * size
+    return marks
+
+
+def without_common(
+    first: Program, second: Program, found: list[tuple[int, int, int]], marks: list[bytearray]
+) -> float:
+    """ร้อยละของโครงสร้างที่ตรงกัน เมื่อไม่นับส่วนที่คนส่วนใหญ่เขียนเหมือนกัน"""
+    total = first.size + second.size - sum(marks[0]) - sum(marks[1])
+    same = sum(2 * size - sum(marks[0][one:one + size]) - sum(marks[1][two:two + size])
+               for one, two, size in found)
+    return round(100 * same / total, 2) if total else 0.0
+
+
 def main() -> None:
+    import signals  # ไฟล์นั้นใช้ตารางชนิดโหนดของไฟล์นี้
+
     language, least, detailed = sys.argv[1], int(sys.argv[2]), set(sys.argv[3:])
     deadline = time.monotonic() + SECONDS
     grammar = import_module(f"tree_sitter_{GRAMMARS[language]}")
     parser, shapes = Parser(Language(grammar.language())), Shapes()
     work = Path("/work")
     given: set[int] = set()
+    given_facts = None
     if (work / "base").is_dir():
         given = set(read(parser, work / "base", shapes, least, set()).branches)
-    programs = {}
+        given_facts = signals.read([parser.parse(path.read_bytes()).root_node
+                                    for path in (work / "base").iterdir()])
+    programs, facts = {}, {}
     for folder in sorted((work / "new").iterdir()):
-        programs[folder.name] = read(parser, folder, shapes, least, given)
+        trees = [parser.parse(path.read_bytes())
+                 for path in sorted(folder.iterdir(), key=lambda path: int(path.stem))]
+        programs[folder.name] = read(parser, folder, shapes, least, given, trees=trees)
+        facts[folder.name] = signals.read([tree.root_node for tree in trees], given_facts)
     # ส่วนที่อ่านไม่ออกเกินครึ่งถือว่าอ่านไม่ได้ เพราะที่เหลือไม่ใช่โปรแกรมของนักศึกษาจริง ๆ
     members = {}
     for name, item in programs.items():
         lost = item.broken * 2 > item.bytes
         members[name] = ["unparsable" if lost else "partial" if item.broken else "ok", item.size]
-    pairs = []
+    pairs: list[list] = []
     readable = [name for name in programs if members[name][0] != "unparsable"]
+    marks = common_nodes({name: programs[name] for name in readable})
+    everyone = signals.Everyone([facts[name] for name in readable])
     for one, two in combinations(readable, 2):
         if time.monotonic() > deadline:
             sys.exit("timeout")
@@ -197,7 +235,13 @@ def main() -> None:
         total = first.size + second.size
         percent = round(200 * sum(item[2] for item in found) / total, 2) if total else 0
         lines = spans(first, second, found) if {one, two} & detailed else []
-        pairs.append([one, two, percent, lines])
+        adjusted = without_common(first, second, found, [marks[one], marks[two]])
+        pairs.append([one, two, percent, lines, adjusted, None])
+    rough = {(row[0], row[1]): signals.overlap(
+        facts[row[0]].statements, facts[row[1]].statements)[0] for row in pairs}
+    for row in sorted(pairs, key=lambda row: -max(row[2], rough[row[0], row[1]]))[:EXPLAINED]:
+        if max(row[2], rough[row[0], row[1]]) >= LOW and time.monotonic() < deadline:
+            row[5] = signals.pair(facts[row[0]], facts[row[1]], everyone, MAX_MATCHES)
     json.dump({"version": version("tree-sitter"), "members": members, "pairs": pairs},
               open("/work/result.json", "w"))
 
