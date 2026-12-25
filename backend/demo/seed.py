@@ -98,10 +98,10 @@ WORK = [
 ]
 
 
-# งานที่ยังเปิดรับสองชิ้นให้คะแนนแบบแยกเกณฑ์ เฉลยอ้างอิงคือโปรแกรม a ของแต่ละภาษา
+# งานที่ยังเปิดรับสองชิ้นให้คะแนนแบบแยกเกณฑ์ เฉลยอ้างอิงคือสองวิธีแรกของแต่ละภาษา
 RUBRICS = {
     "sorting": {"weights": {"tests": 60, "compile": 10, "structure": 20, "quality": 10},
-                "failed_cap": 30, "elements": [{"kind": "loop"}]},
+                "failed_cap": 30, "elements": []},
     "bank": {"weights": {"tests": 70, "compile": 10, "structure": 20, "quality": 0},
              "failed_cap": 30, "elements": [{"kind": "loop"}, {"kind": "condition", "deduct": 5}]},
 }
@@ -312,8 +312,10 @@ def courses(teachers, students, now: datetime, titles: dict[str, tuple[str, str]
                 "input_data": given, "expected_output": answer, "is_hidden": number > 1,
                 "weight": 2 if number > 1 else 1}))
         if rubric := RUBRICS.get(problem):
-            for language, name in programs.FILE_NAMES.items():
-                answer = programs.clean(programs.read(problem, language, "a"))
+            for language, name, letter in ((language, name, letter)
+                                           for language, name in programs.FILE_NAMES.items()
+                                           for letter in "ab"):
+                answer = programs.clean(programs.read(problem, language, letter))
                 ok(teacher.post(f"/api/assignments/{work}/references",
                                 data={"language": language},
                                 files=[("files", (name, answer.encode()))]))
