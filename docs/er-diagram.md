@@ -192,6 +192,8 @@ erDiagram
     integer second_id FK
     numeric average
     numeric maximum
+    numeric structure
+    boolean structure_partial
     boolean is_identical
     boolean is_short
     boolean is_partial
@@ -216,6 +218,8 @@ erDiagram
     string tool_version
     integer min_tokens
     string base_sha
+    string structure_version
+    integer min_nodes
     jsonb members
     jsonb clusters
   }
