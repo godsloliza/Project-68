@@ -21,6 +21,8 @@
 | ![ผลตรวจของนักศึกษา](docs/screenshots/guide/student-result.png) | ![หน้าเทียบโค้ด](docs/screenshots/guide/teacher-compare.png) |
 | **อาจารย์กำหนด test case** | **รายงานของงาน** |
 | ![หน้า test case](docs/screenshots/guide/teacher-cases.png) | ![หน้ารายงาน](docs/screenshots/guide/teacher-report.png) |
+| **คะแนนแยกแต่ละด้านพร้อมเหตุผล** | **อาจารย์ตั้งเกณฑ์คะแนน** |
+| ![ที่มาของคะแนน](docs/screenshots/guide/student-breakdown.png) | ![ขั้นเกณฑ์คะแนน](docs/screenshots/guide/teacher-rubric.png) |
 
 ## เอกสาร
 
