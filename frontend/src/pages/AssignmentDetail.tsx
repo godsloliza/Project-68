@@ -245,8 +245,8 @@ function Roster({ assignment, schedules, version }: { assignment: Assignment; sc
         version={version}
         pending={isPending}
         empty={[...query].length > 0
-          ? <EmptyState title="ไม่มีนักศึกษาที่ตรงกับตัวกรองนี้" />
-          : <EmptyState title="ยังไม่มีนักศึกษาที่ได้รับงานนี้">กำหนดเวลาให้กลุ่มเรียน และตรวจว่ากลุ่มมีนักศึกษาแล้ว</EmptyState>}
+          ? <EmptyState art="search" title="ไม่มีนักศึกษาที่ตรงกับตัวกรองนี้" />
+          : <EmptyState art="people" title="ยังไม่มีนักศึกษาที่ได้รับงานนี้">กำหนดเวลาให้กลุ่มเรียน และตรวจว่ากลุ่มมีนักศึกษาแล้ว</EmptyState>}
       >
         {(rows) => (
           <div className="sheet">

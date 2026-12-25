@@ -127,7 +127,7 @@ export function Users() {
           <option value="disabled">ปิดใช้งาน</option>
         </select>
       </div>
-      <PagedList<User> key={path} path={path} version={version} empty={<EmptyState title="ไม่พบผู้ใช้ที่ตรงกับตัวกรองนี้">ลองลดตัวกรอง หรือค้นหาด้วยอีเมล</EmptyState>}>
+      <PagedList<User> key={path} path={path} version={version} empty={<EmptyState art="search" title="ไม่พบผู้ใช้ที่ตรงกับตัวกรองนี้">ลองลดตัวกรอง หรือค้นหาด้วยอีเมล</EmptyState>}>
           {(users) => (
             <div className="sheet"><table className="rows">
               <thead>

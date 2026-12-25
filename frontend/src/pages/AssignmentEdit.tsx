@@ -51,7 +51,7 @@ function Create() {
     <>
       <PageHeader title="สร้างงาน" crumbs={CRUMBS} description="บันทึกเป็นฉบับร่างก่อน นักศึกษาจะยังไม่เห็นจนกว่าจะเผยแพร่" />
       {!courses ? <Loading /> : courses.length === 0 ? (
-        <EmptyState title="ยังไม่มีวิชาที่คุณสร้างงานได้" action={<Link className="btn btn-primary" to="/courses">ไปหน้ารายวิชา</Link>}>
+        <EmptyState art="people" title="ยังไม่มีวิชาที่คุณสร้างงานได้" action={<Link className="btn btn-primary" to="/courses">ไปหน้ารายวิชา</Link>}>
           สร้างงานได้เฉพาะในวิชาที่คุณเป็นผู้รับผิดชอบและยังเปิดอยู่
         </EmptyState>
       ) : (

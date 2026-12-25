@@ -68,7 +68,7 @@ export function CourseDetail() {
           <h2>กลุ่มเรียน</h2>
           {course.can_edit && <button type="button" className="btn btn-quiet btn-sm" onClick={() => setDialog('section')}>เพิ่มกลุ่มเรียน</button>}
         </div>
-        <PagedList<Section> path={`${path}/sections`} version={version} empty={<EmptyState title="ยังไม่มีกลุ่มเรียนที่คุณสอนในวิชานี้">เพิ่มกลุ่มเรียนเพื่อรับรหัสเข้าร่วมและมอบหมายงาน</EmptyState>}>
+        <PagedList<Section> path={`${path}/sections`} version={version} empty={<EmptyState art="people" title="ยังไม่มีกลุ่มเรียนที่คุณสอนในวิชานี้">เพิ่มกลุ่มเรียนเพื่อรับรหัสเข้าร่วมและมอบหมายงาน</EmptyState>}>
           {(sections) => (
             <div className="sheet"><table className="rows">
               <thead>
@@ -102,7 +102,7 @@ export function CourseDetail() {
         </div>
         <PagedList<Assignment>
           path={`/assignments?course_id=${course.id}`}
-          empty={<EmptyState title="ยังไม่มีงานในวิชานี้">{course.can_edit ? 'สร้างงานเป็นฉบับร่างไว้ก่อนได้ นักศึกษาจะยังไม่เห็นจนกว่าจะเผยแพร่' : undefined}</EmptyState>}
+          empty={<EmptyState art="people" title="ยังไม่มีงานในวิชานี้">{course.can_edit ? 'สร้างงานเป็นฉบับร่างไว้ก่อนได้ นักศึกษาจะยังไม่เห็นจนกว่าจะเผยแพร่' : undefined}</EmptyState>}
         >
           {(items) => <AssignmentTable items={items} />}
         </PagedList>

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { Art } from '../components/Art'
 import { Badge } from '../components/Badge'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
@@ -69,8 +70,7 @@ function View({ run }: { run: RunDetail }) {
       {run.has_levels ? (
         <section className="mb-4" aria-label="สรุปตามระดับ">
           {run.notable === 0 && (
-            <div className="found-none">
-              <i className="bi bi-shield-check" aria-hidden="true" />
+            <div className="found-none"><Art name="done" />
               <div><b>{NOTHING_FOUND}</b><p>{run.problems.length ? `เทียบแล้ว ${run.submissions} คน แต่อ่านโค้ดได้ไม่เต็มที่ ${run.problems.length} คน ดูรายชื่อได้ด้านล่าง` : `เทียบโค้ดของ ${run.submissions} คนครบทุกคู่แล้ว`}</p></div>
             </div>
           )}
@@ -120,9 +120,9 @@ function View({ run }: { run: RunDetail }) {
         </div>
         {group === 'short' && <div className="note warn mb-4"><p>โค้ดที่เขียนเองสั้นกว่า {run.short_tokens} หน่วยมักเหมือนกันเพราะเขียนได้แบบเดียว จึงไม่จัดอันดับรวมกับคู่อื่น</p></div>}
         <PagedList<Pair> key={path} path={path} empty={group === 'similar' && minimum && run.groups.similar
-          ? <EmptyState title={`ไม่มีคู่ที่คล้ายกันตั้งแต่ ${minimum}% ตามตัวกรองนี้`} action={<button type="button" className="btn btn-quiet" onClick={() => setMinimum(0)}>ดูทุกค่า</button>} />
-          : group === 'notable' && run.notable === 0 ? <EmptyState title={NOTHING_FOUND} action={<button type="button" className="btn btn-quiet" onClick={() => setGroup('all')}>ดูทุกคู่</button>} />
-          : <EmptyState title="ไม่มีคู่ที่ตรงกับตัวกรองนี้" />}>
+          ? <EmptyState art="search" title={`ไม่มีคู่ที่คล้ายกันตั้งแต่ ${minimum}% ตามตัวกรองนี้`} action={<button type="button" className="btn btn-quiet" onClick={() => setMinimum(0)}>ดูทุกค่า</button>} />
+          : group === 'notable' && run.notable === 0 ? <EmptyState art="done" title={NOTHING_FOUND} action={<button type="button" className="btn btn-quiet" onClick={() => setGroup('all')}>ดูทุกคู่</button>} />
+          : <EmptyState art="search" title="ไม่มีคู่ที่ตรงกับตัวกรองนี้" />}>
           {(pairs) => <Pairs items={pairs} />}
         </PagedList>
       </section>

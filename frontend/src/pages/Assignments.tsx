@@ -67,7 +67,7 @@ export function Assignments() {
         key={path}
         path={path}
         empty={
-          filtered ? <EmptyState title="ไม่มีงานที่ตรงกับตัวกรองนี้" action={<Link className="btn btn-quiet" to="/assignments">ล้างตัวกรอง</Link>} />
+          filtered ? <EmptyState art="search" title="ไม่มีงานที่ตรงกับตัวกรองนี้" action={<Link className="btn btn-quiet" to="/assignments">ล้างตัวกรอง</Link>} />
             : student ? <EmptyState title="ยังไม่มีงาน">งานจะขึ้นที่นี่เมื่ออาจารย์เผยแพร่และถึงเวลาเปิด</EmptyState>
             : <EmptyState title="ยังไม่มีงาน" action={<Link className="btn btn-primary" to="/assignments/new">สร้างงาน</Link>}>งานเริ่มเป็นฉบับร่าง นักศึกษาจะเห็นเมื่อเผยแพร่และถึงเวลาเปิดของกลุ่ม</EmptyState>
         }

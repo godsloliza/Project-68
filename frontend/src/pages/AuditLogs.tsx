@@ -22,7 +22,7 @@ export function AuditLogs() {
           ))}
         </select>
       </div>
-      <PagedList<AuditLog> key={path} path={path} empty={<EmptyState title="ไม่มีบันทึกที่ตรงกับตัวกรองนี้" />}>
+      <PagedList<AuditLog> key={path} path={path} empty={<EmptyState art="search" title="ไม่มีบันทึกที่ตรงกับตัวกรองนี้" />}>
           {(logs) => (
             <div className="sheet"><table className="rows">
               <thead>

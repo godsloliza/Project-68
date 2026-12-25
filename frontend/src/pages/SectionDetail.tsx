@@ -109,7 +109,7 @@ export function SectionDetail() {
           <h2>นักศึกษา {section.student_count} คน</h2>
           <SearchBox label="ค้นหานักศึกษา" onSearch={setSearch} />
         </div>
-        <PagedList<Student> key={students} path={students} version={version} empty={search ? <EmptyState title="ไม่พบนักศึกษาที่ค้นหา" /> : <EmptyState title="ยังไม่มีนักศึกษาในกลุ่มนี้">แจ้งรหัสเข้าร่วมให้นักศึกษา หรือเพิ่มทีละคนด้วยอีเมลหรือรหัสนักศึกษา</EmptyState>}>
+        <PagedList<Student> key={students} path={students} version={version} empty={search ? <EmptyState art="search" title="ไม่พบนักศึกษาที่ค้นหา" /> : <EmptyState art="people" title="ยังไม่มีนักศึกษาในกลุ่มนี้">แจ้งรหัสเข้าร่วมให้นักศึกษา หรือเพิ่มทีละคนด้วยอีเมลหรือรหัสนักศึกษา</EmptyState>}>
           {(items) => (
             <div className="sheet"><table className="rows">
               <thead>

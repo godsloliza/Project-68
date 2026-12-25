@@ -34,7 +34,7 @@ function MyCourses() {
         <PagedList<Section>
           path="/sections"
           version={version}
-          empty={<EmptyState title="คุณยังไม่ได้เข้าร่วมวิชาใด">ขอรหัสเข้าร่วม 10 ตัวจากอาจารย์ผู้สอน แล้วกดเข้าร่วมวิชา</EmptyState>}
+          empty={<EmptyState art="people" title="คุณยังไม่ได้เข้าร่วมวิชาใด">ขอรหัสเข้าร่วม 10 ตัวจากอาจารย์ผู้สอน แล้วกดเข้าร่วมวิชา</EmptyState>}
         >
           {(sections) => (
             <ul className="ledger">
@@ -83,8 +83,8 @@ function ManageCourses() {
           key={path}
           path={path}
           empty={search
-            ? <EmptyState title="ไม่พบวิชาที่ค้นหา">ลองค้นด้วยรหัสวิชา</EmptyState>
-            : <EmptyState title="ยังไม่มีรายวิชา">สร้างวิชา แล้วเพิ่มกลุ่มเรียนเพื่อรับรหัสเข้าร่วมให้นักศึกษา</EmptyState>}
+            ? <EmptyState art="search" title="ไม่พบวิชาที่ค้นหา">ลองค้นด้วยรหัสวิชา</EmptyState>
+            : <EmptyState art="people" title="ยังไม่มีรายวิชา">สร้างวิชา แล้วเพิ่มกลุ่มเรียนเพื่อรับรหัสเข้าร่วมให้นักศึกษา</EmptyState>}
         >
           {(courses) => (
             <ul className="ledger">

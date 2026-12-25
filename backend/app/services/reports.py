@@ -44,6 +44,7 @@ from app.services.submissions import _visible
 # เวลาไทยไม่มีการปรับฤดูกาล จึงไม่ต้องพึ่งฐานข้อมูลเขตเวลาของเครื่อง
 THAI_TIME = timezone(timedelta(hours=7))
 TREND_DAYS = 14
+SCORES_SHOWN = 8
 UNCHECKED = ("queued", "system_error")
 
 
@@ -129,6 +130,20 @@ def work_totals(db: Session, work: Any) -> WorkTotals:
 
 def totals(db: Session, user: User) -> WorkTotals:
     return _totals(db, _work(user))
+
+
+def latest_scores(db: Session, user: User) -> list[dict[str, Any]]:
+    """คะแนนเฉลี่ยของงานล่าสุดที่มีคะแนนแล้ว"""
+    work = _work(user)
+    c = work.c
+    rows = db.execute(
+        select(Assignment.id, Assignment.title, func.count(c.score).label("graded"),
+               func.round(func.avg(c.score * 100 / c.max_score), 1).label("average_percent"))
+        .join(work, c.assignment_id == Assignment.id)
+        .where(c.score.is_not(None))
+        .group_by(Assignment.id)
+        .order_by(Assignment.id.desc()).limit(SCORES_SHOWN))
+    return [dict(row._mapping) for row in reversed(rows.all())]
 
 
 def trend(db: Session, user: User) -> list[DayCount]:

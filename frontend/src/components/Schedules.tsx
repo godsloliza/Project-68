@@ -52,7 +52,7 @@ export function Schedules({ assignmentId, schedules, onChanged }: Props) {
   })
 
   if (schedules.length === 0) {
-    return <EmptyState title="ยังไม่มีกลุ่มเรียนที่คุณดูแลในวิชานี้">เพิ่มกลุ่มเรียนในหน้ารายวิชาก่อน แล้วกลับมากำหนดเวลา</EmptyState>
+    return <EmptyState art="people" title="ยังไม่มีกลุ่มเรียนที่คุณดูแลในวิชานี้">เพิ่มกลุ่มเรียนในหน้ารายวิชาก่อน แล้วกลับมากำหนดเวลา</EmptyState>
   }
   return (
     <>

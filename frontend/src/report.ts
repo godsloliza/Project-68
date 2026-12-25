@@ -84,6 +84,9 @@ export interface StudentReport {
   similar: { id: number; assignment_id: number; assignment_title: string; language: Language; other: Member; level: Level | null; average: number | null; structure: number | null; is_identical: boolean; review: Review }[]
 }
 
+/** แถวของกราฟคะแนน เฉพาะงานที่มีคะแนนแล้ว */
+export const scored = (items: MyReport['items']) => items.flatMap((item) => (item.score === null ? [] : [{ id: item.assignment_id, title: item.title, percent: (Number(item.score) / Number(item.max_score)) * 100, note: '' }]))
+
 export interface ExportFile {
   id: number
   format: 'xlsx' | 'pdf'

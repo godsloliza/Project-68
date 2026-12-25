@@ -19,7 +19,7 @@ export function Notifications() {
       <PagedList<Notice>
         path="/notifications"
         version={version}
-        empty={<EmptyState title="ยังไม่มีการแจ้งเตือน">ผลตรวจ งานใหม่ และกำหนดส่งที่ใกล้ถึงจะขึ้นที่นี่</EmptyState>}
+        empty={<EmptyState art="bell" title="ยังไม่มีการแจ้งเตือน">ผลตรวจ งานใหม่ และกำหนดส่งที่ใกล้ถึงจะขึ้นที่นี่</EmptyState>}
       >
         {(items) => <ul className="notices">{items.map((item) => <li key={item.id}><NoticeLink item={item} /></li>)}</ul>}
       </PagedList>

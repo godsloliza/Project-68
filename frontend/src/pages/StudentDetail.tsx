@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router'
 import type { Submission } from '../api'
 import { Avatar } from '../components/Avatar'
 import { Badge, LateBadge, ResultBadge } from '../components/Badge'
-import { Meter, WorkShare } from '../components/Charts'
+import { Meter, WorkScores, WorkShare } from '../components/Charts'
 import { Tiles } from '../components/Console'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
@@ -12,7 +12,7 @@ import { EmptyState, ErrorState, Loading } from '../components/States'
 import { SubmissionLedger } from '../components/SubmissionLedger'
 import { isPending, points } from '../judging'
 import { LANGUAGES } from '../languages'
-import type { State, StudentReport } from '../report'
+import { scored, type State, type StudentReport } from '../report'
 import { nameOf, NOTHING_FOUND } from '../similarity'
 import { dateTime } from '../time'
 import { useApi } from '../useApi'
@@ -57,12 +57,12 @@ function View({ student, sections, totals, work, analysed, similar }: StudentRep
         { label: 'คะแนนเฉลี่ย', value: percent(totals.average_percent), icon: 'bi-bullseye' },
         { label: 'ผ่านทุกชุด', value: totals.passed, icon: 'bi-check-circle' },
         { label: 'ยังไม่ผ่าน', value: totals.failed, icon: 'bi-x-circle' },
-        { label: 'โค้ดคล้ายที่ควรดู', value: analysed ? similar.length : 'ยังไม่วิเคราะห์', icon: 'bi-files', alert: similar.length > 0 },
+        { label: 'โค้ดคล้ายกัน', value: analysed ? similar.length : 'ยังไม่วิเคราะห์', icon: 'bi-files', alert: similar.length > 0 },
       ]} />
 
       <section className="block">
         <h2 className="mb-3">งานและคะแนน</h2>
-        {work.length === 0 ? <EmptyState title="ยังไม่มีงานที่เปิดให้นักศึกษาคนนี้" /> : (
+        {work.length === 0 ? <EmptyState art="people" title="ยังไม่มีงานที่เปิดให้นักศึกษาคนนี้" /> : (
           <div className="sheet">
             <table className="rows">
               <thead><tr><th scope="col">งาน</th><th scope="col">การส่ง</th><th scope="col">ผลตรวจ</th><th scope="col">ความถูกต้อง</th><th scope="col">คะแนน</th><th scope="col"><span className="visually-hidden">เปิดดู</span></th></tr></thead>
@@ -96,6 +96,12 @@ function View({ student, sections, totals, work, analysed, similar }: StudentRep
             <h2>สรุปการส่ง</h2>
             <WorkShare work={totals} unit="งาน" />
           </section>
+          {scored(work).length > 0 && (
+            <section className="panel">
+              <h2>คะแนนของแต่ละงาน</h2>
+              <WorkScores caption="ร้อยละของคะแนนเต็ม จากการส่งครั้งล่าสุด" items={scored(work)} />
+            </section>
+          )}
           <section className="panel">
             <h2>ความคล้ายของโค้ด</h2>
             {similar.length === 0 ? <p>{analysed ? NOTHING_FOUND : 'งานของนักศึกษาคนนี้ยังไม่ได้วิเคราะห์ความคล้าย'}</p> : (

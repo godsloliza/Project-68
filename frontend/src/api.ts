@@ -64,6 +64,8 @@ export interface Dashboard {
   sections: Section[]
   work: Work
   trend: { day: string; submissions: number }[]
+  /** งานล่าสุดที่มีคะแนนแล้ว */
+  scores: { id: number; title: string; average_percent: number; graded: number }[]
   similarity?: SimilarityTotals
 }
 

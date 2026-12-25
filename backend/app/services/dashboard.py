@@ -53,5 +53,5 @@ def build(db: Session, user: User) -> DashboardOut:
         )
     return DashboardOut(
         stats=stats, sections=sections, work=reports.totals(db, user),
-        trend=reports.trend(db, user),
+        trend=reports.trend(db, user), scores=reports.latest_scores(db, user),
         similarity=None if user.role == "student" else similarity.totals(db, user))

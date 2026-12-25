@@ -96,7 +96,7 @@ export function Similarity({ assignmentId }: { assignmentId: number }) {
       <section className="block">
         <h2 className="mb-3">ผลที่ผ่านมา</h2>
         {data.runs.length === 0 ? (
-          <EmptyState title="ยังไม่ได้วิเคราะห์">ระบบเริ่มเองหนึ่งครั้งหลังปิดรับครบทุกกลุ่ม หรือกดวิเคราะห์ได้ทุกเมื่อ</EmptyState>
+          <EmptyState art="compare" title="ยังไม่ได้วิเคราะห์">ระบบเริ่มเองหนึ่งครั้งหลังปิดรับครบทุกกลุ่ม หรือกดวิเคราะห์ได้ทุกเมื่อ</EmptyState>
         ) : (
           <ul className="ledger" data-aos="fade-up">
             {data.runs.map((run) => (

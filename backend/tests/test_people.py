@@ -93,7 +93,13 @@ def test_dashboard_counts_people_not_rows(world):
         work = client.get("/api/dashboard").json()["work"]
         assert (work["students"], work["submitters"], work["average_percent"]) == (
             students, submitters, average)
-    assert "similarity" not in world.sa.get("/api/dashboard").json()
+        # คะแนนเฉลี่ยของแต่ละงานนับเฉพาะกลุ่มที่เห็นได้
+        assert [(item["id"], item["average_percent"], item["graded"])
+                for item in client.get("/api/dashboard").json()["scores"]] == [
+            (world.work, average, submitters)]
+    mine = world.sa.get("/api/dashboard").json()
+    assert "similarity" not in mine
+    assert [item["average_percent"] for item in mine["scores"]] == [50]
 
 
 # ---------- รูปโปรไฟล์ ----------

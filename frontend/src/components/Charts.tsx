@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { Link } from 'react-router'
 import type { Work } from '../report'
 import { COMPONENT_KEYS, COMPONENTS, type Rubric } from '../rubric'
 
@@ -74,6 +75,24 @@ export function Meter({ label, text, value }: { label: string; text: string; val
       <span><b>{label}</b><span>{text}</span></span>
       <progress max={100} value={value} aria-label={label} aria-valuetext={text} />
     </div>
+  )
+}
+
+/** คะแนนเป็นร้อยละของงานละหนึ่งแท่ง ชื่องานเปิดไปหน้างานได้ */
+export function WorkScores({ items, caption }: { items: { id: number; title: string; percent: number; note: string }[]; caption: string }) {
+  return (
+    <figure className="work-scores">
+      <ul>
+        {items.map((item) => (
+          <li key={item.id}>
+            <Link to={`/assignments/${item.id}`}>{item.title}</Link>
+            <b>{Math.round(item.percent)}%<small>{item.note}</small></b>
+            <span className="track" aria-hidden="true"><i style={{ width: `${item.percent}%` }} /></span>
+          </li>
+        ))}
+      </ul>
+      <figcaption>{caption}</figcaption>
+    </figure>
   )
 }
 

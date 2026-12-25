@@ -84,7 +84,7 @@ test('teacher opens one student from the list and sees everything about their wo
 
 test('dashboards count people, passes and pairs', async ({ page }) => {
   await login(page, 'sim@example.com')
-  for (const label of ['นักศึกษา', 'ผู้ส่งงานแล้ว', 'คะแนนเฉลี่ย', 'ผ่านทุกชุด', 'ยังไม่ผ่าน', 'โค้ดคล้ายที่ควรดู']) {
+  for (const label of ['นักศึกษา', 'ผู้ส่งงานแล้ว', 'คะแนนเฉลี่ย', 'ผ่านทุกชุด', 'ยังไม่ผ่าน', 'โค้ดคล้ายกัน']) {
     await expect(page.locator('.tile').filter({ hasText: label })).toBeVisible()
   }
 })

@@ -24,7 +24,7 @@ export function Submit() {
     return (
       <>
         <PageHeader title="ส่งโค้ด" crumbs={crumbs} />
-        <EmptyState title={full ? 'ส่งครบจำนวนครั้งแล้ว' : 'งานนี้ปิดรับแล้ว'}>ยังเปิดดูโจทย์และโค้ดที่ส่งไปแล้วได้จากหน้างาน</EmptyState>
+        <EmptyState art="done" title={full ? 'ส่งครบจำนวนครั้งแล้ว' : 'งานนี้ปิดรับแล้ว'}>ยังเปิดดูโจทย์และโค้ดที่ส่งไปแล้วได้จากหน้างาน</EmptyState>
       </>
     )
   }

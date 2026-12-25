@@ -4,13 +4,13 @@ import { apiAll, type Assignment } from '../api'
 import { useUser } from '../auth'
 import { StudentName } from '../components/Avatar'
 import { LateBadge, ResultBadge } from '../components/Badge'
-import { Meter, ScoreBars, WorkShare } from '../components/Charts'
+import { Meter, ScoreBars, WorkScores, WorkShare } from '../components/Charts'
 import { Exports } from '../components/Exports'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { points } from '../judging'
-import type { MyReport, Report, ReportRow, State } from '../report'
+import { scored, type MyReport, type Report, type ReportRow, type State } from '../report'
 import { COMPONENTS } from '../rubric'
 import { NOTHING_FOUND } from '../similarity'
 import { dateTime } from '../time'
@@ -41,7 +41,7 @@ function Staff() {
     <>
       <PageHeader title="รายงาน" description="คะแนน การส่ง และผลของแต่ละ test case นับจากการส่งครั้งล่าสุดของแต่ละคน" />
       {error ? <ErrorState message={error} status={status} onRetry={retry} /> : !data ? <Loading lines={8} /> : works.length === 0 ? (
-        <EmptyState title="ยังไม่มีงานให้ทำรายงาน" action={<Link className="btn btn-primary" to="/assignments">ไปหน้างาน</Link>}>รายงานจะขึ้นเมื่อมีงานที่เผยแพร่และเปิดรับแล้ว</EmptyState>
+        <EmptyState art="chart" title="ยังไม่มีงานให้ทำรายงาน" action={<Link className="btn btn-primary" to="/assignments">ไปหน้างาน</Link>}>รายงานจะขึ้นเมื่อมีงานที่เผยแพร่และเปิดรับแล้ว</EmptyState>
       ) : (
         <>
           <div className="filter">
@@ -54,7 +54,7 @@ function Staff() {
             </select>
             {chosen && <SectionSelect assignment={chosen.id} value={section} onChange={(value) => setParams(value ? { assignment: String(chosen.id), section: value } : { assignment: String(chosen.id) }, { replace: true })} />}
           </div>
-          {chosen ? <AssignmentReport key={`${chosen.id}/${section}`} assignment={chosen.id} section={section} /> : <EmptyState title="ไม่พบงานนี้ในรายงาน">งานอาจยังเป็นฉบับร่าง ยังไม่เปิดรับ หรือไม่ได้อยู่ในกลุ่มที่คุณดูแล</EmptyState>}
+          {chosen ? <AssignmentReport key={`${chosen.id}/${section}`} assignment={chosen.id} section={section} /> : <EmptyState art="search" title="ไม่พบงานนี้ในรายงาน">งานอาจยังเป็นฉบับร่าง ยังไม่เปิดรับ หรือไม่ได้อยู่ในกลุ่มที่คุณดูแล</EmptyState>}
         </>
       )}
     </>
@@ -98,7 +98,7 @@ function AssignmentReport({ assignment, section }: { assignment: number; section
               <option value="not_yet">ยังไม่ส่ง {totals.not_yet}</option>
             </select>
           </div>
-          <PagedList<ReportRow> key={path} path={path} empty={<EmptyState title="ไม่มีผู้เรียนในรายการนี้" />}>
+          <PagedList<ReportRow> key={path} path={path} empty={<EmptyState art="people" title="ไม่มีผู้เรียนในรายการนี้" />}>
             {(rows) => <Rows rows={rows} maximum={data.max_score} />}
           </PagedList>
         </section>
@@ -230,6 +230,12 @@ function Mine() {
               <h2>สรุป</h2>
               <WorkShare work={data.totals} unit="งาน" />
             </section>
+            {scored(data.items).length > 0 && (
+              <section className="panel">
+                <h2>คะแนนของแต่ละงาน</h2>
+                <WorkScores caption="ร้อยละของคะแนนเต็ม จากการส่งครั้งล่าสุด" items={scored(data.items)} />
+              </section>
+            )}
             <Exports />
           </div>
         </div>
