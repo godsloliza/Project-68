@@ -1,3 +1,4 @@
+from app.models.ai_check import AiCheck
 from app.models.assignment import (
     Assignment,
     CodeAnalysis,
@@ -25,8 +26,8 @@ from app.models.similarity import (
 from app.models.user import Role, User, user_roles
 
 __all__ = [
-    "Assignment", "AuditLog", "Avatar", "BaseFile", "CodeAnalysis", "Course", "Enrollment",
-    "ExecutionJob",
+    "AiCheck", "Assignment", "AuditLog", "Avatar", "BaseFile", "CodeAnalysis", "Course",
+    "Enrollment", "ExecutionJob",
     "Grade", "Notification", "ReferenceFile", "ReportExport", "Role", "RubricPreview",
     "Schedule", "Section", "SimilarityDetail", "SimilarityResult",
     "SimilarityRun", "Submission", "SubmissionFile", "SystemSetting",

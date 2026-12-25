@@ -1,0 +1,169 @@
+"""โอกาสที่ใช้ AI: สิทธิ์ ยอดเท่ากับรายการ การพิจารณา และกรณีที่ประเมินไม่ได้"""
+import json
+
+import pytest
+from sqlalchemy import select
+from test_assignments import ASSIGNMENT, World
+from test_judging import finish
+from test_submissions import send
+
+from app.models import AiCheck, AuditLog, Grade
+from worker import ai_check, store
+
+RESULT = {"outcome": "ok", "model_version": "t1", "percent": 91.5, "level": "high",
+          "reasons": [], "traces": [], "features": {}}
+# ตัวเลขสมมติ ใช้ตรวจการคำนวณเท่านั้น ไม่ใช่ตัวประเมินจริง
+FAKE = {"version": "t1", "languages": {"python": {
+    "least_tokens": 10, "bias": 0.0, "high": 90, "some": 60, "features": {
+        "line_mean": {"mean": 20, "spread": 10, "weight": 2.0, "human": 18},
+        "blank": {"mean": 0.1, "spread": 0.1, "weight": -1.0, "human": 0.1}}}}}
+
+
+@pytest.fixture
+def world(login_as):
+    w = World(login_as)
+    w.work = w.assignment()
+    w.first = send(w.sa, w.work).json()["id"]
+    finish()
+    w.second = send(w.sb, w.work).json()["id"]
+    finish()
+    return w
+
+
+def done(**change) -> int:
+    item = store.claim_ai_check()
+    assert store.finish_ai_check(item, status="done", **RESULT | change)
+    return item.id
+
+
+def test_every_checked_submission_is_estimated_once_in_the_background(world, db):
+    assert world.owner.get("/api/ai-checks/summary").json()["waiting"] == 1
+    assert done() and done() and store.claim_ai_check() is None
+    # ตรวจซ้ำไม่ทำให้ประเมินใหม่ เพราะโค้ดไม่เปลี่ยน
+    world.owner.post(f"/api/submissions/{world.first}/recheck")
+    finish(("accepted", "accepted"))
+    assert store.claim_ai_check() is None
+
+
+def test_students_never_see_the_result(world):
+    done(), done()
+    for path in (f"/api/submissions/{world.first}/ai-check", "/api/ai-checks",
+                 "/api/ai-checks/summary"):
+        assert world.sa.get(path).status_code == 403
+    for path in (f"/api/submissions/{world.first}", "/api/submissions", "/api/dashboard",
+                 "/api/notifications"):
+        seen = world.sa.get(path).text
+        assert "91.5" not in seen and "ai_check" not in seen
+
+
+def test_the_number_on_the_card_is_the_length_of_its_list(world):
+    done(), done(percent=12, level="low")
+    for client, total in ((world.admin, 2), (world.owner, 1), (world.other, 1),
+                          (world.outsider, 0)):
+        counts = client.get("/api/ai-checks/summary").json()
+        assert counts["submitted"] == total
+        for level in ("high", "some", "low", "unrated", "waiting"):
+            listed = client.get("/api/ai-checks", params={"level": level}).json()
+            assert counts[level] == listed["total"] == len(listed["items"]), level
+    seen = world.owner.get("/api/ai-checks").json()["items"]
+    assert [row["submission_id"] for row in seen] == [world.first]
+    assert world.other.get(f"/api/submissions/{world.first}/ai-check").status_code == 403
+
+
+def test_only_the_latest_submission_counts(world):
+    done(), done()
+    send(world.sa, world.work)
+    counts = world.owner.get("/api/ai-checks/summary").json()
+    assert (counts["submitted"], counts["high"]) == (1, 0)
+
+
+def test_code_that_cannot_be_rated_has_no_number(world):
+    done(outcome="short", percent=None, level=None), done()
+    seen = world.owner.get(f"/api/submissions/{world.first}/ai-check").json()
+    assert (seen["outcome"], seen["percent"], seen["level"]) == ("short", None, None)
+    assert world.owner.get("/api/ai-checks/summary").json()["unrated"] == 1
+
+
+def test_review_is_kept_audited_and_never_touches_the_score(world, db):
+    done(), done()
+    before = db.scalars(select(Grade.auto_score).order_by(Grade.submission_id)).all()
+    path = f"/api/submissions/{world.first}/ai-check"
+    saved = world.owner.put(f"{path}/review", json={"review": "talk", "note": "นัดคุย"})
+    assert saved.status_code == 200 and saved.json()["review"] == "talk"
+    assert world.owner.post(path).status_code == 201
+    assert world.owner.post(path).status_code == 409  # กำลังรออยู่
+    done(percent=10, level="low")
+    seen = world.owner.get(path).json()
+    assert (seen["review"], seen["note"], seen["percent"]) == ("talk", "นัดคุย", 10)
+    log = db.scalars(select(AuditLog).where(AuditLog.action == "ai_check_reviewed")).one()
+    assert log.detail["review_to"] == "talk" and "นัดคุย" not in json.dumps(
+        log.detail, ensure_ascii=False)
+    db.expire_all()
+    assert db.scalars(select(Grade.auto_score).order_by(Grade.submission_id)).all() == before
+    assert world.sa.get("/api/notifications").text.count("AI") == 0
+
+
+def test_existing_submissions_are_estimated_on_request(world, db):
+    db.query(AiCheck).delete()
+    db.commit()
+    assert world.owner.get(f"/api/submissions/{world.first}/ai-check").json() is None
+    path = f"/api/assignments/{world.work}/ai-checks"
+    assert world.owner.post(path).json() == {"queued": 1}  # เฉพาะกลุ่มที่สอน
+    assert world.admin.post(path).json() == {"queued": 1}
+    assert world.admin.post(path).json() == {"queued": 0}
+
+
+def test_policy_is_shown_to_students_and_does_not_outdate_scores(world):
+    path = f"/api/assignments/{world.work}"
+    assert world.sa.get(path).json()["ai_policy"] is None
+    assert world.owner.put(path, json=ASSIGNMENT | {"ai_policy": "declare"}).status_code == 200
+    assert world.sa.get(path).json()["ai_policy"] == "declare"
+    assert world.owner.get(f"/api/submissions/{world.first}").json()["outdated"] is False
+    assert world.owner.put(path, json=ASSIGNMENT | {"ai_policy": "x"}).status_code == 422
+
+
+def test_a_worker_that_stops_does_not_lose_or_repeat_forever(world, db):
+    for _ in range(store.ANALYSIS_TRIES):
+        item = store.claim_ai_check()
+        store.finish_ai_check(item, status="queued")
+    assert store.claim_ai_check().id != item.id
+    db.expire_all()
+    assert db.get(AiCheck, item.id).status == "failed"
+    assert not store.finish_ai_check(item, status="done", **RESULT)  # หมดสิทธิ์เขียนแล้ว
+
+
+# ---------- การคำนวณ ----------
+
+def measured(**change) -> dict:
+    return {"tokens": 100, "broken": 0.0, "traces": [],
+            "features": {"line_mean": 40.0, "blank": 0.1}} | change
+
+
+def test_score_explains_itself_and_refuses_when_unsure():
+    found = ai_check.score("python", measured(), FAKE)
+    assert found.percent == 98.2 and found.level == "high"
+    assert found.reasons[0] == {"name": "line_mean", "value": 40.0, "usual": 18, "toward": "ai"}
+    for language, change, outcome in (
+            ("java", {}, "language"), ("python", {"tokens": 9}, "short"),
+            ("python", {"tokens": 0}, "short"), ("python", {"broken": 0.3}, "unparsable")):
+        refused = ai_check.score(language, measured(**change), FAKE)
+        assert (refused.outcome, refused.percent, refused.level) == (outcome, None, None)
+
+
+CODE = {
+    "python": ("main.py", b"# Here's the solution code\nprint(1 + 2)\n"),
+    "c": ("main.c", b"/* Here's the solution code */\nint main(void) { return 0; }\n"),
+    "cpp": ("main.cpp", b"// Here's the solution code\nint main() { return 0; }\n"),
+    "java": ("Main.java", b"// Here's the solution code\nclass Main { }\n"),
+    "csharp": ("Main.cs", b"// Here's the solution code\nclass P { static void Main() { } }\n"),
+}
+
+
+@pytest.mark.parametrize("language", CODE)
+def test_every_language_is_read_in_the_sandbox(language):
+    name, content = CODE[language]
+    found = ai_check.analyse(language, {name: content}, {})
+    assert found.traces[0]["line"] == 1
+    given = ai_check.analyse(language, {name: content}, {name: content})
+    assert given.outcome == "short" and given.traces == []  # โค้ดตั้งต้นไม่ใช่ของนักศึกษา
+    assert ai_check.analyse(language, {name: b""}, {}).outcome == "short"

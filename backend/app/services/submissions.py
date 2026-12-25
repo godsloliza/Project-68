@@ -107,7 +107,7 @@ def create(
 
 # ---------- ดูการส่ง ----------
 
-def _visible(user: User) -> ColumnElement[bool]:
+def visible(user: User) -> ColumnElement[bool]:
     if user.role == "admin":
         return true()
     if user.role == "teacher":
@@ -120,13 +120,13 @@ def get(db: Session, user: User, submission_id: int) -> Submission:
     if db.get(Submission, submission_id) is None:
         raise NotFound
     submission = db.scalar(
-        select(Submission).where(Submission.id == submission_id, _visible(user)))
+        select(Submission).where(Submission.id == submission_id, visible(user)))
     if submission is None:
         raise Forbidden
     return submission
 
 
-def _is_latest() -> ColumnElement[bool]:
+def is_latest() -> ColumnElement[bool]:
     newer = aliased(Submission)
     return ~exists().where(
         newer.assignment_id == Submission.assignment_id,
@@ -149,7 +149,7 @@ def list_submissions(
 ) -> tuple[list[SubmissionOut], int]:
     """check กรองการส่งครั้งล่าสุดตาม CHECK_STATES ส่วน within คือเลขการส่งที่คัดตามสิทธิ์มาแล้ว"""
     stmt = (
-        select(Submission).where(_visible(user) if within is None else Submission.id.in_(within))
+        select(Submission).where(visible(user) if within is None else Submission.id.in_(within))
         .options(
             joinedload(Submission.assignment).joinedload(Assignment.course),
             joinedload(Submission.user), joinedload(Submission.section),
@@ -160,7 +160,7 @@ def list_submissions(
     if check:
         stmt = (stmt.join(Assignment, Assignment.id == Submission.assignment_id)
                 .outerjoin(ExecutionJob, ExecutionJob.submission_id == Submission.id)
-                .where(_is_latest(), CHECK_STATES[check]))
+                .where(is_latest(), CHECK_STATES[check]))
     if assignment_id:
         stmt = stmt.where(Submission.assignment_id == assignment_id)
     if user_id:
@@ -268,7 +268,7 @@ def latest_counts(db: Session, user: User) -> dict[str, int]:
         .join(Assignment, Assignment.id == Submission.assignment_id)
         .outerjoin(ExecutionJob, ExecutionJob.submission_id == Submission.id)
         .outerjoin(Grade, Grade.submission_id == Submission.id)
-        .where(_visible(user), _is_latest())
+        .where(visible(user), is_latest())
     ).one()
     counts = {"waiting": waiting, "failed": failed, "outdated": outdated}
     return counts if average is None else counts | {"average_percent": int(average)}

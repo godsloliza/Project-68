@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.database import SessionLocal
 from app.models import (
+    AiCheck,
     Assignment,
     CodeAnalysis,
     ExecutionJob,
@@ -254,6 +255,7 @@ def finish(
                 grade.breakdown = None
             if first or result.verdict != old_verdict or grade.score != before:
                 notifications.submission_changed(db, job.submission, "result")
+            _request_ai_check(db, job.submission_id)
             if result.verdict != "compile_error":
                 if assessment and assessment.analysis:
                     _save_analysis(db, job.submission_id, *assessment.analysis)
@@ -261,6 +263,10 @@ def finish(
                     _request_analysis(db, job.submission_id)
         db.commit()
         return True
+
+
+def _request_ai_check(db: Session, submission_id: int) -> None:
+    db.execute(insert(AiCheck).values(submission_id=submission_id).on_conflict_do_nothing())
 
 
 def _request_analysis(db: Session, submission_id: int) -> None:
@@ -360,6 +366,58 @@ def finish_analysis(claimed: Analysis, **result) -> bool:
         saved = db.execute(
             update(CodeAnalysis)
             .where(CodeAnalysis.id == claimed.id, CodeAnalysis.token == claimed.token)
+            .values(token=None, lease_until=None, finished_at=func.now(), **result)
+            .execution_options(synchronize_session=False)).rowcount == 1
+        db.commit()
+        return saved
+
+
+# ---------- โอกาสที่ใช้ AI ----------
+
+@dataclass
+class AiJob:
+    id: int
+    token: str
+    language: str
+    files: list[File]
+    base: list[File]
+
+    def read(self) -> tuple[dict[str, bytes], dict[str, bytes]]:
+        return _read(self.files), _read(self.base)
+
+
+def claim_ai_check() -> AiJob | None:
+    with SessionLocal() as db:
+        while item := db.scalar(
+            select(AiCheck)
+            .where(or_(
+                AiCheck.status == "queued",
+                and_(AiCheck.status == "running", AiCheck.lease_until < func.now())))
+            .order_by(AiCheck.id).limit(1).with_for_update(skip_locked=True)
+        ):
+            if item.tries >= ANALYSIS_TRIES:
+                item.status, item.token, item.finished_at = "failed", None, func.now()
+                db.commit()
+                continue
+            item.status, item.token = "running", uuid.uuid4().hex
+            item.tries += 1
+            item.lease_until = func.now() + ANALYSIS_LEASE
+            submission = db.get(Submission, item.submission_id)
+            base = similarity.base_files(db, submission.assignment_id).get(submission.language, [])
+            claimed = AiJob(item.id, item.token, submission.language, *(
+                [(file.path, file.storage_name, file.sha256) for file in files]
+                for files in (submission.files, base)))
+            db.commit()
+            return claimed
+    return None
+
+
+def finish_ai_check(claimed: AiJob, **result) -> bool:
+    """บันทึกผล หรือคืนเข้าคิวด้วย status="queued" ไม่แตะผลการพิจารณาของผู้สอน"""
+    with SessionLocal() as db:
+        saved = db.execute(
+            update(AiCheck)
+            .where(AiCheck.id == claimed.id, AiCheck.token == claimed.token)
             .values(token=None, lease_until=None, finished_at=func.now(), **result)
             .execution_options(synchronize_session=False)).rowcount == 1
         db.commit()

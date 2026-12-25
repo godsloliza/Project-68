@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.database import SessionLocal
 from app.core.redis import redis_client
 from app.services.judging import QUEUE, WORKER_KEY
-from worker import images, quality, reports, similarity, store, structure
+from worker import ai_check, images, quality, reports, similarity, store, structure
 from worker.assess import Assessment, assess, needs_structure
 from worker.judge import Result, judge
 from worker.sandbox import LABEL, Cancelled, SandboxError, docker
@@ -218,6 +218,8 @@ class Worker:
                         self._preview(preview)
                     elif item := store.claim_analysis():
                         self._analyse(item)
+                    elif check := store.claim_ai_check():
+                        self._check_ai(check)
                     else:
                         break
             except SQLAlchemyError as error:
@@ -242,6 +244,19 @@ class Worker:
         else:
             store.finish_analysis(
                 item, status="done", tool=tool, version=version, issues=issues)
+
+    def _check_ai(self, item: store.AiJob) -> None:
+        try:
+            found = ai_check.analyse(
+                item.language, *item.read(), labels=(f"online-judge.worker={self.name}",),
+                cancelled=self.stopping.is_set)
+        except (Cancelled, SandboxError, OSError) as error:
+            # จำนวนครั้งที่ลองมีเพดาน
+            log.warning("โอกาสที่ใช้ AI %s จะลองใหม่: %s", item.id, type(error).__name__)
+            store.finish_ai_check(item, status="queued")
+            self.stopping.wait(2)
+        else:
+            store.finish_ai_check(item, status="done", **found.values())
 
     # ---------- ความคล้าย ----------
 

@@ -57,6 +57,8 @@ class Action(StrEnum):
     SIMILARITY_STARTED = "similarity_started"
     SIMILARITY_REVIEWED = "similarity_reviewed"
     BASE_CODE_UPDATED = "base_code_updated"
+    AI_CHECK_STARTED = "ai_check_started"
+    AI_CHECK_REVIEWED = "ai_check_reviewed"
     REPORT_EXPORTED = "report_exported"
     SETTING_CHANGED = "setting_changed"
 

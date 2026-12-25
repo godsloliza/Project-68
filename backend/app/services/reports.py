@@ -39,7 +39,7 @@ from app.schemas.report import (
 from app.services import grading, similarity
 from app.services.assignments import get_assignment
 from app.services.courses import Forbidden, NotFound, get_section, visible_section_ids
-from app.services.submissions import _visible
+from app.services.submissions import visible
 
 # เวลาไทยไม่มีการปรับฤดูกาล จึงไม่ต้องพึ่งฐานข้อมูลเขตเวลาของเครื่อง
 THAI_TIME = timezone(timedelta(hours=7))
@@ -182,7 +182,7 @@ def trend(db: Session, user: User) -> list[DayCount]:
     start = datetime(days[0].year, days[0].month, days[0].day, tzinfo=THAI_TIME)
     day = func.date(func.timezone("Asia/Bangkok", Submission.submitted_at))
     counts = dict(db.execute(
-        select(day, func.count()).where(_visible(user), Submission.submitted_at >= start)
+        select(day, func.count()).where(visible(user), Submission.submitted_at >= start)
         .group_by(day)).all())
     return [DayCount(day=item, submissions=counts.get(item, 0)) for item in days]
 

@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 
 from app.api import (
+    ai_checks,
     assignments,
     audit,
     auth,
@@ -35,8 +36,8 @@ app = FastAPI(
     openapi_url="/api/openapi.json" if settings.api_docs else None,
 )
 for module in (
-    auth, users, courses, sections, assignments, rubrics, submissions, judging, similarity,
-    people, dashboard, audit, reports, notifications, system_settings,
+    auth, users, courses, sections, assignments, rubrics, submissions, judging, ai_checks,
+    similarity, people, dashboard, audit, reports, notifications, system_settings,
 ):
     app.include_router(module.router)
 

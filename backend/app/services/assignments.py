@@ -194,6 +194,7 @@ def _base(user: User, assignment: Assignment) -> dict[str, Any]:
     columns = (
         "id", "course_id", "title", "description", "allowed_languages", "status", "max_score",
         "late_penalty_percent", "max_attempts", "time_limit_ms", "memory_limit_mb",
+        "ai_policy",
     )
     return {name: getattr(assignment, name) for name in columns} | {
         "course_code": assignment.course.code, "course_name": assignment.course.name,

@@ -75,6 +75,8 @@ def finish(connection):
     connection.execute(text("UPDATE submissions SET status = 'accepted'"))
     connection.execute(text("UPDATE execution_jobs SET status = 'done'"))
     connection.execute(text("UPDATE code_analysis SET status = 'done'"))
+    connection.execute(text("INSERT INTO ai_checks (submission_id, status) "
+                            "SELECT id, 'done' FROM submissions ON CONFLICT DO NOTHING"))
 
 
 def snapshot():

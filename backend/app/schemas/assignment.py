@@ -11,6 +11,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.ai_check import AiPolicy
 from app.schemas.common import MAX_ID, InputModel
 from app.schemas.course import StudentOut, text
 from app.schemas.judging import AnalysisOut, CheckOut
@@ -39,6 +40,7 @@ class AssignmentIn(InputModel):
     max_attempts: int | None = Field(default=None, ge=1, le=1000)
     time_limit_ms: int = Field(default=1000, ge=100, le=10000)
     memory_limit_mb: int = Field(default=256, ge=16, le=1024)
+    ai_policy: AiPolicy | None = None
 
 
 class StatusIn(InputModel):
@@ -86,6 +88,7 @@ class AssignmentOut(BaseModel):
     max_attempts: int | None
     time_limit_ms: int
     memory_limit_mb: int
+    ai_policy: AiPolicy | None = None
     can_edit: bool
     rubric: RubricSummary | None = None  # ว่างเมื่อให้คะแนนจาก test case อย่างเดียว
     # ของนักศึกษา: เวลาของกลุ่มตัวเอง และการส่งล่าสุด

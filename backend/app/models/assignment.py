@@ -45,6 +45,8 @@ class Assignment(Base):
     # เกณฑ์แยกด้าน รูปแบบอยู่ใน app/schemas/rubric.py ว่างคือให้คะแนนจาก test case อย่างเดียว
     rubric: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     rubric_version: Mapped[int] = mapped_column(default=0, server_default="0")
+    # forbidden / declare / allowed ว่างคือยังไม่ได้กำหนด มีผลต่อข้อความที่แสดง ไม่มีผลต่อคะแนน
+    ai_policy: Mapped[str | None] = mapped_column(String(10))
 
     course: Mapped[Course] = relationship()
 

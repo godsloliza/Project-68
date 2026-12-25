@@ -4,7 +4,7 @@ COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --only-binary :all: -r /tmp/requirements.txt \
     && useradd --uid 10001 --create-home --shell /usr/sbin/nologin runner \
     && mkdir /opt/oj
-COPY --chmod=644 compare.py signals.py structure.py /opt/oj/
+COPY --chmod=644 compare.py signals.py structure.py style.py /opt/oj/
 ENV PYTHONDONTWRITEBYTECODE=1
 USER 10001:10001
 WORKDIR /work

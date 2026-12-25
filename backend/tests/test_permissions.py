@@ -114,6 +114,13 @@ TABLE: dict[str, tuple[str, dict]] = {
     "POST /api/assignments/{assignment_id}/similarity": (STAFF, {"json": {"language": "python"}}),
     "POST /api/assignments/{assignment_id}/base-code": (OWNER, CODE),
     "DELETE /api/assignments/{assignment_id}/base-code/{language}": (OWNER, {}),
+    "GET /api/ai-checks": (TEACHERS, {}),
+    "GET /api/ai-checks/summary": (TEACHERS, {}),
+    "POST /api/assignments/{assignment_id}/ai-checks": (STAFF, {}),
+    "GET /api/submissions/{submission_id}/ai-check": (OWNER, {}),
+    "POST /api/submissions/{submission_id}/ai-check": (OWNER, {}),
+    "PUT /api/submissions/{submission_id}/ai-check/review": (
+        OWNER, {"json": {"review": "cleared"}}),
     "GET /api/similarity/summary": (TEACHERS, {}),
     "GET /api/similarity/pairs": (TEACHERS, {}),
     "GET /api/similarity/runs/{run_id}": (STAFF, {}),
