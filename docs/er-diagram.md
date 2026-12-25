@@ -9,6 +9,7 @@ erDiagram
   courses ||--o{ assignments : course_id
   users |o--o{ audit_logs : actor_id
   users |o--o{ audit_logs : target_user_id
+  users ||--o| avatars : user_id
   assignments ||--o{ base_files : assignment_id
   submissions ||--o| code_analysis : submission_id
   users ||--o{ courses : teacher_id
@@ -19,9 +20,12 @@ erDiagram
   submissions ||--o| grades : submission_id
   users |o--o{ grades : graded_by
   users ||--o{ notifications : user_id
+  assignments ||--o{ reference_files : assignment_id
   users ||--o{ report_exports : user_id
   assignments |o--o{ report_exports : assignment_id
   sections |o--o{ report_exports : section_id
+  assignments ||--o{ rubric_previews : assignment_id
+  users ||--o{ rubric_previews : user_id
   courses ||--o{ sections : course_id
   users ||--o{ sections : teacher_id
   similarity_results ||--o{ similarity_details : result_id
@@ -65,6 +69,8 @@ erDiagram
     integer time_limit_ms
     integer memory_limit_mb
     integer tests_version
+    jsonb rubric
+    integer rubric_version
   }
   audit_logs {
     biginteger id PK
@@ -74,6 +80,14 @@ erDiagram
     integer target_user_id FK
     string ip_address
     jsonb detail
+  }
+  avatars {
+    integer id PK
+    integer user_id FK, UK
+    string storage_name UK
+    integer size
+    string sha256
+    datetime updated_at
   }
   base_files {
     integer id PK
@@ -129,6 +143,7 @@ erDiagram
   grades {
     integer submission_id PK, FK
     numeric auto_score
+    jsonb breakdown
     numeric override_score
     text override_reason
     text feedback
@@ -143,6 +158,16 @@ erDiagram
     jsonb data
     datetime created_at
     datetime read_at
+  }
+  reference_files {
+    integer id PK
+    integer assignment_id FK
+    string language
+    integer solution
+    string path
+    string storage_name UK
+    integer size
+    string sha256
   }
   report_exports {
     integer id PK
@@ -164,6 +189,19 @@ erDiagram
   roles {
     integer id PK
     string name UK
+  }
+  rubric_previews {
+    integer id PK
+    integer assignment_id FK
+    integer user_id FK
+    jsonb rubric
+    string status
+    string token
+    datetime lease_until
+    integer tries
+    jsonb results
+    datetime created_at
+    datetime finished_at
   }
   sections {
     integer id PK
@@ -197,6 +235,8 @@ erDiagram
     boolean is_identical
     boolean is_short
     boolean is_partial
+    string level
+    jsonb signals
     string review
     text note
     integer reviewed_by FK
@@ -220,6 +260,7 @@ erDiagram
     string base_sha
     string structure_version
     integer min_nodes
+    integer levels_version
     jsonb members
     jsonb clusters
   }
