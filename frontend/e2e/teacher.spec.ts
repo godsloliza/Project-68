@@ -99,6 +99,8 @@ test('teacher creates an assignment step by step and publishes it', async ({ pag
   await expect(trial).toContainText('ผ่าน 1 จาก 2 ชุด', { timeout: 20_000 })
   await expect(trial).toContainText('ok2')
 
+  await page.getByRole('link', { name: 'ถัดไป: เกณฑ์คะแนน' }).click()
+  await expect(page.getByRole('radio', { name: /test case อย่างเดียว/ })).toBeChecked()
   await page.getByRole('link', { name: 'ถัดไป: ตรวจทาน' }).click()
   await expect(page.getByText('เฉลยยังไม่ผ่านทุกชุด')).toBeVisible()
   await expect(page.getByText('ตัวอย่าง 1 ชุด ซ่อนไว้ 1 ชุด')).toBeVisible()

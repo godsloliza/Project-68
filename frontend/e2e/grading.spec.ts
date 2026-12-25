@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login } from './helpers'
+import { login, settled } from './helpers'
 
 const SOLUTION = 'def twice(n):\n    return n * 2\n\nfor i in range(3):\n    print(twice(i))\n'
 
@@ -44,6 +44,8 @@ test('teacher sets a rubric, sees examples and keeps the old scores until a rech
 test('teacher previews a rubric on real submissions without changing a score', async ({ page }) => {
   await login(page, 'kru@example.com')
   await page.goto('/submissions/16')
+  // ตัวเลขไล่ขึ้นตอนเปิดหน้า รอให้หยุดก่อนจดค่า
+  await settled(page)
   const before = await page.locator('.score-panel .score').innerText()
   await page.goto('/assignments/8/edit?step=grading')
   await page.getByLabel('ผลการทำงานของโปรแกรม (%)').fill('30')
