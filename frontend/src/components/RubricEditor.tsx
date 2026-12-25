@@ -94,7 +94,7 @@ function Editor({ assignment, data, next, reload, onSaved }: Props & { data: Rub
             <section className="panel" data-aos="fade-up">
               <h2>น้ำหนักของแต่ละด้าน</h2>
               <WeightBar weights={rubric.weights} />
-              <div className="field-row mt-4">
+              <div className="weights mt-4">
                 {COMPONENT_KEYS.map((key) => (
                   <Field key={key} label={`${COMPONENTS[key].name} (%)`} help={COMPONENTS[key].help} type="number" min={0} max={100} value={Number.isNaN(rubric.weights[key]) ? '' : rubric.weights[key]} onChange={(event) => change({ weights: { ...rubric.weights, [key]: event.target.valueAsNumber } })} />
                 ))}
