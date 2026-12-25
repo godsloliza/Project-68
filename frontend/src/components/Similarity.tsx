@@ -8,6 +8,7 @@ import { dateTime } from '../time'
 import { useApi } from '../useApi'
 import { usePoll } from '../usePoll'
 import { Badge } from './Badge'
+import { OpenRow } from './OpenRow'
 import { JudgeOffline } from './CheckView'
 import { FileDrop } from './FileDrop'
 import { FormDialog } from './FormDialog'
@@ -100,7 +101,7 @@ export function Similarity({ assignmentId }: { assignmentId: number }) {
         ) : (
           <ul className="ledger" data-aos="fade-up">
             {data.runs.map((run) => (
-              <li key={run.id}>
+              <OpenRow as="li" key={run.id} to={run.status === 'done' ? `/similarity/${run.id}` : undefined}>
                 <div className="gutter"><b>{LANGUAGES[run.language].name}</b><small>{run.status === 'done' ? `${run.submissions} คน` : ''}</small></div>
                 <div className="line">
                   {run.status === 'done' ? <Link to={`/similarity/${run.id}`}>ผลวันที่ {dateTime(run.finished_at!)}</Link> : <span>{run.status === 'failed' ? `วิเคราะห์ไม่สำเร็จ ${dateTime(run.finished_at!)}` : `เริ่มเมื่อ ${dateTime(run.created_at)}`}</span>}
@@ -111,7 +112,7 @@ export function Similarity({ assignmentId }: { assignmentId: number }) {
                   </small>
                 </div>
                 <div className="end"><RunBadge run={run} /></div>
-              </li>
+              </OpenRow>
             ))}
           </ul>
         )}

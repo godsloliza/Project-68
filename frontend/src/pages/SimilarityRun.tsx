@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Art } from '../components/Art'
 import { Badge } from '../components/Badge'
+import { FilterBar } from '../components/FilterBar'
+import { OpenRow } from '../components/OpenRow'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { LevelBadge, RunBadge, SignalNote } from '../components/Similarity'
@@ -88,7 +90,7 @@ function View({ run }: { run: RunDetail }) {
       ) : run.status === 'done' && <div className="note mb-4"><p>ผลนี้วิเคราะห์ก่อนมีการจัดระดับ <Link to={`/assignments/${run.assignment_id}?tab=similarity`}>วิเคราะห์ใหม่</Link>เพื่อดูระดับและเหตุผล</p></div>}
       <section className="mb-4" ref={list}>
         <h2 className="mb-3">คู่ที่คล้ายที่สุด</h2>
-        <div className="filter">
+        <FilterBar>
           <select className="form-select" aria-label="ชนิดของคู่" value={group} onChange={(event) => setGroup(event.target.value as typeof group)}>
             {run.has_levels && <option value="notable">คู่ที่ควรเปิดดู {run.notable} คู่</option>}
             {run.has_levels && (Object.keys(LEVELS) as Level[]).map((level) => <option key={level} value={level}>{LEVELS[level].name} {run.levels[level]} คู่</option>)}
@@ -118,9 +120,9 @@ function View({ run }: { run: RunDetail }) {
             <option value="maximum">เรียงตามลำดับคำสั่ง (สูงสุด)</option>
             {run.structure_version && <option value="structure">เรียงตามโครงสร้าง</option>}
           </select>
-        </div>
+        </FilterBar>
         {group === 'short' && <div className="note warn mb-4"><p>โค้ดที่เขียนเองสั้นกว่า {run.short_tokens} หน่วยมักเหมือนกันเพราะเขียนได้แบบเดียว จึงไม่จัดอันดับรวมกับคู่อื่น</p></div>}
-        <PagedList<Pair> key={path} path={path} empty={group === 'similar' && minimum && run.groups.similar
+        <PagedList<Pair> key={path} path={path} unit="คู่" empty={group === 'similar' && minimum && run.groups.similar
           ? <EmptyState art="search" title={`ไม่มีคู่ที่คล้ายกันตั้งแต่ ${minimum}% ตามตัวกรองนี้`} action={<button type="button" className="btn btn-quiet" onClick={() => setMinimum(0)}>ดูทุกค่า</button>} />
           : group === 'notable' && run.notable === 0 ? <EmptyState art="done" title={NOTHING_FOUND} action={<button type="button" className="btn btn-quiet" onClick={() => setGroup('all')}>ดูทุกคู่</button>} />
           : <EmptyState art="search" title="ไม่มีคู่ที่ตรงกับตัวกรองนี้" />}>
@@ -213,14 +215,14 @@ function Pairs({ items }: { items: Pair[] }) {
           {items.map((pair) => {
             const [label, tone, icon] = REVIEWS[pair.review]
             return (
-              <tr key={pair.id}>
+              <OpenRow key={pair.id} to={`/similarity/pairs/${pair.id}`}>
                 <td data-label="คู่" className="pair"><div><Who member={pair.first} /></div><div><Who member={pair.second} /></div></td>
                 <td data-label="ระดับ"><LevelBadge level={pair.level} /></td>
                 <td data-label="ลำดับคำสั่ง"><b>{similar(pair, 'average')}</b>{pair.maximum !== null && <small>สูงสุด {similar(pair, 'maximum')}</small>}{pair.is_partial && pair.average! >= 1 && <small>ตรวจได้ไม่ครบ</small>}{pair.is_identical && <small>ไฟล์เหมือนกัน</small>}</td>
                 <td data-label="โครงสร้าง"><b>{structure(pair)}</b>{pair.structure_partial && pair.structure! >= 1 && <small>ตรวจได้ไม่ครบ</small>}</td>
                 <td data-label="การพิจารณา"><Badge tone={tone} icon={icon}>{label}</Badge></td>
                 <td className="actions"><div><Link className="btn btn-quiet btn-sm" to={`/similarity/pairs/${pair.id}`}>เทียบโค้ด<span className="visually-hidden">ของ {nameOf(pair.first)} กับ {nameOf(pair.second)}</span></Link></div></td>
-              </tr>
+              </OpenRow>
             )
           })}
         </tbody>

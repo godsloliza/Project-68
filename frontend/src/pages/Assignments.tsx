@@ -1,72 +1,71 @@
 import { useCallback } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { apiAll, type Assignment, type Course } from '../api'
 import { useUser } from '../auth'
 import { Agenda } from '../components/Agenda'
 import { AssignmentTable } from '../components/AssignmentTable'
-import { TabLine } from '../components/Motion'
+import { FilterBar } from '../components/FilterBar'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { SearchBox } from '../components/SearchBox'
-import { EmptyState } from '../components/States'
+import { EmptyState, Invite } from '../components/States'
+import { Tabs } from '../components/Tabs'
 import { courseTitle } from '../course'
 import { useApi } from '../useApi'
+import { useFilters } from '../useFilters'
 
-const STUDENT_TABS = [['', 'ทั้งหมด'], ['todo', 'ต้องส่ง'], ['submitted', 'ส่งแล้ว'], ['missed', 'ขาดส่ง']]
-const STAFF_TABS = [['', 'ทั้งหมด'], ['published', 'เผยแพร่แล้ว'], ['draft', 'ฉบับร่าง'], ['closed', 'ปิดแล้ว']]
+const ALL = { value: '', label: 'ทั้งหมด', icon: 'bi-collection' }
+const STUDENT_TABS = [ALL, { value: 'todo', label: 'ต้องส่ง', icon: 'bi-inbox' }, { value: 'submitted', label: 'ส่งแล้ว', icon: 'bi-send-check' }, { value: 'missed', label: 'ขาดส่ง', icon: 'bi-calendar-x' }]
+const STAFF_TABS = [ALL, { value: 'published', label: 'เผยแพร่แล้ว', icon: 'bi-broadcast' }, { value: 'draft', label: 'ฉบับร่าง', icon: 'bi-pencil-square' }, { value: 'closed', label: 'ปิดแล้ว', icon: 'bi-lock' }]
 
 const loadCourses = (path: string) => apiAll<Course>(path)
 
 export function Assignments() {
   const student = useUser().role === 'student'
-  const [params, setParams] = useSearchParams()
+  const { get, set } = useFilters()
   const { data: courses } = useApi('/courses', loadCourses)
-  const get = (name: string) => params.get(name) ?? ''
-  const change = useCallback(
-    (name: string, value: string) =>
-      setParams((old) => {
-        const next = new URLSearchParams(old)
-        if (value) next.set(name, value)
-        else next.delete(name)
-        return next
-      }, { replace: true }),
-    [setParams],
-  )
-  const search = useCallback((text: string) => change('q', text), [change])
+  const search = useCallback((q: string) => set({ q }), [set])
 
-  const query = new URLSearchParams()
-  for (const [from, to] of [['state', 'state'], ['course', 'course_id'], ['q', 'search'], ['sort', 'sort']]) {
-    if (get(from)) query.set(to, get(from))
-  }
+  const [course, word] = [get('course'), get('q')]
+  const narrowed = new URLSearchParams()
+  if (course) narrowed.set('course_id', course)
+  if (word) narrowed.set('search', word)
+  const { data: counts } = useApi<Record<string, number>>(`/assignments/counts?${narrowed}`) // ยอดบนแท็บนับตามวิชาและคำค้นที่เลือกอยู่
+  const query = new URLSearchParams(narrowed)
+  if (get('state')) query.set('state', get('state'))
+  const filtered = query.size > 0
+  if (get('sort')) query.set('sort', get('sort'))
   const path = `/assignments?${query}`
-  const filtered = [...query].length > 0
-  const course = get('course')
+  const chosen = courses?.find((item) => String(item.id) === course)
 
   return (
     <>
       <PageHeader title="งาน" actions={!student && <Link className="btn btn-primary" to={course ? `/assignments/new?course=${course}` : '/assignments/new'}>สร้างงาน</Link>} />
-      <nav className="tabs" aria-label="สถานะงาน">
-        {(student ? STUDENT_TABS : STAFF_TABS).map(([value, label]) => {
-          const to = new URLSearchParams(params)
-          if (value) to.set('state', value)
-          else to.delete('state')
-          return <Link key={value} to={`?${to}`} replace aria-current={get('state') === value ? 'page' : undefined}>{label}{get('state') === value && <TabLine group="state" active={value} />}</Link>
-        })}
-      </nav>
-      <div className="filter">
-        <SearchBox label="ค้นหาชื่องาน" onSearch={search} initial={get('q')} />
-        <select className="form-select" aria-label="รายวิชา" value={course} onChange={(event) => change('course', event.target.value)}>
+      <Tabs label="สถานะงาน" name="state" active={get('state')} items={(student ? STUDENT_TABS : STAFF_TABS).map((tab) => ({ ...tab, count: counts?.[tab.value || 'all'] }))} />
+      <FilterBar
+        applied={[
+          word && { label: `ค้นหา “${word}”`, clear: () => search('') },
+          course && { label: chosen ? courseTitle(chosen.code, chosen.name) : 'วิชาที่เลือก', clear: () => set({ course: '' }) },
+        ]}
+        onClear={() => set({ q: '', course: '' })}
+      >
+        <SearchBox label="ค้นหาชื่องาน" onSearch={search} value={word} />
+        <select className="form-select" aria-label="รายวิชา" value={course} onChange={(event) => set({ course: event.target.value })}>
           <option value="">ทุกวิชา</option>
           {courses?.map((item) => <option key={item.id} value={item.id}>{courseTitle(item.code, item.name)}</option>)}
         </select>
-        <select className="form-select" aria-label="เรียงตาม" value={get('sort')} onChange={(event) => change('sort', event.target.value)}>
+        <select className="form-select plain" aria-label="เรียงตาม" value={get('sort')} onChange={(event) => set({ sort: event.target.value })}>
           <option value="">{student ? 'ใกล้กำหนดส่งก่อน' : 'ใหม่ที่สุดก่อน'}</option>
           <option value="title">ชื่องาน</option>
         </select>
-      </div>
+      </FilterBar>
       <PagedList<Assignment>
         key={path}
         path={path}
+        unit="งาน"
+        few={!filtered && (student
+          ? <Invite icon="bi-bell" text="ครบทุกงานแล้ว เมื่ออาจารย์เปิดงานใหม่จะขึ้นที่นี่และมีการแจ้งเตือน" />
+          : <Invite icon="bi-file-earmark-plus" text="เตรียมงานถัดไปไว้ก่อนได้ นักศึกษาจะยังไม่เห็นจนกว่าจะเผยแพร่"><Link className="btn btn-quiet" to="/assignments/new">สร้างงานใหม่</Link></Invite>)}
         empty={
           filtered ? <EmptyState art="search" title="ไม่มีงานที่ตรงกับตัวกรองนี้" action={<Link className="btn btn-quiet" to="/assignments">ล้างตัวกรอง</Link>} />
             : student ? <EmptyState title="ยังไม่มีงาน">งานจะขึ้นที่นี่เมื่ออาจารย์เผยแพร่และถึงเวลาเปิด</EmptyState>

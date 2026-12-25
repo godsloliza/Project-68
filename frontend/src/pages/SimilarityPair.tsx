@@ -143,7 +143,7 @@ function Compare({ pair }: { pair: PairDetail }) {
         ) : <span>ไม่มีส่วนที่ตรงกันยาวพอ</span>}
         <label className="form-check mb-0 sync"><input type="checkbox" className="form-check-input" checked={synced} onChange={(event) => { setSynced(event.target.checked); setFollow({}) }} /> เลื่อนพร้อมกัน</label>
         <div className="tabs sides" role="group" aria-label="เลือกฝั่งที่แสดง">
-          {(['first', 'second'] as const).map((side) => <button key={side} type="button" aria-pressed={shown === side} onClick={() => setShown(side)}>{nameOf(pair[side])}{shown === side && <i className="tab-line" aria-hidden="true" />}</button>)}
+          {(['first', 'second'] as const).map((side) => <button key={side} type="button" aria-pressed={shown === side} onClick={() => setShown(side)}>{shown === side && <i className="tab-line" aria-hidden="true" />}<span>{nameOf(pair[side])}</span></button>)}
         </div>
       </div>
       <div className={`compare show-${shown}`}>

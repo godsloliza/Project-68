@@ -31,7 +31,7 @@ test('teacher reads a report, filters it and downloads both files', async ({ pag
 test('the dashboard shows the same totals as the report', async ({ page }) => {
   await login(page, 'sim@example.com')
   await settled(page)
-  const share = page.locator('.overview .share').first()
+  const share = page.locator('.first-look .share').first()
   const board = await share.innerText()
   await page.getByRole('link', { name: 'ดูรายงาน' }).click()
   await expect(page.locator('.split .share').first()).toBeVisible()
@@ -52,6 +52,7 @@ test('student sees and exports only their own results', async ({ page }) => {
 
 test('the bell counts, opens the right page and can be cleared', async ({ page }) => {
   await login(page, 'three@example.com')
+  await settled(page)
   const bell = page.getByRole('button', { name: /^การแจ้งเตือน/ })
   await expect(bell).toHaveAccessibleName(/ยังไม่อ่าน \d+ รายการ/)
   const before = Number((await bell.getAttribute('aria-label'))!.match(/\d+/)![0])

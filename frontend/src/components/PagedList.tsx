@@ -5,6 +5,7 @@ import { usePoll } from '../usePoll'
 import { ErrorState, Loading } from './States'
 
 const LIMIT = 20
+const FEW = 3
 
 interface Props<T> {
   /** ใส่ key เป็น path เดียวกัน เพื่อกลับไปหน้าแรกเมื่อเปลี่ยนตัวกรอง */
@@ -17,10 +18,12 @@ interface Props<T> {
   pending?: (item: T) => boolean
   /** บอกจำนวนทั้งหมดเหนือรายการ เช่น "คู่" */
   unit?: string
+  /** ต่อท้ายเมื่อทั้งรายการมีไม่เกิน 3 รายการ หน้าจึงไม่ดูว่างเปล่า */
+  few?: ReactNode
   children: (items: T[]) => ReactNode
 }
 
-export function PagedList<T>({ path, empty, version = 0, pending, unit, children }: Props<T>) {
+export function PagedList<T>({ path, empty, version = 0, pending, unit, few, children }: Props<T>) {
   const [offset, setOffset] = useState(0)
   const separator = path.includes('?') ? '&' : '?'
   const { data, error, status, retry, reload } = useApi<Page<T>>(
@@ -41,6 +44,7 @@ export function PagedList<T>({ path, empty, version = 0, pending, unit, children
     <>
       {unit && <p className="list-total" role="status">ทั้งหมด {data.total.toLocaleString('th-TH')} {unit}</p>}
       <div data-aos="fade-up">{children(data.items)}</div>
+      {data.total <= FEW && few}
       {data.total > LIMIT && (
         <nav className="pager" aria-label="เปลี่ยนหน้า">
           <span>

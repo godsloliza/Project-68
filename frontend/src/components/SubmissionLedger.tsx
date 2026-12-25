@@ -4,6 +4,7 @@ import { points } from '../judging'
 import { LANGUAGES } from '../languages'
 import { dateTime } from '../time'
 import { LateBadge, ResultBadge } from './Badge'
+import { OpenRow } from './OpenRow'
 
 interface Props {
   items: Submission[]
@@ -18,7 +19,7 @@ export function SubmissionLedger({ items, showStudent, sameAssignment, current }
   return (
     <ul className="ledger">
       {items.map((item) => (
-        <li key={item.id}>
+        <OpenRow as="li" key={item.id} to={item.id === current ? undefined : `/submissions/${item.id}`}>
           <div className="gutter">
             <small>ครั้งที่</small>
             <b>{item.attempt}</b>
@@ -45,7 +46,7 @@ export function SubmissionLedger({ items, showStudent, sameAssignment, current }
             </div>
             {item.score !== null && <small><b>{points(item.score)}</b> จาก {item.max_score}{item.outdated && ' (เกณฑ์เดิม)'}</small>}
           </div>
-        </li>
+        </OpenRow>
       ))}
     </ul>
   )

@@ -1,5 +1,8 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import type { Role } from '../api'
+import { AuthContext, ROLE_NAMES } from '../auth'
+import { menuOf } from '../menu'
 import { useTitle } from '../page'
 import { Art, type ArtName } from './Art'
 
@@ -25,6 +28,11 @@ export function EmptyState({ title, art = 'sheet', children, action }: { title: 
     </div>
   )
 }
+
+/** ต่อท้ายรายการสั้น ๆ บอกว่าครบแล้วและทำอะไรต่อได้ */
+export const Invite = ({ icon, text, children }: { icon: string; text: string; children?: ReactNode }) => (
+  <div className="invite"><i className={`bi ${icon}`} aria-hidden="true" /><p>{text}</p>{children}</div>
+)
 
 interface ErrorProps {
   message: string
@@ -55,23 +63,37 @@ export const NotFound = () => (
   </Missing>
 )
 
-export const NoPermission = () => (
-  <Missing art="locked" code="403" title="บัญชีนี้ไม่มีสิทธิ์เปิดหน้านี้">
-    ถ้าคิดว่าควรเข้าได้ ให้ติดต่ออาจารย์หรือผู้ดูแลระบบ
-  </Missing>
-)
+/** roles คือสิทธิ์ที่เปิดหน้านี้ได้ ไม่ใส่เมื่อหน้านี้เปิดได้ทุกสิทธิ์แต่ข้อมูลเป็นของคนอื่น */
+export function NoPermission({ roles }: { roles?: Role[] }) {
+  const role = useContext(AuthContext)?.user?.role
+  return (
+    <Missing art="locked" code="403" title="บัญชีนี้ไม่มีสิทธิ์เปิดหน้านี้">
+      {roles && role
+        ? `คุณเข้าสู่ระบบเป็น${ROLE_NAMES[role]} หน้านี้เปิดให้เฉพาะ${roles.map((item) => ROLE_NAMES[item]).join('และ')} ไม่มีอะไรเสียหาย เลือกหน้าที่ต้องการต่อได้เลย`
+        : 'ข้อมูลนี้ไม่ได้อยู่ในความดูแลของบัญชีคุณ ถ้าคิดว่าควรเข้าได้ ให้ติดต่ออาจารย์หรือผู้ดูแลระบบ'}
+    </Missing>
+  )
+}
 
 function Missing({ art, code, title, children }: { art: ArtName; code: string; title: string; children: string }) {
   useTitle(title)
+  const user = useContext(AuthContext)?.user
   return (
-    <div className="missing" role="alert">
-      <Art name={art} />
-      <div>
-        <div className="code" aria-hidden="true">{code}</div>
-        <h1>{title}</h1>
-        <p>{children}</p>
-        <Link className="btn btn-primary" to="/">กลับไปหน้าภาพรวม</Link>
+    <div className="missing">
+      <div className="missing-text" role="alert">
+        <Art name={art} />
+        <div>
+          <div className="code" aria-hidden="true">{code}</div>
+          <h1>{title}</h1>
+          <p>{children}</p>
+          <Link className="btn btn-primary" to="/">กลับไปหน้าภาพรวม</Link>
+        </div>
       </div>
+      {user && (
+        <nav className="missing-links" aria-label="หน้าที่เปิดได้">
+          {menuOf(user.role).slice(1).map((item) => <Link key={item.to} to={item.to}><i className={`bi ${item.icon}`} aria-hidden="true" />{item.label}</Link>)}
+        </nav>
+      )}
     </div>
   )
 }

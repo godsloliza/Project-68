@@ -7,11 +7,13 @@ import { Avatar } from '../components/Avatar'
 import { ClosedBadge } from '../components/Badge'
 import { CourseFields } from '../components/CourseFields'
 import { Field } from '../components/Field'
+import { FilterBar } from '../components/FilterBar'
 import { FormDialog } from '../components/FormDialog'
+import { OpenRow } from '../components/OpenRow'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { SearchBox } from '../components/SearchBox'
-import { EmptyState } from '../components/States'
+import { EmptyState, Invite } from '../components/States'
 import { courseBody } from '../courseBody'
 import { courseName } from '../course'
 
@@ -35,19 +37,21 @@ function MyCourses() {
         <PagedList<Section>
           path="/sections"
           version={version}
+          unit="วิชา"
+          few={<Invite icon="bi-key" text="มีรหัสเข้าร่วม 10 ตัวจากอาจารย์อีกวิชาไหม ใส่รหัสแล้วงานของวิชานั้นจะขึ้นทันที"><button type="button" className="btn btn-quiet" onClick={() => setJoining(true)}>ใส่รหัสเข้าร่วม</button></Invite>}
           empty={<EmptyState art="people" title="คุณยังไม่ได้เข้าร่วมวิชาใด">ขอรหัสเข้าร่วม 10 ตัวจากอาจารย์ แล้วกดเข้าร่วมวิชา</EmptyState>}
         >
           {(sections) => (
             <ul className="ledger">
               {sections.map((section) => (
-                <li key={section.id}>
+                <OpenRow as="li" key={section.id} to={`/assignments?course=${section.course_id}`}>
                   <div className="gutter"><b>{section.course_code}</b></div>
                   <div className="line">
                     <Link to={`/assignments?course=${section.course_id}`}>{courseName(section.course_code, section.course_name)}</Link>
                     <small><span>กลุ่ม {section.name}</span><span>ภาคเรียน {section.term}</span><span className="who inline"><Avatar person={section.teacher} /><span>ผู้สอน {section.teacher.full_name}</span></span></small>
                   </div>
                   <div className="end">{(section.is_closed || section.course_closed) && <ClosedBadge />}</div>
-                </li>
+                </OpenRow>
               ))}
             </ul>
           )}
@@ -77,12 +81,14 @@ function ManageCourses() {
   return (
     <>
       <PageHeader title="รายวิชา" actions={<button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>สร้างวิชา</button>} />
-      <div className="filter">
-        <SearchBox label="ค้นหารหัสหรือชื่อวิชา" onSearch={setSearch} />
-      </div>
+      <FilterBar applied={[search && { label: `ค้นหา “${search}”`, clear: () => setSearch('') }]}>
+        <SearchBox label="ค้นหารหัสหรือชื่อวิชา" onSearch={setSearch} value={search} />
+      </FilterBar>
         <PagedList<Course>
           key={path}
           path={path}
+          unit="วิชา"
+          few={!search && <Invite icon="bi-journal-plus" text="สอนวิชาอื่นด้วยไหม เพิ่มวิชาแล้วแจกรหัสเข้าร่วมให้นักศึกษาได้เลย"><button type="button" className="btn btn-quiet" onClick={() => setCreating(true)}>เพิ่มวิชา</button></Invite>}
           empty={search
             ? <EmptyState art="search" title="ไม่พบวิชาที่ค้นหา">ลองค้นด้วยรหัสวิชา</EmptyState>
             : <EmptyState art="people" title="ยังไม่มีรายวิชา">สร้างวิชา แล้วเพิ่มกลุ่มเรียนเพื่อรับรหัสเข้าร่วมให้นักศึกษา</EmptyState>}
@@ -90,14 +96,14 @@ function ManageCourses() {
           {(courses) => (
             <ul className="ledger">
               {courses.map((course) => (
-                <li key={course.id}>
+                <OpenRow as="li" key={course.id} to={`/courses/${course.id}`}>
                   <div className="gutter"><b>{course.code}</b></div>
                   <div className="line">
                     <Link to={`/courses/${course.id}`}>{courseName(course.code, course.name)}</Link>
                     <small>ผู้รับผิดชอบ {course.teacher.full_name}</small>
                   </div>
                   <div className="end">{course.is_closed && <ClosedBadge />}</div>
-                </li>
+                </OpenRow>
               ))}
             </ul>
           )}

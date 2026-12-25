@@ -74,6 +74,7 @@ TABLE: dict[str, tuple[str, dict]] = {
     "POST /api/sections/{section_id}/students": (OWNER, {"json": {"student": "sb@example.com"}}),
     "DELETE /api/sections/{section_id}/students/{student_id}": (OWNER, {}),
     "GET /api/assignments": (EVERYONE, {}),
+    "GET /api/assignments/counts": (EVERYONE, {}),
     "GET /api/assignments/{assignment_id}": (CLASS, {}),
     "PUT /api/assignments/{assignment_id}": (OWNER, {"json": ASSIGNMENT}),
     "PATCH /api/assignments/{assignment_id}/status": (OWNER, {"json": {"status": "closed"}}),

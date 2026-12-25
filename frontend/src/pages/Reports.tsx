@@ -6,6 +6,8 @@ import { StudentName } from '../components/Avatar'
 import { LateBadge, ResultBadge } from '../components/Badge'
 import { Meter, ScoreBars, WorkScores, WorkShare } from '../components/Charts'
 import { Exports } from '../components/Exports'
+import { FilterBar } from '../components/FilterBar'
+import { OpenRow } from '../components/OpenRow'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { EmptyState, ErrorState, Loading } from '../components/States'
@@ -45,16 +47,16 @@ function Staff() {
         <EmptyState art="chart" title="ยังไม่มีงานให้ทำรายงาน" action={<Link className="btn btn-primary" to="/assignments">ไปหน้างาน</Link>}>รายงานจะขึ้นเมื่อมีงานที่เผยแพร่และเปิดรับแล้ว</EmptyState>
       ) : (
         <>
-          <div className="filter">
-            <select className="form-select" aria-label="วิชา" value={course} onChange={(event) => setParams({ course: event.target.value }, { replace: true })}>
+          <FilterBar>
+            <select className="form-select plain" aria-label="วิชา" value={course} onChange={(event) => setParams({ course: event.target.value }, { replace: true })}>
               {courses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
-            <select className="form-select" aria-label="งาน" value={chosen?.id ?? ''} onChange={(event) => setParams({ assignment: event.target.value }, { replace: true })}>
+            <select className="form-select plain" aria-label="งาน" value={chosen?.id ?? ''} onChange={(event) => setParams({ assignment: event.target.value }, { replace: true })}>
               {!chosen && <option value="">เลือกงาน</option>}
               {works.filter((item) => item.course_id === course).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
             </select>
             {chosen && <SectionSelect assignment={chosen.id} value={section} onChange={(value) => setParams(value ? { assignment: String(chosen.id), section: value } : { assignment: String(chosen.id) }, { replace: true })} />}
-          </div>
+          </FilterBar>
           {chosen ? <AssignmentReport key={`${chosen.id}/${section}`} assignment={chosen.id} section={section} /> : <EmptyState art="search" title="ไม่พบงานนี้ในรายงาน">งานอาจยังเป็นฉบับร่าง ยังไม่เปิดรับ หรือไม่ได้อยู่ในกลุ่มที่คุณดูแล</EmptyState>}
         </>
       )}
@@ -99,7 +101,7 @@ function AssignmentReport({ assignment, section }: { assignment: number; section
               <option value="not_yet">ยังไม่ส่ง ยังไม่ถึงกำหนด ({totals.not_yet} คน)</option>
             </select>
           </div>
-          <PagedList<ReportRow> key={path} path={path} empty={<EmptyState art="people" title="ไม่มีนักศึกษาในรายการนี้" />}>
+          <PagedList<ReportRow> key={path} path={path} unit="คน" empty={<EmptyState art="people" title="ไม่มีนักศึกษาในรายการนี้" />}>
             {(rows) => <Rows rows={rows} maximum={data.max_score} />}
           </PagedList>
         </section>
@@ -179,13 +181,13 @@ function Rows({ rows, maximum }: { rows: ReportRow[]; maximum: number }) {
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={`${row.student.id}/${row.section_name}`}>
+            <OpenRow key={`${row.student.id}/${row.section_name}`} to={row.submission_id ? `/submissions/${row.submission_id}` : `/students/${row.student.id}`}>
               <td data-label="นักศึกษา"><StudentName student={row.student}>{row.student.student_code ?? row.student.email}</StudentName></td>
               <td data-label="กลุ่ม">{row.section_name}</td>
               <td data-label="ส่งเมื่อ">{row.submitted_at ? <><Link to={`/submissions/${row.submission_id}`}>{dateTime(row.submitted_at)}</Link><small>ครั้งที่ {row.attempts}</small></> : STATES[row.state]}</td>
               <td data-label="ผลตรวจ">{row.status ? <><ResultBadge status={row.status} /> {row.is_late && <LateBadge />}</> : '-'}</td>
               <td data-label="คะแนน"><b>{row.score === null ? '-' : points(row.score)}</b>{row.score !== null && ` / ${maximum}`}</td>
-            </tr>
+            </OpenRow>
           ))}
         </tbody>
       </table>
@@ -215,13 +217,13 @@ function Mine() {
               </thead>
               <tbody>
                 {data.items.map((item) => (
-                  <tr key={item.assignment_id}>
+                  <OpenRow key={item.assignment_id} to={`/assignments/${item.assignment_id}`}>
                     <td data-label="งาน"><Link to={`/assignments/${item.assignment_id}`}>{item.title}</Link><small>{courseTitle(item.course_code, item.course_name)}</small></td>
                     <td data-label="กำหนดส่ง">{item.due_at ? dateTime(item.due_at) : 'ไม่มี'}</td>
                     <td data-label="การส่ง">{STATES[item.state]}{item.submitted_at && <small>ครั้งที่ {item.attempts} {dateTime(item.submitted_at)}</small>}</td>
                     <td data-label="ผลตรวจ">{item.status ? <ResultBadge status={item.status} /> : '-'}</td>
                     <td data-label="คะแนน"><b>{item.score === null ? '-' : points(item.score)}</b> / {item.max_score}</td>
-                  </tr>
+                  </OpenRow>
                 ))}
               </tbody>
             </table>

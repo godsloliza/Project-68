@@ -38,7 +38,7 @@ export function startPointerGlow() {
     if (frame) return
     frame = requestAnimationFrame(() => {
       frame = 0
-      const card = (event.target as Element | null)?.closest?.<HTMLElement>('.panel, .tile, .case, .ledger > li, .console, .login-intro')
+      const card = (event.target as Element | null)?.closest?.<HTMLElement>('.tile, .console, .login-intro')
       if (!card) return
       const box = card.getBoundingClientRect()
       card.style.setProperty('--mx', `${event.clientX - box.left}px`)

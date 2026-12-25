@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { AuditLog } from '../api'
 import { ACTIONS, actionName, describe } from '../auditText'
+import { FilterBar } from '../components/FilterBar'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { EmptyState } from '../components/States'
@@ -13,7 +14,7 @@ export function AuditLogs() {
   return (
     <>
       <PageHeader title="บันทึกการใช้งาน" description="เหตุการณ์สำคัญทั้งหมด เรียงจากล่าสุด แก้ไขหรือลบจากหน้าเว็บไม่ได้" />
-      <div className="filter">
+      <FilterBar applied={[action && { label: actionName(action), clear: () => setAction('') }]}>
         <label htmlFor="action">เหตุการณ์</label>
         <select id="action" className="form-select" value={action} onChange={(event) => setAction(event.target.value)}>
           <option value="">ทั้งหมด</option>
@@ -21,8 +22,8 @@ export function AuditLogs() {
             <option key={value} value={value}>{label}</option>
           ))}
         </select>
-      </div>
-      <PagedList<AuditLog> key={path} path={path} empty={<EmptyState art="search" title="ไม่มีบันทึกที่ตรงกับตัวกรองนี้" />}>
+      </FilterBar>
+      <PagedList<AuditLog> key={path} path={path} unit="เหตุการณ์" empty={<EmptyState art="search" title="ไม่มีบันทึกที่ตรงกับตัวกรองนี้" />}>
           {(logs) => (
             <div className="sheet"><table className="rows">
               <thead>

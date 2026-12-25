@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { closeConfirm, toast } from '../alerts'
-import { errorText, type Judge, type Role } from '../api'
+import { errorText, type Judge } from '../api'
 import { ROLE_NAMES, useAuth, useUser } from '../auth'
+import { menuOf } from '../menu'
 import { watchHeight } from '../motion'
 import { CrumbHost } from '../page'
 import { useApi } from '../useApi'
@@ -10,17 +11,6 @@ import { Avatar } from './Avatar'
 import { Bell } from './Bell'
 import { DemoMark } from './DemoMark'
 import { Menu } from './Menu'
-
-const MENU: { to: string; label: string; icon: string; roles?: Role[] }[] = [
-  { to: '/', label: 'ภาพรวม', icon: 'bi-house' },
-  { to: '/assignments', label: 'งาน', icon: 'bi-file-earmark-code' },
-  { to: '/submissions', label: 'การส่ง', icon: 'bi-send' },
-  { to: '/courses', label: 'รายวิชา', icon: 'bi-journals' },
-  { to: '/reports', label: 'รายงาน', icon: 'bi-bar-chart' },
-  { to: '/users', label: 'ผู้ใช้', icon: 'bi-people', roles: ['admin'] },
-  { to: '/audit-logs', label: 'บันทึกการใช้งาน', icon: 'bi-clock-history', roles: ['admin'] },
-  { to: '/settings', label: 'ตั้งค่าระบบ', icon: 'bi-sliders', roles: ['admin'] },
-]
 
 function JudgeLight() {
   const { data, reload } = useApi<Judge>('/judge')
@@ -43,7 +33,7 @@ export function Shell() {
   const [crumbHost, setCrumbHost] = useState<HTMLElement | null>(null)
   const content = useRef<HTMLElement>(null)
   const previous = useRef(pathname)
-  const items = MENU.filter((item) => !item.roles || item.roles.includes(user.role))
+  const items = menuOf(user.role)
   const place = /^\/(similarity|ai-checks)(\/|$)/.test(pathname) ? '/assignments' : /^\/students(\/|$)/.test(pathname) ? '/courses' : pathname // หน้าความคล้ายเป็นส่วนหนึ่งของงาน
   const current = items.findIndex((item) => (item.to === '/' ? place === '/' : place === item.to || place.startsWith(`${item.to}/`)))
   const open = openAt === pathname // เปลี่ยนหน้าแล้วเมนูบนมือถือปิดเอง

@@ -73,8 +73,8 @@ export function SourceInput({ languages, draftKey, submitLabel, busy, secondary,
         {info?.rule && <p className="form-text">{info.rule}</p>}
       </fieldset>
       <div className="tabs" role="group" aria-label="วิธีส่ง">
-        <button type="button" aria-pressed={!writing} onClick={() => { setWriting(false); setError(null) }}>อัปโหลดไฟล์{!writing && <TabLine group="source" active="file" />}</button>
-        <button type="button" aria-pressed={writing} onClick={() => { setWriting(true); setError(null) }}>เขียนหรือวางโค้ด{writing && <TabLine group="source" active="code" />}</button>
+        <button type="button" aria-pressed={!writing} onClick={() => { setWriting(false); setError(null) }}>{!writing && <TabLine group="source" active="file" />}<i className="bi bi-upload" aria-hidden="true" /><span>อัปโหลดไฟล์</span></button>
+        <button type="button" aria-pressed={writing} onClick={() => { setWriting(true); setError(null) }}>{writing && <TabLine group="source" active="code" />}<i className="bi bi-code-slash" aria-hidden="true" /><span>เขียนหรือวางโค้ด</span></button>
       </div>
       {writing ? (
         <>

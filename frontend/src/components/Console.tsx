@@ -1,9 +1,8 @@
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Count } from './Motion'
+import { OpenRow } from './OpenRow'
 import { Crumbs } from './PageHeader'
-
-const LINES = Array.from({ length: 40 }, (_, line) => line + 1).join('\n')
 
 interface Props {
   headline: ReactNode
@@ -18,7 +17,6 @@ export function Console({ headline, detail, action, children }: Props) {
   return (
     <header className="console">
       <Crumbs title="ภาพรวม" />
-      <pre className="console-lines" aria-hidden="true">{LINES}</pre>
       <div className="console-text">
         <h1>ภาพรวม</h1>
         <p className="headline">{headline}</p>
@@ -61,34 +59,38 @@ export function Tiles({ items, flat }: { items: Tile[]; flat?: boolean }) {
   )
 }
 
-/** แถวเดียวใต้การ์ด สำหรับสถานะที่ปกติเป็นศูนย์ */
-export function StatusRow({ title, items }: { title: string; items: Tile[] }) {
-  return (
-    <section className="status-row" aria-label={title}>
-      <h2>{title}</h2>
-      <ul className="plain">
-        {items.map(({ label, value, unit, icon, to, alert }) => (
-          <li key={label} className={alert && value ? 'alert-item' : undefined}><i className={`bi ${icon}`} aria-hidden="true" /><Link to={to!}>{label}</Link> <b>{value.toLocaleString('th-TH')} {unit}</b></li>
-        ))}
-      </ul>
-    </section>
-  )
+export interface Check extends Tile {
+  to: string
+  /** บอกว่าควรทำอะไรต่อ แสดงเฉพาะเมื่อต้องดู */
+  hint: string
 }
 
-/** แท่งต่อหนึ่งงาน ความสูงคือสัดส่วนคนที่ส่งแล้ว ตัวเลขจริงกำกับทุกแท่ง */
-export function Turnout({ items }: { items: { id: number; title: string; done: number; total: number }[] }) {
+/** เรื่องที่ต้องดูขึ้นก่อนเป็นแถวใหญ่ เรื่องที่ไม่มีอะไรค้างย่อเหลือบรรทัดเดียวแต่ยังเปิดดูได้ */
+export function Checklist({ items }: { items: Check[] }) {
+  const due = items.filter((item) => item.alert)
+  const calm = items.filter((item) => !item.alert)
+  const amount = ({ value, unit }: Check) => (typeof value === 'number' ? `${value.toLocaleString('th-TH')} ${unit}` : value)
   return (
-    <figure className="turnout">
-      <figcaption>คนที่ส่งแล้วในแต่ละงาน</figcaption>
-      <ul>
-        {items.map((item, index) => (
-          <li key={item.id}>
-            <b>{item.done}/{item.total}</b>
-            <span className="column" aria-hidden="true"><i style={{ '--v': item.total ? item.done / item.total : 0, '--i': index } as CSSProperties} /></span>
-            <span className="name" title={item.title}>{item.title}</span>
-          </li>
-        ))}
-      </ul>
-    </figure>
+    <section className="panel checklist" data-aos="fade-up" aria-labelledby="checklist">
+      <h2 id="checklist">ควรดูตอนนี้</h2>
+      {due.length === 0 ? (
+        <p className="all-clear"><i className="bi bi-check-circle-fill" aria-hidden="true" />ไม่มีเรื่องที่ต้องดูตอนนี้</p>
+      ) : (
+        <ul className="due">
+          {due.map((item) => (
+            <OpenRow as="li" key={item.to + item.label} to={item.to}>
+              <i className={`bi ${item.icon}`} aria-hidden="true" />
+              <div><Link to={item.to}>{item.label}</Link><small>{item.hint}</small></div>
+              <b>{amount(item)}</b>
+            </OpenRow>
+          ))}
+        </ul>
+      )}
+      {calm.length > 0 && (
+        <ul className="calm">
+          {calm.map((item) => <li key={item.label}><Link to={item.to}>{item.label}</Link> <b>{amount(item)}</b></li>)}
+        </ul>
+      )}
+    </section>
   )
 }

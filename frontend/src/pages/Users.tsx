@@ -8,6 +8,8 @@ import { Badge } from '../components/Badge'
 import { Field, Select } from '../components/Field'
 import { FormDialog } from '../components/FormDialog'
 import { RowMenu } from '../components/Menu'
+import { FilterBar } from '../components/FilterBar'
+import { OpenRow } from '../components/OpenRow'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { SearchBox } from '../components/SearchBox'
@@ -116,8 +118,15 @@ export function Users() {
           </>
         }
       />
-      <div className="filter">
-        <SearchBox label="ค้นหาชื่อ อีเมล หรือรหัสนักศึกษา" onSearch={setSearch} initial={search} />
+      <FilterBar
+        applied={[
+          search && { label: `ค้นหา “${search}”`, clear: () => setSearch('') },
+          role && { label: ROLE_NAMES[role as keyof typeof ROLE_NAMES] ?? role, clear: () => set({ role: '' }) },
+          status && { label: status === 'active' ? 'ใช้งานได้' : 'ปิดใช้งาน', clear: () => set({ status: '' }) },
+        ]}
+        onClear={() => set({ q: '', role: '', status: '' })}
+      >
+        <SearchBox label="ค้นหาชื่อ อีเมล หรือรหัสนักศึกษา" onSearch={setSearch} value={search} />
         <select className="form-select" aria-label="สิทธิ์" value={role} onChange={(event) => set({ role: event.target.value })}>
           <option value="">ทุกสิทธิ์</option>
           {ROLE_OPTIONS}
@@ -127,7 +136,7 @@ export function Users() {
           <option value="active">ใช้งานได้</option>
           <option value="disabled">ปิดใช้งาน</option>
         </select>
-      </div>
+      </FilterBar>
       <PagedList<User> key={path} path={path} unit="บัญชี" version={version} empty={<EmptyState art="search" title="ไม่พบผู้ใช้ที่ตรงกับตัวกรองนี้">ลองลดตัวกรอง หรือค้นหาด้วยอีเมล</EmptyState>}>
           {(users) => (
             <div className="sheet"><table className="rows">
@@ -142,7 +151,7 @@ export function Users() {
               </thead>
               <tbody>
                 {users.map((user) => (
-                  <tr key={user.id}>
+                  <OpenRow key={user.id} to={user.role === 'student' ? `/students/${user.id}` : undefined}>
                     <td data-label="ชื่อ">{user.role === 'student' ? <StudentName student={user}>{user.email}</StudentName> : <span className="who"><Avatar person={user} /><span>{user.full_name}<small>{user.email}</small></span></span>}</td>
                     <td data-label="รหัสนักศึกษา">{user.student_code ?? '-'}</td>
                     <td data-label="สิทธิ์">{ROLE_NAMES[user.role]}</td>
@@ -165,7 +174,7 @@ export function Users() {
                         )}
                       </div>
                     </td>
-                  </tr>
+                  </OpenRow>
                 ))}
               </tbody>
             </table></div>

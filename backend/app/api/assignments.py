@@ -35,6 +35,13 @@ def list_assignments(
     return {"items": items, "total": total, **page.model_dump()}
 
 
+@router.get("/assignments/counts")
+def assignment_counts(
+    user: CurrentUser, db: Db, search: Search = "", course_id: OptionalId = None,
+) -> dict[str, int]:
+    return service.count_by_state(db, user, search=search, course_id=course_id)
+
+
 @router.post("/courses/{course_id}/assignments", response_model=AssignmentOut, status_code=201)
 def create_assignment(course_id: Id, data: AssignmentIn, user: Teacher, db: Db, ip: Ip):
     course = get_course(db, user, course_id, manage=True)

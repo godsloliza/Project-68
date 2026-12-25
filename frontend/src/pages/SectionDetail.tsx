@@ -8,6 +8,7 @@ import { ClosedBadge } from '../components/Badge'
 import { SectionFields } from '../components/CourseFields'
 import { Field } from '../components/Field'
 import { FormDialog } from '../components/FormDialog'
+import { OpenRow } from '../components/OpenRow'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { SearchBox } from '../components/SearchBox'
@@ -108,7 +109,7 @@ export function SectionDetail() {
       <section className="block" data-aos="fade-up">
         <div className="section-head">
           <h2>นักศึกษา {section.student_count} คน</h2>
-          <SearchBox label="ค้นหานักศึกษา" onSearch={setSearch} />
+          <SearchBox label="ค้นหานักศึกษา" onSearch={setSearch} value={search} />
         </div>
         <PagedList<Student> key={students} path={students} version={version} empty={search ? <EmptyState art="search" title="ไม่พบนักศึกษาที่ค้นหา" /> : <EmptyState art="people" title="ยังไม่มีนักศึกษาในกลุ่มนี้">แจ้งรหัสเข้าร่วมให้นักศึกษา หรือเพิ่มทีละคนด้วยอีเมลหรือรหัสนักศึกษา</EmptyState>}>
           {(items) => (
@@ -123,14 +124,14 @@ export function SectionDetail() {
               </thead>
               <tbody>
                 {items.map((student) => (
-                  <tr key={student.id}>
+                  <OpenRow key={student.id} to={`/students/${student.id}`}>
                     <td data-label="รหัสนักศึกษา">{student.student_code ?? '-'}</td>
                     <td data-label="ชื่อ"><StudentName student={student}>{!student.is_active && 'บัญชีปิดใช้งาน'}</StudentName></td>
                     <td data-label="อีเมล">{student.email}</td>
                     <td className="actions">
                       <div><button type="button" className="btn btn-quiet btn-sm" onClick={() => askRemove(student)}>นำออก</button></div>
                     </td>
-                  </tr>
+                  </OpenRow>
                 ))}
               </tbody>
             </table></div>

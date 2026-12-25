@@ -115,10 +115,9 @@ def get_assignment(
 
 # ---------- รายการ ----------
 
-def list_assignments(
-    db: Session, user: User, page: PageParams, *, search: str = "",
-    course_id: int | None = None, state: str | None = None, sort: str | None = None,
-) -> tuple[list[AssignmentOut], int]:
+def _filtered(
+    db: Session, user: User, search: str, course_id: int | None, state: str | None,
+) -> Select[Any]:
     if user.role == "student":
         stmt = _student_schedules(user)
     else:
@@ -137,8 +136,29 @@ def list_assignments(
         stmt = stmt.where(Assignment.status == state)
     elif state:
         stmt = stmt.where(false())
+    return stmt
 
-    total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+
+def _count(db: Session, stmt: Select[Any]) -> int:
+    return db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+
+
+def count_by_state(
+    db: Session, user: User, *, search: str = "", course_id: int | None = None,
+) -> dict[str, int]:
+    """จำนวนในแต่ละแท็บของหน้างาน ใช้เงื่อนไขเดียวกับรายการ"""
+    states = (("todo", "submitted", "missed") if user.role == "student"
+              else ("published", "draft", "closed"))
+    return {"all": _count(db, _filtered(db, user, search, course_id, None))} | {
+        state: _count(db, _filtered(db, user, search, course_id, state)) for state in states}
+
+
+def list_assignments(
+    db: Session, user: User, page: PageParams, *, search: str = "",
+    course_id: int | None = None, state: str | None = None, sort: str | None = None,
+) -> tuple[list[AssignmentOut], int]:
+    stmt = _filtered(db, user, search, course_id, state)
+    total = _count(db, stmt)
     if user.role == "student":
         accepting = _accepting()
         orders = {

@@ -82,11 +82,11 @@ test('teacher opens one student from the list and sees everything about their wo
   }
 })
 
-/** จำนวนบนการ์ด แล้วเปิดการ์ดด้วยแป้นพิมพ์ */
+/** จำนวนบนการ์ด แถวที่ควรดู หรือคำอธิบายแผนภูมิ แล้วเปิดด้วยแป้นพิมพ์ */
 async function openTile(page: Page, label: string) {
-  const tile = page.locator('.tile').filter({ has: page.getByRole('link', { name: label, exact: true }) })
+  const tile = page.locator('.tile, .due > li, .calm > li, .share dl > div').filter({ has: page.getByRole('link', { name: label, exact: true }) })
   await settled(page)
-  const count = parseInt(await tile.locator('dd').innerText())
+  const count = parseInt(await tile.locator('dd, b').first().innerText())
   await tile.getByRole('link').focus()
   await page.keyboard.press('Enter')
   return count

@@ -9,6 +9,7 @@ import { COMPONENT_KEYS, COMPONENTS, DEFAULT_RUBRIC, ELEMENTS, rubricProblem, we
 import { useApi } from '../useApi'
 import { usePoll } from '../usePoll'
 import { JudgeOffline } from './CheckView'
+import { OpenRow } from './OpenRow'
 import { WeightBar } from './Charts'
 import { Field, Select } from './Field'
 import { FormDialog } from './FormDialog'
@@ -302,12 +303,12 @@ function Effect({ path, rubric, problem, max }: { path: string; rubric: Rubric; 
                   {data.rows.map((row) => {
                     const gap = row.after - (row.before ?? 0)
                     return (
-                      <tr key={row.submission_id}>
+                      <OpenRow key={row.submission_id} to={`/submissions/${row.submission_id}`}>
                         <td data-label="นักศึกษา"><Link to={`/submissions/${row.submission_id}`}>{row.student.full_name}</Link>{row.is_overridden && <small>อาจารย์แก้คะแนนไว้ คะแนนที่ใช้จริงจะไม่เปลี่ยน</small>}</td>
                         <td data-label="คะแนนตอนนี้">{row.before === null ? '-' : points(row.before)}</td>
                         <td data-label="ตามเกณฑ์นี้">{points(row.after)} จาก {max}</td>
                         <td data-label="ต่างกัน">{gap === 0 ? 'เท่าเดิม' : `${gap > 0 ? 'เพิ่ม' : 'ลด'} ${points(Math.abs(gap))}`}</td>
-                      </tr>
+                      </OpenRow>
                     )
                   })}
                 </tbody>

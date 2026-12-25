@@ -10,7 +10,9 @@ import { Progress } from '../components/AssignmentTable'
 import { Badge, LateBadge, PhaseBadge, ResultBadge, StatusBadge } from '../components/Badge'
 import { RubricCard } from '../components/Breakdown'
 import { JudgingBar } from '../components/JudgingBar'
-import { TabLine } from '../components/Motion'
+import { FilterBar } from '../components/FilterBar'
+import { OpenRow } from '../components/OpenRow'
+import { Tabs } from '../components/Tabs'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { Schedules } from '../components/Schedules'
@@ -126,13 +128,6 @@ function StudentView({ assignment }: { assignment: Assignment }) {
 
 // ---------- ผู้สอน ----------
 
-/** จอแคบแสดงแท็บไม่ครบ เลื่อนเฉพาะแถบแท็บให้เห็นแท็บที่เปิดอยู่ */
-const showTab = (tab: HTMLAnchorElement | null) => {
-  if (tab?.parentElement) tab.parentElement.scrollLeft = tab.offsetLeft - tab.parentElement.offsetLeft
-}
-
-const TABS = [['', 'นักศึกษา'], ['problem', 'โจทย์และชุดทดสอบ'], ['schedule', 'กำหนดเวลา'], ['similarity', 'ความคล้ายของโค้ด'], ['ai', AI_TITLE]]
-
 function StaffView({ assignment, reload }: { assignment: Assignment; reload: () => void }) {
   const [params] = useSearchParams()
   const [rechecked, setRechecked] = useState(0)
@@ -187,11 +182,13 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
           )
         }
       />
-      <nav className="tabs" aria-label="ส่วนของงาน">
-        {TABS.map(([value, label]) => (
-          <Link key={value} to={`?tab=${value}`} replace aria-current={tab === value ? 'page' : undefined} ref={tab === value ? showTab : undefined}>{label}{tab === value && <TabLine group="parts" active={value} />}</Link>
-        ))}
-      </nav>
+      <Tabs label="ส่วนของงาน" name="tab" active={tab} alone items={[
+        { value: '', label: 'นักศึกษา', icon: 'bi-people', count: assignment.student_count },
+        { value: 'problem', label: 'โจทย์และชุดทดสอบ', icon: 'bi-list-check' },
+        { value: 'schedule', label: 'กำหนดเวลา', icon: 'bi-calendar-event' },
+        { value: 'similarity', label: 'ความคล้ายของโค้ด', icon: 'bi-files' },
+        { value: 'ai', label: AI_TITLE, icon: 'bi-robot' },
+      ]} />
       {!draft && tab !== 'similarity' && tab !== 'ai' && <JudgingBar assignmentId={assignment.id} version={cases.data} onRecheck={() => setRechecked((n) => n + 1)} />}
       {tab === '' && <Roster assignment={assignment} schedules={schedules.data ?? []} version={rechecked} />}
       {tab === 'problem' && (
@@ -238,9 +235,16 @@ function Roster({ assignment, schedules, version }: { assignment: Assignment; sc
 
   return (
     <>
-      <div className="filter">
+      <FilterBar
+        applied={[
+          search && { label: `ค้นหา “${search}”`, clear: () => setSearch('') },
+          section && { label: `กลุ่ม ${schedules.find((item) => String(item.section_id) === section)?.section_name ?? ''}`, clear: () => setSection('') },
+          submitted && { label: submitted === 'true' ? 'ส่งแล้ว' : 'ยังไม่ส่ง', clear: () => setSubmitted('') },
+        ]}
+        onClear={() => { setSearch(''); setSection(''); setSubmitted('') }}
+      >
         <Progress done={assignment.submitted_count} total={assignment.student_count} />
-        <SearchBox label="ค้นหานักศึกษา" onSearch={setSearch} />
+        <SearchBox label="ค้นหานักศึกษา" onSearch={setSearch} value={search} />
         <select className="form-select" aria-label="กลุ่มเรียน" value={section} onChange={(event) => setSection(event.target.value)}>
           <option value="">ทุกกลุ่มที่ดูแล</option>
           {schedules.filter((item) => item.opens_at).map((item) => <option key={item.section_id} value={item.section_id}>กลุ่ม {item.section_name}</option>)}
@@ -250,10 +254,11 @@ function Roster({ assignment, schedules, version }: { assignment: Assignment; sc
           <option value="true">ส่งแล้ว</option>
           <option value="false">ยังไม่ส่ง</option>
         </select>
-      </div>
+      </FilterBar>
       <PagedList<RosterRow>
         key={path}
         path={path}
+        unit="คน"
         version={version}
         pending={isPending}
         empty={[...query].length > 0
@@ -276,7 +281,7 @@ function Roster({ assignment, schedules, version }: { assignment: Assignment; sc
               </thead>
               <tbody>
                 {rows.map(({ student, ...row }) => (
-                  <tr key={student.id}>
+                  <OpenRow key={student.id} to={row.submission_id ? `/submissions/${row.submission_id}` : `/students/${student.id}`}>
                     <td data-label="นักศึกษา"><StudentName student={student}>{student.student_code ?? student.email}</StudentName></td>
                     <td data-label="กลุ่ม">{row.section_name}</td>
                     <td data-label="สถานะ">
@@ -285,13 +290,13 @@ function Roster({ assignment, schedules, version }: { assignment: Assignment; sc
                         {row.is_late && <LateBadge />}
                       </div>
                     </td>
-                    <td data-label="ผลตรวจ">{row.status ? <ResultBadge status={row.status} /> : '-'}</td>
-                    <td data-label="คะแนน">{row.score === null ? '-' : points(row.score)}</td>
-                    <td data-label="ส่งล่าสุด">{row.submitted_at ? dateTime(row.submitted_at) : '-'}</td>
+                    <td data-label="ผลตรวจ" data-none={row.status ? undefined : ''}>{row.status ? <ResultBadge status={row.status} /> : '-'}</td>
+                    <td data-label="คะแนน" data-none={row.score === null ? '' : undefined}>{row.score === null ? '-' : points(row.score)}</td>
+                    <td data-label="ส่งล่าสุด" data-none={row.submitted_at ? undefined : ''}>{row.submitted_at ? dateTime(row.submitted_at) : '-'}</td>
                     <td className="actions">
                       <div>{row.submission_id && <Link className="btn btn-quiet btn-sm" to={`/submissions/${row.submission_id}`}>ดูโค้ด<span className="visually-hidden">ของ {student.full_name}</span></Link>}</div>
                     </td>
-                  </tr>
+                  </OpenRow>
                 ))}
               </tbody>
             </table>

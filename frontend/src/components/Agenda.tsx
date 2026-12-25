@@ -5,6 +5,7 @@ import { points } from '../judging'
 import { clock, dayMonth, SOON, timeLeft } from '../time'
 import { useNow } from '../useNow'
 import { Badge, PhaseBadge, ResultBadge } from './Badge'
+import { OpenRow } from './OpenRow'
 
 /** รายการงานของนักศึกษา กำหนดส่งอยู่ในช่องซ้ายเสมอ */
 export function Agenda({ items }: { items: Assignment[] }) {
@@ -16,7 +17,7 @@ export function Agenda({ items }: { items: Assignment[] }) {
         const deadline = item.phase === 'late' ? item.late_until : item.due_at
         const soon = accepting && item.attempts === 0 && deadline !== null && new Date(deadline).getTime() - now < SOON
         return (
-          <li key={item.id}>
+          <OpenRow as="li" key={item.id} to={`/assignments/${item.id}`}>
             <div className={soon ? 'gutter soon' : 'gutter'}>
               {deadline ? <><b>{dayMonth(deadline)}</b><small>{clock(deadline)} น.</small></> : <small>ไม่มีกำหนด</small>}
             </div>
@@ -33,7 +34,7 @@ export function Agenda({ items }: { items: Assignment[] }) {
                 : item.phase === 'ended' ? <Badge tone="bad" icon="bi-x-circle">ขาดส่ง</Badge>
                 : item.phase && <PhaseBadge phase={item.phase} />}
             </div>
-          </li>
+          </OpenRow>
         )
       })}
     </ul>

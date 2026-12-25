@@ -1,21 +1,38 @@
 import { useEffect, useState } from 'react'
 
-/** ค้นหาหลังหยุดพิมพ์ 300 ms โดย onSearch ควรเป็น setState */
-export function SearchBox({ label, onSearch, initial = '' }: { label: string; onSearch: (text: string) => void; initial?: string }) {
-  const [text, setText] = useState(initial)
+/** ค้นหาหลังหยุดพิมพ์ 300 ms ส่ง value เป็นคำที่ใช้กรองอยู่ ช่องจะล้างตามเมื่อถูกล้างจากที่อื่น */
+export function SearchBox({ label, onSearch, value }: { label: string; onSearch: (text: string) => void; value: string }) {
+  const [text, setText] = useState(value)
+  const [sent, setSent] = useState(value)
+  const [seen, setSeen] = useState(value)
+  if (value !== seen) {
+    setSeen(value)
+    if (value !== sent) {
+      setSent(value)
+      setText(value)
+    }
+  }
   useEffect(() => {
-    const timer = setTimeout(() => onSearch(text.trim()), 300)
+    const word = text.trim()
+    if (word === sent) return
+    const timer = setTimeout(() => {
+      setSent(word)
+      onSearch(word)
+    }, 300)
     return () => clearTimeout(timer)
-  }, [text, onSearch])
+  }, [text, sent, onSearch])
   return (
-    <input
-      type="search"
-      className="form-control search"
-      aria-label={label}
-      placeholder={label}
-      maxLength={100}
-      value={text}
-      onChange={(event) => setText(event.target.value)}
-    />
+    <span className="search">
+      <i className="bi bi-search" aria-hidden="true" />
+      <input
+        type="search"
+        className="form-control"
+        aria-label={label}
+        placeholder={label}
+        maxLength={100}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+    </span>
   )
 }

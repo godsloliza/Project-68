@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useLocation } from 'react-router'
+import { Navigate } from 'react-router'
 import { api, errorText, type User } from '../api'
 import { useAuth } from '../auth'
 import { DemoMark } from '../components/DemoMark'
@@ -11,11 +11,11 @@ const LINES = Array.from({ length: 60 }, (_, line) => line + 1).join('\n')
 export function Login() {
   useTitle('เข้าสู่ระบบ')
   const { user, setUser } = useAuth()
-  const location = useLocation()
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
 
-  if (user) return <Navigate to={(location.state as { from?: string } | null)?.from ?? '/'} replace />
+  // ไม่กลับไปหน้าที่เปิดค้างไว้ เพราะคนที่เข้าสู่ระบบอาจเป็นคนละบัญชีกับคนก่อนหน้า
+  if (user) return <Navigate to="/" replace />
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

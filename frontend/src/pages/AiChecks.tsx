@@ -30,17 +30,26 @@ export function AiChecks() {
           <AiNote numbers={rated(data) > 0} />
           {data.waiting > 0 && <JudgeOffline />}
           <AiStartAll counts={data} onStarted={reload} />
-          <div className="filter">
-            <select className="form-select" aria-label="รายวิชา" value={course} onChange={(event) => set({ course: event.target.value, assignment: '' })}>
-              <option value="">ทุกวิชา</option>
-              {[...new Map(all.map((item) => [item.course_id, courseTitle(item.course_code, item.course_name)]))].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
-            <select className="form-select" aria-label="งาน" value={assignment} onChange={(event) => set({ assignment: event.target.value })}>
-              <option value="">ทุกงาน</option>
-              {works.map((item) => <option key={item.assignment_id} value={item.assignment_id}>{item.title}</option>)}
-            </select>
-          </div>
-          <AiList key={data.waiting} counts={{ assignments: chosen, submitted: sum('submitted'), high: sum('high'), some: sum('some'), low: sum('low'), unrated: sum('unrated'), waiting: sum('waiting'), traces: sum('traces'), untraced: sum('untraced') }} query={query.toString()} />
+          <AiList
+            key={data.waiting}
+            applied={[
+              course && { label: works[0] ? courseTitle(works[0].course_code, works[0].course_name) : 'วิชาที่เลือก', clear: () => set({ course: '' }) },
+              assignment && { label: chosen[0]?.title ?? 'งานที่เลือก', clear: () => set({ assignment: '' }) },
+            ]}
+            onClear={() => set({ course: '', assignment: '', level: '' })}
+            filters={<>
+              <select className="form-select" aria-label="รายวิชา" value={course} onChange={(event) => set({ course: event.target.value, assignment: '' })}>
+                <option value="">ทุกวิชา</option>
+                {[...new Map(all.map((item) => [item.course_id, courseTitle(item.course_code, item.course_name)]))].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+              <select className="form-select" aria-label="งาน" value={assignment} onChange={(event) => set({ assignment: event.target.value })}>
+                <option value="">ทุกงาน</option>
+                {works.map((item) => <option key={item.assignment_id} value={item.assignment_id}>{item.title}</option>)}
+              </select>
+            </>}
+            counts={{ assignments: chosen, submitted: sum('submitted'), high: sum('high'), some: sum('some'), low: sum('low'), unrated: sum('unrated'), waiting: sum('waiting'), traces: sum('traces'), untraced: sum('untraced') }}
+            query={query.toString()}
+          />
         </>
       )}
     </>

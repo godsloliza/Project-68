@@ -8,6 +8,7 @@ import { AssignmentTable } from '../components/AssignmentTable'
 import { Badge, ClosedBadge } from '../components/Badge'
 import { CourseFields, SectionFields } from '../components/CourseFields'
 import { FormDialog } from '../components/FormDialog'
+import { OpenRow } from '../components/OpenRow'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { EmptyState, ErrorState, Loading } from '../components/States'
@@ -83,13 +84,13 @@ export function CourseDetail() {
               </thead>
               <tbody>
                 {sections.map((section) => (
-                  <tr key={section.id}>
+                  <OpenRow key={section.id} to={`/sections/${section.id}`}>
                     <td data-label="กลุ่ม"><Link to={`/sections/${section.id}`}>{section.name}</Link></td>
                     <td data-label="ภาคเรียน">{section.term}</td>
                     <td data-label="ผู้สอน"><span className="who inline"><Avatar person={section.teacher} /><span>{section.teacher.full_name}</span></span></td>
                     <td data-label="นักศึกษา">{section.student_count} คน</td>
                     <td data-label="สถานะ">{section.is_closed ? <ClosedBadge /> : <Badge tone="good" icon="bi-unlock">เปิดอยู่</Badge>}</td>
-                  </tr>
+                  </OpenRow>
                 ))}
               </tbody>
             </table></div>

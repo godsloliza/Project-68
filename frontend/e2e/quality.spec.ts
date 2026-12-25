@@ -38,6 +38,7 @@ test('login, menus and dialogs are accessible', async ({ page }) => {
   await expectNoSideScroll(page)
   await expectAccessible(page, 'login on a phone')
   await login(page, 'demo@example.com')
+  await settled(page)
   await page.getByRole('button', { name: 'เปิดเมนู' }).click()
   await page.waitForTimeout(250) // เมนูเลื่อนเข้ามาให้เสร็จก่อนวัดสี
   await expectAccessible(page, 'phone menu')

@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import type { Assignment } from '../api'
 import { dateTime } from '../time'
 import { StatusBadge } from './Badge'
+import { OpenRow } from './OpenRow'
 import { courseTitle } from '../course'
 
 export function Progress({ done, total }: { done: number; total: number }) {
@@ -28,7 +29,7 @@ export function AssignmentTable({ items }: { items: Assignment[] }) {
         </thead>
         <tbody>
           {items.map((item) => (
-            <tr key={item.id}>
+            <OpenRow key={item.id} to={`/assignments/${item.id}`}>
               <td data-label="งาน">
                 <Link to={`/assignments/${item.id}`}>{item.title}</Link>
                 <small>{courseTitle(item.course_code, item.course_name)}</small>
@@ -39,7 +40,7 @@ export function AssignmentTable({ items }: { items: Assignment[] }) {
               </td>
               <td data-label="กำหนดส่งกลุ่มสุดท้าย">{item.due_at ? dateTime(item.due_at) : item.opens_at ? 'ไม่มีกำหนดส่ง' : '-'}</td>
               <td data-label="การส่ง">{item.status === 'draft' ? '-' : <Progress done={item.submitted_count} total={item.student_count} />}</td>
-            </tr>
+            </OpenRow>
           ))}
         </tbody>
       </table>

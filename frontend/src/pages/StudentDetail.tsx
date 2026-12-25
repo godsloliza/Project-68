@@ -7,6 +7,7 @@ import { Avatar } from '../components/Avatar'
 import { Badge, LateBadge, ResultBadge } from '../components/Badge'
 import { Meter, WorkScores, WorkShare } from '../components/Charts'
 import { Tiles } from '../components/Console'
+import { OpenRow } from '../components/OpenRow'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { LevelBadge, SignalNote } from '../components/Similarity'
@@ -71,14 +72,14 @@ function View({ student, sections, totals, work, analysed, similar }: StudentRep
               <thead><tr><th scope="col">งาน</th><th scope="col">การส่ง</th><th scope="col">ผลตรวจ</th><th scope="col">ความถูกต้อง</th><th scope="col">คะแนน</th><th scope="col"><span className="visually-hidden">เปิดดู</span></th></tr></thead>
               <tbody>
                 {work.map((item) => (
-                  <tr key={`${item.assignment_id}/${item.section_name}`}>
+                  <OpenRow key={`${item.assignment_id}/${item.section_name}`} to={item.submission_id ? `/submissions/${item.submission_id}` : `/assignments/${item.assignment_id}`}>
                     <td data-label="งาน"><Link to={`/assignments/${item.assignment_id}`}>{item.title}</Link><small>{item.course_code} กลุ่ม {item.section_name}</small></td>
                     <td data-label="การส่ง">{STATES[item.state]}{item.submitted_at && <small>{dateTime(item.submitted_at)} รวม {item.attempts} ครั้ง</small>}</td>
                     <td data-label="ผลตรวจ">{item.status ? <ResultBadge status={item.status} /> : '-'}</td>
                     <td data-label="ความถูกต้อง" className="wide-cell">{item.tests_percent === null ? '-' : <Meter label={percent(item.tests_percent)} text={`ผ่าน ${item.tests_passed} จาก ${item.tests_total} ชุด`} value={item.tests_percent} />}</td>
                     <td data-label="คะแนน"><b>{item.score === null ? '-' : points(item.score)}</b>{item.score !== null && ` / ${item.max_score}`}</td>
                     <td className="actions"><div>{item.submission_id && <Link className="btn btn-quiet btn-sm" to={`/submissions/${item.submission_id}`}>ดูโค้ด<span className="visually-hidden">ของงาน {item.title}</span></Link>}</div></td>
-                  </tr>
+                  </OpenRow>
                 ))}
               </tbody>
             </table>

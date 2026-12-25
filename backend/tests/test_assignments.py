@@ -218,6 +218,15 @@ def test_lists_filter_by_state_and_put_the_nearest_deadline_first(world):
     assert ids(world.sa, search="%") == [no_limit]
     draft = world.assignment(publish=False)
     assert ids(world.owner, state="draft") == [draft] and ids(world.other, state="draft") == []
+
+    # ยอดบนแท็บเท่ากับจำนวนในรายการของแต่ละสิทธิ์ และนับตามคำค้นกับวิชาที่เลือก
+    for who, states in ((world.sa, ("todo", "submitted", "missed")),
+                        (world.owner, ("published", "draft", "closed")),
+                        (world.other, ("published", "draft", "closed"))):
+        counts = who.get("/api/assignments/counts").json()
+        assert counts == {"all": len(ids(who)), **{key: len(ids(who, state=key)) for key in states}}
+    none = world.owner.get("/api/assignments/counts", params={"search": "ไม่มีชื่อนี้"}).json()
+    assert set(none.values()) == {0}
     assert ids(world.owner, course_id=9999) == []
     stats = world.sa.get("/api/dashboard").json()["stats"]
     idle = {"waiting": 0, "failed": 0, "outdated": 0}

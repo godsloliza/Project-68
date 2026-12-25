@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from '../alerts'
 import { AI_GROUPS, AI_LEVELS, AI_POLICIES, AI_REVIEWS, aiWaiting, checked, describeChange, explain, rated, styleText, traceText, unchecked, type AiCheck, type AiGroup, type AiLevel, type AiPolicy, type AiReview, type AiRow, type AiSummary } from '../ai'
@@ -10,6 +10,8 @@ import { useApi } from '../useApi'
 import { useFilters } from '../useFilters'
 import { usePoll } from '../usePoll'
 import { StudentName } from './Avatar'
+import { FilterBar, type Applied } from './FilterBar'
+import { OpenRow } from './OpenRow'
 import { Badge } from './Badge'
 import { JudgeOffline } from './CheckView'
 import { Area } from './Field'
@@ -133,7 +135,8 @@ export function AiPanel({ submissionId, assignmentId, language }: { submissionId
 }
 
 /** ตัวกรองระดับและรายการ ใช้ทั้งหน้ารวมและแท็บของงาน ยอดในตัวเลือกเท่ากับรายการที่เปิด */
-export function AiList({ counts, query, one }: { counts: AiSummary; query: string; one?: boolean }) {
+/** filters และ applied คือตัวกรองวิชาและงานของหน้ารวม อยู่ในแถบเดียวกับตัวกรองผล */
+export function AiList({ counts, query, one, filters, applied = [], onClear }: { counts: AiSummary; query: string; one?: boolean; filters?: ReactNode; applied?: (Applied | false | '')[]; onClear?: () => void }) {
   const { get, set } = useFilters()
   const level = get('level')
   // ยังไม่มีตัวประเมินที่ผ่านเกณฑ์ก็ไม่มีคอลัมน์และตัวกรองของค่าประมาณ
@@ -142,31 +145,32 @@ export function AiList({ counts, query, one }: { counts: AiSummary; query: strin
   const path = `/ai-checks?${query}${level ? `${query && '&'}level=${level}` : ''}`
   return (
     <>
-      <div className="filter">
+      <FilterBar onClear={onClear} applied={[...applied, level && { label: AI_GROUPS[level as AiGroup] ?? level, clear: () => set({ level: '' }) }]}>
+        {filters}
         <select className="form-select" aria-label="ระดับ" value={level} onChange={(event) => set({ level: event.target.value })}>
           <option value="">ทุกผล</option>
           {groups.map((name) => <option key={name} value={name}>{AI_GROUPS[name]} ({counts[name]} รายการ)</option>)}
         </select>
-      </div>
+      </FilterBar>
       <PagedList<AiRow> key={path} path={path} unit="รายการ" pending={(item) => aiWaiting(item) || item.style.state === 'waiting'} empty={level
         ? <EmptyState art="search" title={level === 'traces' && checked(counts) > 0 ? 'ยังไม่พบข้อความจากการคุยกับ AI ในรายการที่ตรวจแล้ว' : 'ไม่มีรายการที่ตรงกับตัวกรองนี้'} action={<button type="button" className="btn btn-quiet" onClick={() => set({ level: '' })}>ล้างตัวกรอง</button>} />
         : <EmptyState art="done" title="ยังไม่มีการส่งที่ตรวจแล้ว">งานที่ส่งใหม่จะตรวจเองหลังให้คะแนนเสร็จ งานที่ส่งไว้ก่อนให้กดปุ่มตรวจด้านบน</EmptyState>}>
         {(items) => (
           <div className="sheet">
             <table className="rows found ai-rows">
-              <thead><tr><th scope="col">นักศึกษา</th>{!one && <th scope="col">งาน</th>}<th scope="col">ภาษา</th>{numbers && <th scope="col">ค่าประมาณ</th>}<th scope="col">ข้อความจากการคุยกับ AI</th><th scope="col">สไตล์เทียบกับงานก่อนหน้า</th><th scope="col">การพิจารณา</th><th scope="col"><span className="visually-hidden">เปิดดู</span></th></tr></thead>
+              <thead><tr><th scope="col">นักศึกษา</th><th scope="col">{one ? 'ภาษา' : 'งาน'}</th>{numbers && <th scope="col">ค่าประมาณ</th>}<th scope="col">ข้อความจากการคุยกับ AI</th><th scope="col">สไตล์เทียบกับงานก่อนหน้า</th><th scope="col">การพิจารณา</th><th scope="col"><span className="visually-hidden">เปิดดู</span></th></tr></thead>
               <tbody>
                 {items.map((item) => (
-                  <tr key={item.submission_id}>
+                  <OpenRow key={item.submission_id} to={`/submissions/${item.submission_id}`}>
                     <td data-label="นักศึกษา"><StudentName student={item.student}>{item.student.student_code ?? item.student.email} กลุ่ม {item.section_name}</StudentName></td>
-                    {!one && <td data-label="งาน"><Link to={`/assignments/${item.assignment_id}?tab=ai`}>{item.assignment_title}</Link><small>{courseTitle(item.course_code, item.course_name)}{item.policy && ` ${AI_POLICIES[item.policy].name}`}</small></td>}
-                    <td data-label="ภาษา" className="language">{LANGUAGES[item.language].name}</td>
+                    {!one && <td data-label="งาน" className="work-cell"><Link to={`/assignments/${item.assignment_id}?tab=ai`}>{item.assignment_title}</Link><small>{courseTitle(item.course_code, item.course_name)}</small><small>{LANGUAGES[item.language].name}{item.policy && ` ${AI_POLICIES[item.policy].name}`}</small></td>}
+                    {one && <td data-label="ภาษา" className="language">{LANGUAGES[item.language].name}</td>}
                     {numbers && <td data-label="ค่าประมาณ">{item.level ? <><b>{Math.round(item.percent!)}%</b> <AiBadge level={item.level} policy={item.policy} /></> : 'ไม่มี'}</td>}
                     <td data-label="ข้อความจากการคุยกับ AI">{item.status !== 'done' ? <Pending item={item} /> : item.traces > 0 ? <b>{traceText(item.traces, item.outcome)}</b> : traceText(0, item.outcome)}</td>
                     <td data-label="สไตล์เทียบกับงานก่อนหน้า" className="why-cell">{item.status !== 'done' ? '' : item.style.state === 'changed' ? <b>{styleText(item.style, item.outcome, item.language)}</b> : styleText(item.style, item.outcome, item.language)}</td>
-                    <td data-label="การพิจารณา">{AI_REVIEWS[item.review]}</td>
+                    <td data-label="การพิจารณา" className={one ? 'short' : undefined}>{AI_REVIEWS[item.review]}</td>
                     <td className="actions"><div><Link className="btn btn-quiet btn-sm" to={`/submissions/${item.submission_id}`}>ดูโค้ด<span className="visually-hidden">ของ {item.student.full_name} งาน {item.assignment_title}</span></Link></div></td>
-                  </tr>
+                  </OpenRow>
                 ))}
               </tbody>
             </table>
@@ -205,14 +209,13 @@ export function AiTab({ assignment }: { assignment: Assignment }) {
     <>
       <AiNote numbers={rated(data) > 0} />
       {waiting && <JudgeOffline />}
-      <section className="panel" data-aos="fade-up">
-        <h2>{AI_TITLE} ในงานนี้</h2>
+      <section className="panel panel-bar" data-aos="fade-up" aria-label={`${AI_TITLE} ในงานนี้`}>
         <dl className="facts">
-          <dt>ข้อกำหนดของงาน</dt><dd>{assignment.ai_policy ? AI_POLICIES[assignment.ai_policy].name : 'ยังไม่ได้กำหนด'}{assignment.can_edit && <> <Link to={`/assignments/${assignment.id}/edit?step=details`}>แก้ไข</Link></>}</dd>
-          <dt>ส่งแล้ว</dt><dd>{data.submitted} คน นับครั้งล่าสุด</dd>
-          <dt>ยังไม่ได้ตรวจ</dt><dd>{missing} คน</dd>
+          <div><dt>ข้อกำหนดของงาน</dt><dd>{assignment.ai_policy ? AI_POLICIES[assignment.ai_policy].name : 'ยังไม่ได้กำหนด'}{assignment.can_edit && <> <Link to={`/assignments/${assignment.id}/edit?step=details`}>แก้ไข</Link></>}</dd></div>
+          <div><dt>ส่งแล้ว</dt><dd>{data.submitted} คน นับครั้งล่าสุด</dd></div>
+          <div><dt>ยังไม่ได้ตรวจ</dt><dd>{missing} คน</dd></div>
         </dl>
-        <div className="buttons mt-4"><button type="button" className={missing > 0 ? 'btn btn-primary' : 'btn btn-quiet'} disabled={busy || data.submitted === 0 || data.waiting === data.submitted} onClick={start}>{waiting ? `รอตรวจอีก ${data.waiting} รายการ` : missing === data.submitted ? 'ตรวจทุกคน' : 'ตรวจทุกคนอีกครั้ง'}</button></div>
+        <div className="buttons"><button type="button" className={missing > 0 ? 'btn btn-primary' : 'btn btn-quiet'} disabled={busy || data.submitted === 0 || data.waiting === data.submitted} onClick={start}>{waiting ? `รอตรวจอีก ${data.waiting} รายการ` : missing === data.submitted ? 'ตรวจทุกคน' : 'ตรวจทุกคนอีกครั้ง'}</button></div>
       </section>
       <section className="block"><AiList key={`${asked}/${data.waiting}`} counts={data} query={`assignment_id=${assignment.id}`} one /></section>
     </>

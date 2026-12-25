@@ -9,9 +9,9 @@ test('the AI card opens exactly the submissions it counts, for each role', async
     await page.context().clearCookies()
     await login(page, `${who}@example.com`)
     await settled(page)
-    const tile = page.locator('.tile').filter({ hasText: 'โค้ดที่คล้าย AI เขียนมาก' })
+    const tile = page.locator('.due > li').filter({ hasText: 'โค้ดที่คล้าย AI เขียนมาก' })
     await expect(tile).toContainText('ค่าประมาณ ไม่ใช่หลักฐาน')
-    const count = parseInt(await tile.locator('dd').innerText())
+    const count = parseInt(await tile.locator('b').innerText())
     expect(count).toBeGreaterThanOrEqual(least)
     await tile.getByRole('link').focus()
     await page.keyboard.press('Enter')
@@ -62,18 +62,18 @@ test('without a measured model there is a reason instead of a number', async ({ 
   await expect(panel(page)).toContainText('กำลังรอตรวจ')
   await expect(panel(page).getByRole('button', { name: 'ตรวจการใช้ AI อีกครั้ง' })).toBeEnabled({ timeout: 30_000 })
   await page.goto('/')
-  await expect(page.locator('.tile').filter({ hasText: 'โค้ดที่คล้าย AI เขียนมาก' })).toHaveCount(0)
-  const tile = page.locator('.tile').filter({ hasText: 'พบข้อความจากการคุยกับ AI' })
   await settled(page)
-  expect(parseInt(await tile.locator('dd').innerText())).toBe(0)
-  await expect(tile).toContainText(/ตรวจครบ \d+ รายการแล้ว/)
-  await tile.getByRole('link').click()
-  await expect(page).toHaveURL(/level=traces/)
+  await expect(page.locator('.checklist')).not.toContainText('โค้ดที่คล้าย AI เขียนมาก')
+  const item = page.locator('.calm > li').filter({ hasText: 'พบข้อความจากการคุยกับ AI' })
+  await expect(item.locator('b')).toHaveText('0 รายการ')
+  await item.getByRole('link').click()
+  await expect(page).toHaveURL(/\/ai-checks$/)
+  await page.getByLabel('ระดับ', { exact: true }).selectOption('traces')
   await expect(page.locator('main')).toContainText('ระบบไม่แสดงเปอร์เซ็นต์ เพราะวัดแล้วยังไม่แม่นพอ')
   await expect(page.locator('main')).toContainText('ยังไม่พบข้อความจากการคุยกับ AI ในรายการที่ตรวจแล้ว')
   // ไม่มีตัวประเมินก็ไม่มีคอลัมน์และตัวกรองของค่าประมาณ
   await page.getByLabel('ระดับ', { exact: true }).selectOption('')
-  await expect(page.locator('thead')).toContainText('ภาษา')
+  await expect(page.locator('thead')).toContainText('งาน')
   await expect(page.locator('thead')).not.toContainText('ค่าประมาณ')
   await expect(page.getByLabel('ระดับ', { exact: true }).locator('option')).toHaveCount(4)
 })
@@ -81,26 +81,29 @@ test('without a measured model there is a reason instead of a number', async ({ 
 const counts = (submitted: number, traces: number, untraced: number, waiting = 0) =>
   ({ submitted, traces, untraced, waiting, unrated: traces + untraced, high: 0, some: 0, low: 0 })
 
-test('the card says what has been checked and never shows zero before a check', async ({ page }) => {
+test('the overview says what has been checked and never shows zero before a check', async ({ page }) => {
   await login(page, 'admin@example.com')
   let ai = counts(135, 0, 0)
   await page.route('**/api/dashboard', async (route) => {
     const response = await route.fetch()
     await route.fulfill({ response, json: { ...await response.json(), ai } })
   })
-  const tile = page.locator('.tile').filter({ hasText: 'พบข้อความจากการคุยกับ AI' })
-  for (const [now, value, note, to] of [
-    [counts(135, 0, 0), 'ยังไม่ได้ตรวจ', 'มี 135 รายการ กดเพื่อสั่งตรวจ', '/ai-checks'],
-    [counts(135, 0, 0, 135), 'กำลังตรวจ', 'รอผล 135 รายการ', '/ai-checks'],
-    [counts(135, 2, 11), '2 รายการ', 'ตรวจแล้ว 13 จาก 135 ยังไม่ได้ตรวจ 122', '/ai-checks?level=traces'],
-    [counts(135, 2, 133), '2 รายการ', 'ตรวจครบ 135 รายการแล้ว', '/ai-checks?level=traces'],
+  for (const [now, list, label, value, note, to] of [
+    [counts(135, 0, 0), '.due', 'ยังไม่ได้ตรวจการใช้ AI', '135 รายการ', 'เปิดเพื่อสั่งตรวจทั้งหมดในครั้งเดียว', '/ai-checks'],
+    [counts(135, 0, 13), '.due', 'ยังไม่ได้ตรวจการใช้ AI', '122 รายการ', 'ตรวจแล้ว 13 จาก 135 ยังไม่พบข้อความจาก AI เปิดเพื่อสั่งตรวจที่เหลือ', '/ai-checks'],
+    [counts(135, 0, 0, 135), '.calm', 'พบข้อความจากการคุยกับ AI', 'กำลังตรวจ 135 รายการ', '', '/ai-checks'],
+    [counts(135, 2, 11), '.due', 'พบข้อความจากการคุยกับ AI', '2 รายการ', 'ตรวจแล้ว 13 จาก 135 ยังไม่ได้ตรวจ 122', '/ai-checks?level=traces'],
+    [counts(135, 2, 133), '.due', 'พบข้อความจากการคุยกับ AI', '2 รายการ', 'ตรวจครบ 135 รายการแล้ว', '/ai-checks?level=traces'],
+    [counts(135, 0, 135), '.calm', 'พบข้อความจากการคุยกับ AI', '0 รายการ', '', '/ai-checks'],
   ] as const) {
     ai = now
     await page.goto('/')
     await settled(page)
-    await expect(tile.locator('.number')).toHaveText(value)
-    await expect(tile.locator('.note-line')).toHaveText(note)
-    await expect(tile.getByRole('link')).toHaveAttribute('href', to)
+    const item = page.locator(`${list} > li`).filter({ hasText: 'AI' })
+    await expect(item.getByRole('link')).toHaveText(label)
+    await expect(item.locator('b')).toHaveText(value)
+    if (note) await expect(item.locator('small')).toHaveText(note)
+    await expect(item.getByRole('link')).toHaveAttribute('href', to)
   }
 })
 

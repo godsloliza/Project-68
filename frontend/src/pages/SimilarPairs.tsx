@@ -1,5 +1,7 @@
 import { Link } from 'react-router'
 import { StudentName } from '../components/Avatar'
+import { FilterBar } from '../components/FilterBar'
+import { OpenRow } from '../components/OpenRow'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { LevelBadge, SignalNote } from '../components/Similarity'
@@ -49,7 +51,14 @@ export function SimilarPairs() {
       ) : (
         <>
           <SignalNote />
-          <div className="filter">
+          <FilterBar
+            applied={[
+              course && { label: works[0] ? courseTitle(works[0].course_code, works[0].course_name) : 'วิชาที่เลือก', clear: () => set({ course: '' }) },
+              assignment && { label: chosen[0]?.title ?? 'งานที่เลือก', clear: () => set({ assignment: '' }) },
+              level && { label: NAMES[level as FoundLevel] ?? level, clear: () => set({ level: '' }) },
+            ]}
+            onClear={() => set({ course: '', assignment: '', level: '' })}
+          >
             <select className="form-select" aria-label="รายวิชา" value={course} onChange={(event) => set({ course: event.target.value, assignment: '' })}>
               <option value="">ทุกวิชา</option>
               {[...new Map(all.map((item) => [item.course_id, courseTitle(item.course_code, item.course_name)]))].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -62,7 +71,7 @@ export function SimilarPairs() {
               <option value="">คู่ที่ควรเปิดดู ({count(NOTABLE)} คู่)</option>
               {(Object.keys(NAMES) as FoundLevel[]).map((name) => <option key={name} value={name}>{NAMES[name]} ({count([name])} คู่)</option>)}
             </select>
-          </div>
+          </FilterBar>
           {old > 0 && (!level || level === 'unrated') && (
             <div className="note mb-4"><p>
               <b>{old} คู่ยังไม่จัดระดับ</b> เพราะวิเคราะห์ไว้ก่อนมีการจัดระดับ รายการนี้จึงรวมทุกคู่ที่คล้ายกันตั้งแต่ {data.high_percent}% และอาจมีคู่ที่เหมือนกันเพียงเพราะโจทย์ง่าย เปิดงานแล้ววิเคราะห์ใหม่เพื่อดูระดับและเหตุผล
@@ -100,13 +109,13 @@ function Table({ items }: { items: FoundPair[] }) {
         </thead>
         <tbody>
           {items.map((pair) => (
-            <tr key={pair.id}>
+            <OpenRow key={pair.id} to={`/similarity/pairs/${pair.id}`}>
               <td data-label="นักศึกษา" className="pair"><div><Person member={pair.first} /></div><div><Person member={pair.second} /></div></td>
               <td data-label="งาน"><Link to={`/assignments/${pair.assignment_id}?tab=similarity`}>{pair.assignment_title}</Link><small>{courseTitle(pair.course_code, pair.course_name)}</small><small>{LANGUAGES[pair.language].name}</small></td>
               <td data-label="ความคล้าย" className="percents"><span>ลำดับคำสั่ง <b>{similar(pair, 'average')}</b></span><span>โครงสร้าง <b>{structure(pair)}</b></span></td>
               <td data-label="ระดับและเหตุผล" className="why-cell"><LevelBadge level={pair.level} />{reasons(pair).slice(0, 2).map((text) => <small key={text}>{text}</small>)}</td>
               <td className="actions"><div><Link className="btn btn-quiet btn-sm" to={`/similarity/pairs/${pair.id}`}>เทียบโค้ด<span className="visually-hidden">ของ {nameOf(pair.first)} กับ {nameOf(pair.second)} งาน {pair.assignment_title}</span></Link></div></td>
-            </tr>
+            </OpenRow>
           ))}
         </tbody>
       </table>

@@ -9,6 +9,8 @@ interface Part {
   key: string
   label: string
   value: number
+  /** รายการที่มีจำนวนเท่ากับค่านี้ */
+  to?: string
 }
 
 /** แท่งเดียวแบ่งส่วน ตัวเลขและชื่ออยู่ใต้แท่งเสมอ จึงไม่ต้องอ่านจากสี */
@@ -20,7 +22,7 @@ function Split({ title, parts, unit }: { title: string; parts: Part[]; unit: str
         {parts.filter((part) => part.value > 0).map((part) => <i key={part.key} className={`c-${part.key}`} style={{ flexGrow: part.value }} title={`${part.label} ${part.value} ${unit}`} />)}
       </div>
       <dl>
-        {parts.map((part) => <div key={part.key}><dt><i className={`c-${part.key}`} aria-hidden="true" />{part.label}</dt><dd>{part.value.toLocaleString('th-TH')}</dd></div>)}
+        {parts.map((part) => <div key={part.key}><dt><i className={`c-${part.key}`} aria-hidden="true" />{part.to ? <Link to={part.to}>{part.label}</Link> : part.label}</dt><dd>{part.value.toLocaleString('th-TH')}</dd></div>)}
       </dl>
     </figure>
   )
@@ -28,22 +30,23 @@ function Split({ title, parts, unit }: { title: string; parts: Part[]; unit: str
 
 const TITLES: Record<string, string> = { รายการ: 'งานที่นักศึกษาต้องส่งรวม', คน: 'นักศึกษาที่ต้องส่ง', งาน: 'งานที่เปิดให้แล้ว' }
 
-/** unit คือสิ่งที่นับ เช่น "คน" ในรายงานของงานเดียว หรือ "งาน" ของนักศึกษา */
-export function WorkShare({ work, unit }: { work: Work; unit: string }) {
+/** unit คือสิ่งที่นับ เช่น "คน" ในรายงานของงานเดียว หรือ "งาน" ของนักศึกษา linked ใช้เมื่อยอดตรงกับรายการในหน้าการส่ง */
+export function WorkShare({ work, unit, linked }: { work: Work; unit: string; linked?: boolean }) {
+  const to = (state: string) => (linked ? `/submissions?state=${state}` : undefined)
   if (work.expected === 0) return <p className="mb-0">ยังไม่มีงานที่เปิดให้นักศึกษา</p>
   return (
     <>
       <Split title={`${TITLES[unit]} ${work.expected.toLocaleString('th-TH')} ${unit}`} unit={unit} parts={[
         { key: 'on_time', label: 'ส่งตรงเวลา', value: work.submitted - work.late },
-        { key: 'late', label: 'ส่งช้า', value: work.late },
-        { key: 'missing', label: 'ขาดส่ง (เลยกำหนด)', value: work.missing },
-        { key: 'not_yet', label: 'ยังไม่ส่ง (ยังไม่ถึงกำหนด)', value: work.not_yet },
+        { key: 'late', label: 'ส่งช้า', value: work.late, to: to('late') },
+        { key: 'missing', label: 'ขาดส่ง เลยกำหนดแล้ว', value: work.missing },
+        { key: 'not_yet', label: 'ยังไม่ส่ง ยังไม่ถึงกำหนด', value: work.not_yet },
       ]} />
       {work.submitted > 0 && (
         <Split title={`ผลตรวจครั้งล่าสุดของ ${work.submitted.toLocaleString('th-TH')} ${unit}ที่ส่งแล้ว`} unit={unit} parts={[
-          { key: 'passed', label: 'ผ่านทุกชุดทดสอบ', value: work.passed },
-          { key: 'failed', label: 'ยังไม่ผ่านทุกชุด', value: work.failed },
-          { key: 'waiting', label: 'รอตรวจ', value: work.waiting },
+          { key: 'passed', label: 'ผ่านทุกชุดทดสอบ', value: work.passed, to: to('passed') },
+          { key: 'failed', label: 'ยังไม่ผ่านทุกชุด', value: work.failed, to: to('failed') },
+          { key: 'waiting', label: 'รอตรวจ', value: work.waiting, to: to('waiting') },
         ]} />
       )}
     </>

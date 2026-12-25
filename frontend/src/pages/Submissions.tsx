@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import type { Submission } from '../api'
 import { useUser } from '../auth'
+import { FilterBar } from '../components/FilterBar'
 import { PageHeader } from '../components/PageHeader'
 import { PagedList } from '../components/PagedList'
 import { EmptyState } from '../components/States'
@@ -27,14 +28,14 @@ export function Submissions() {
   return (
     <>
       <PageHeader title={student ? 'ประวัติการส่ง' : 'การส่งงานของนักศึกษา'} description={state ? 'นับเฉพาะการส่งครั้งล่าสุดของแต่ละคนในแต่ละงาน' : student ? 'โค้ดทุกครั้งที่เคยส่ง ครั้งใหม่อยู่บนสุด' : 'การส่งทุกครั้งในกลุ่มที่คุณดูแล ครั้งใหม่อยู่บนสุด'} />
-      <div className="filter">
+      <FilterBar applied={[state && { label: STATES[state as keyof typeof STATES] ?? state, clear: () => set({ state: '' }) }]}>
         <select className="form-select" aria-label="สถานะ" value={state} onChange={(event) => set({ state: event.target.value })}>
           <option value="">การส่งทุกครั้ง</option>
           <optgroup label="เฉพาะครั้งล่าสุดของแต่ละงาน">
             {Object.entries(STATES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </optgroup>
         </select>
-      </div>
+      </FilterBar>
       <PagedList<Submission>
         key={path}
         path={path}
