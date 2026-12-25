@@ -26,7 +26,8 @@
 |---|---|
 | ใช้งานระบบ | คู่มือ [นักศึกษา](docs/guide-student.md) [อาจารย์](docs/guide-teacher.md) [ผู้ดูแลระบบ](docs/guide-admin.md) |
 | เทียบกับข้อกำหนดของโครงงาน | [docs/requirements-check.md](docs/requirements-check.md) |
-| วิธีและความแม่นยำของการวัดความคล้าย | [token](docs/phase-7-similarity.md) และ [โครงสร้าง (AST)](docs/ast-similarity.md) |
+| ความแม่นยำของการวัดความคล้าย | [docs/similarity-accuracy.md](docs/similarity-accuracy.md) วิธีคิดอยู่ใน [token](docs/phase-7-similarity.md) และ [โครงสร้าง (AST)](docs/ast-similarity.md) |
+| สาธิตระบบใน 10 นาที และคำถามที่พบบ่อย | [docs/demo-script.md](docs/demo-script.md) |
 | โครงสร้างฐานข้อมูล | [docs/er-diagram.md](docs/er-diagram.md) |
 | ความเสี่ยงและผลการตรวจความปลอดภัย | [docs/security.md](docs/security.md) |
 | ติดตั้งใช้งานจริง สำรองและกู้คืนข้อมูล | [docs/deploy.md](docs/deploy.md) |
@@ -101,6 +102,14 @@ npm install
 ```
 
 คำสั่งนี้เปิดฐานข้อมูล backend หน้าเว็บ และตัวตรวจโค้ด แล้วเปิดเบราว์เซอร์เมื่อพร้อม แต่ละส่วนอยู่คนละหน้าต่าง กด Ctrl+C ในแต่ละหน้าต่างเพื่อปิด ส่วนที่เปิดอยู่แล้วจะใช้ต่อ
+
+### ระบบสาธิต
+
+```powershell
+.\start-demo.cmd
+```
+
+เปิดระบบที่มีข้อมูลตัวอย่างครบที่ http://127.0.0.1:5183 โดยใช้ฐานข้อมูล ไฟล์ คิว และพอร์ตของตัวเอง ไม่แตะระบบจริง ครั้งแรกใช้เวลา 5 ถึง 10 นาที บัญชีและรหัสผ่านอยู่ใน `demo-accounts.txt` ปิดด้วย Ctrl+C แล้วใช้ `.\reset-demo.cmd` เพื่อคืนค่าเริ่มต้น
 
 ### เปิดทีละส่วน
 
