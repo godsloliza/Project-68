@@ -9,7 +9,7 @@ import { PageHeader } from '../components/PageHeader'
 import { SignalNote } from '../components/Similarity'
 import { ErrorState, Loading } from '../components/States'
 import { LANGUAGES } from '../languages'
-import { nameOf, partnerLine, similar, type Block, type Match, type PairDetail, type Side } from '../similarity'
+import { nameOf, partnerLine, similar, structure, type Block, type Match, type PairDetail, type Side } from '../similarity'
 import { dateTime } from '../time'
 import { useApi } from '../useApi'
 
@@ -37,11 +37,12 @@ function View({ pair, reload }: { pair: PairDetail; reload: () => void }) {
           {pair.is_partial && <Badge tone="warn" icon="bi-exclamation-triangle">ตรวจได้ไม่ครบ</Badge>}
           {pair.is_short && <Badge icon="bi-dash-circle">โค้ดสั้น</Badge>}
         </>}
-        description={`${nameOf(pair.first)} กับ ${nameOf(pair.second)} คล้ายกันเฉลี่ย ${similar(pair, 'average')} สูงสุด ${similar(pair, 'maximum')}`}
+        description={`${nameOf(pair.first)} กับ ${nameOf(pair.second)} token ตรงกันเฉลี่ย ${similar(pair, 'average')} สูงสุด ${similar(pair, 'maximum')}${pair.structure === null ? '' : ` โครงสร้างตรงกัน ${structure(pair)}`}`}
         crumbs={[{ to: `/assignments/${pair.run.assignment_id}?tab=similarity`, label: pair.assignment_title }, { to: run, label: `ความคล้ายของโค้ด ${LANGUAGES[pair.run.language].name}` }]}
       />
       <SignalNote />
       {pair.is_short && <div className="note warn mb-4"><p>โค้ดสั้นมาก ความเหมือนอาจเกิดจากโจทย์ที่เขียนได้แบบเดียว</p></div>}
+      {pair.average === null && pair.structure !== null && <div className="note mb-4"><p>JPlag อ่านโค้ดของคู่นี้ไม่ออก ส่วนที่ระบายสีจึงมาจากการเทียบโครงสร้าง</p></div>}
       <Compare pair={pair} />
       <Decision key={pair.reviewed_at} pair={pair} reload={reload} />
     </>

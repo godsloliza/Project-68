@@ -44,6 +44,7 @@
 | sandbox: Java | 0 | 1 | shadow |
 | sandbox: C# | 0 | 0 | |
 | JPlag | 0 | 10 | jackson, guava, shadow |
+| โครงสร้าง (AST) | 2 | 2 | image เดียวกับ Python: perl, setuptools |
 | คุณภาพโค้ด และ PDF | 2 | 7 | perl, expat |
 
 image ของ sandbox รันโดยไม่มีเครือข่าย ไม่ใช่ root และมีชีวิตเพียงงานเดียว ช่องโหว่ในเครื่องมือเหล่านี้จึงไม่ให้สิทธิ์เกินกว่าที่โค้ดของนักศึกษามีอยู่แล้ว

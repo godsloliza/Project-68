@@ -72,6 +72,17 @@ export function Users() {
     danger: user.is_active,
     run: () => toggle(user),
   })
+  async function remove(user: User) {
+    await api(`/users/${user.id}`, { method: 'DELETE' })
+    done('ลบบัญชีแล้ว')
+  }
+  const askRemove = (user: User) => confirm({
+    title: 'ลบบัญชีนี้ถาวร?',
+    text: `${user.full_name} (${user.email}) จะหายไปและกู้คืนไม่ได้ ลบได้เฉพาะบัญชีที่ยังไม่เคยเข้าใช้และไม่อยู่ในกลุ่มเรียนใด บัญชีที่มีประวัติแล้วให้ปิดใช้งานแทน`,
+    action: 'ลบถาวร',
+    danger: true,
+    run: () => remove(user),
+  })
   const askPassword = (user: User) => confirm({
     title: 'ออกรหัสผ่านชั่วคราวใหม่?',
     text: `รหัสผ่านเดิมของ ${user.full_name} (${user.email}) จะใช้ไม่ได้ทันที`,
@@ -84,7 +95,7 @@ export function Users() {
     <>
       <PageHeader
         title="ผู้ใช้"
-        description="บัญชีทั้งหมดในระบบ บัญชีที่ไม่ใช้แล้วให้ปิดใช้งานเพื่อเก็บประวัติไว้"
+        description="บัญชีทั้งหมดในระบบ บัญชีที่ไม่ใช้แล้วให้ปิดใช้งานเพื่อเก็บประวัติไว้ บัญชีที่สร้างผิดและยังไม่เคยใช้ลบได้"
         actions={
           <>
             <Link className="btn btn-quiet" to="/users/import">นำเข้าจาก CSV</Link>
@@ -135,6 +146,7 @@ export function Users() {
                             <button type="button" className={user.is_active ? 'danger' : ''} onClick={() => askToggle(user)}>
                               {user.is_active ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
                             </button>
+                            <button type="button" className="danger" onClick={() => askRemove(user)}>ลบถาวร</button>
                           </RowMenu>
                         )}
                       </div>

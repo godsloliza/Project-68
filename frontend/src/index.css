@@ -714,3 +714,7 @@ html:not(.aos-ready) [data-aos], [data-aos] [data-aos], [data-aos]:focus-within,
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
+
+/* คู่ที่คล้ายกัน: สองคนซ้อนกันในช่องเดียว ชื่อจึงไม่ถูกบีบ */
+.rows .pair { min-width: 11rem; }
+.rows .pair > div + div { margin-top: 0.5rem; }

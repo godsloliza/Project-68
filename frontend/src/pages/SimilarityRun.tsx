@@ -6,7 +6,7 @@ import { PagedList } from '../components/PagedList'
 import { RunBadge, SignalNote } from '../components/Similarity'
 import { EmptyState, ErrorState, Loading } from '../components/States'
 import { LANGUAGES } from '../languages'
-import { nameOf, RUN_ERRORS, similar, type Member, type Pair, type Review, type RunDetail } from '../similarity'
+import { nameOf, RUN_ERRORS, similar, structure, type Member, type MemberState, type Pair, type Review, type RunDetail } from '../similarity'
 import { dateTime } from '../time'
 import { useApi } from '../useApi'
 
@@ -15,11 +15,15 @@ const REVIEWS: Record<Review, [string, 'plain' | 'good' | 'warn', string]> = {
   cleared: ['ดูแล้ว ไม่มีข้อสังเกต', 'good', 'bi-check-circle'],
   suspected: ['ควรคุยเพิ่มเติม', 'warn', 'bi-chat-left-text'],
 }
-const PROBLEMS = {
-  unparsable: 'วิเคราะห์ไม่ได้ ตัววิเคราะห์อ่านโค้ดนี้ไม่ออก',
-  too_large: 'วิเคราะห์ไม่ได้ โค้ดใหญ่เกิน 256 KB',
-  partial: 'ตรวจได้ไม่ครบ มีไวยากรณ์ที่ตัววิเคราะห์ไม่รู้จัก ความคล้ายจริงอาจสูงกว่าที่แสดง',
-  short: 'โค้ดสั้น เทียบแล้วไม่มีความหมาย',
+const READ: Record<MemberState, string> = { ok: 'อ่านได้ครบ', short: 'อ่านได้ครบ', partial: 'อ่านได้บางส่วน', unparsable: 'อ่านไม่ออก', too_large: 'ไม่ได้อ่าน' }
+
+/** บอกแยกทีละวิธี เพราะโค้ดที่วิธีหนึ่งอ่านไม่ออก อีกวิธีอาจอ่านได้ครบ */
+function problem({ state, structure: tree }: RunDetail['problems'][number]): string {
+  if (state === 'too_large') return 'วิเคราะห์ไม่ได้ โค้ดใหญ่เกิน 256 KB'
+  if (state === 'short' && (tree === 'ok' || tree === null)) return 'โค้ดสั้น เทียบแล้วไม่มีความหมาย'
+  const parts = [`token ${READ[state]}`]
+  if (tree) parts.push(`โครงสร้าง ${READ[tree]}`)
+  return `${parts.join(', ')} ค่าของวิธีที่อ่านไม่ครบอาจต่ำกว่าจริง`
 }
 
 /** ต่ำกว่านี้พบได้ทั่วไปในโค้ดที่เขียนแยกกัน เลือกดูทุกค่าได้ */
@@ -65,7 +69,7 @@ function View({ run }: { run: RunDetail }) {
         <div>
           <section className="panel">
             <h2>คู่ทั้งหมดกระจายอย่างไร</h2>
-            {run.groups.similar === 0 ? <p className="mb-0">ไม่มีคู่ที่ยาวพอจะเทียบ</p> : <Distribution counts={run.distribution} minimum={group === 'similar' ? minimum : 0} onPick={(value) => { setGroup('similar'); setMinimum(value) }} />}
+            {run.distribution.every((count) => count === 0) ? <p className="mb-0">ไม่มีคู่ที่ยาวพอจะเทียบด้วย token</p> : <Distribution counts={run.distribution} minimum={group === 'similar' ? minimum : 0} onPick={(value) => { setGroup('similar'); setMinimum(value) }} />}
           </section>
           <section className="block">
             <h2 className="mb-3">คู่ที่คล้ายที่สุด</h2>
@@ -91,8 +95,9 @@ function View({ run }: { run: RunDetail }) {
                 {Object.entries(REVIEWS).map(([value, [label]]) => <option key={value} value={value}>{label}</option>)}
               </select>
               <select className="form-select" aria-label="เรียงตาม" value={sort} onChange={(event) => setSort(event.target.value)}>
-                <option value="average">เรียงตามค่าเฉลี่ย</option>
-                <option value="maximum">เรียงตามค่าสูงสุด</option>
+                <option value="average">เรียงตาม token เฉลี่ย</option>
+                <option value="maximum">เรียงตาม token สูงสุด</option>
+                {run.structure_version && <option value="structure">เรียงตามโครงสร้าง</option>}
               </select>
             </div>
             {group === 'short' && <div className="note warn mb-4"><p>โค้ดที่เขียนเองสั้นกว่า {run.short_tokens} หน่วยมักเหมือนกันเพราะเขียนได้แบบเดียว จึงไม่จัดอันดับรวมกับคู่อื่น</p></div>}
@@ -122,7 +127,7 @@ function View({ run }: { run: RunDetail }) {
               <h2>อ่านได้ไม่เต็มที่ {run.problems.length} คน</h2>
               <ul className="clusters">
                 {run.problems.map((item, index) => (
-                  <li key={index}>{item.submission_id ? <Link to={`/submissions/${item.submission_id}`}>{nameOf(item)}</Link> : <b>{nameOf(item)}</b>}<span>{PROBLEMS[item.state]}</span></li>
+                  <li key={index}>{item.submission_id ? <Link to={`/submissions/${item.submission_id}`}>{nameOf(item)}</Link> : <b>{nameOf(item)}</b>}<span>{problem(item)}</span></li>
                 ))}
               </ul>
             </section>
@@ -130,11 +135,13 @@ function View({ run }: { run: RunDetail }) {
           <section className="panel">
             <h2>วิธีวิเคราะห์</h2>
             <dl className="facts">
-              <dt>เครื่องมือ</dt><dd>JPlag {run.tool_version}</dd>
-              <dt>ช่วงที่นับ</dt><dd>ตรงกันติดต่อกันอย่างน้อย {run.min_tokens} หน่วย</dd>
+              <dt>token</dt><dd>JPlag {run.tool_version} นับช่วงที่ตรงกันติดต่อกันตั้งแต่ {run.min_tokens} หน่วย</dd>
+              <dt>โครงสร้าง</dt><dd>{run.structure_version ? `tree-sitter ${run.structure_version} นับกิ่งที่เหมือนกันตั้งแต่ ${run.min_nodes} โหนด` : 'ผลนี้ยังไม่มี วิเคราะห์ใหม่เพื่อเทียบ'}</dd>
               <dt>โค้ดตั้งต้น</dt><dd>{run.has_base_code ? 'ตัดออกแล้ว' : 'ไม่มี'}</dd>
             </dl>
-            <p className="form-text mb-0">หนึ่งหน่วยคือหนึ่งโครงสร้างของโปรแกรม เช่นการกำหนดค่า เงื่อนไข หรือการเรียกฟังก์ชัน จึงไม่นับชื่อตัวแปร คอมเมนต์ และช่องว่าง ค่าเฉลี่ยเทียบกับโค้ดทั้งสองฝั่ง ค่าสูงสุดเทียบกับฝั่งที่สั้นกว่า</p>
+            <p className="form-text">token อ่านโปรแกรมเป็นลำดับของคำสั่ง แล้วหาช่วงที่เรียงเหมือนกัน ค่าเฉลี่ยเทียบกับโค้ดทั้งสองฝั่ง ค่าสูงสุดเทียบกับฝั่งที่สั้นกว่า</p>
+            <p className="form-text">โครงสร้างอ่านโปรแกรมเป็นต้นไม้ของคำสั่งที่ซ้อนกัน (AST) แล้วหากิ่งที่เหมือนกัน ค่าคือส่วนของโค้ดทั้งสองฝั่งที่อยู่ในกิ่งที่ตรงกัน</p>
+            <p className="form-text mb-0">ทั้งสองวิธีไม่สนใจชื่อตัวแปร ค่าคงที่ คอมเมนต์ และช่องว่าง และไม่นำมารวมเป็นคะแนนเดียว ตัวกรองขั้นต่ำนับคู่ที่ถึงเกณฑ์ในวิธีใดวิธีหนึ่ง</p>
           </section>
         </div>
       </div>
@@ -156,7 +163,7 @@ function Distribution({ counts, minimum, onPick }: { counts: number[]; minimum: 
           </button>
         ))}
       </div>
-      <figcaption>ความคล้ายเฉลี่ย (%) ตัวเลขบนแท่งคือจำนวนคู่ กดแท่งเพื่อกรองตั้งแต่ค่านั้นขึ้นไป</figcaption>
+      <figcaption>ความคล้ายเฉลี่ยของ token (%) ตัวเลขบนแท่งคือจำนวนคู่ กดแท่งเพื่อกรองตั้งแต่ค่านั้นขึ้นไป</figcaption>
     </figure>
   )
 }
@@ -168,9 +175,8 @@ function Pairs({ items }: { items: Pair[] }) {
         <thead>
           <tr>
             <th scope="col">คู่</th>
-            <th scope="col"><span className="visually-hidden">อีกคนหนึ่ง</span></th>
-            <th scope="col">เฉลี่ย</th>
-            <th scope="col">สูงสุด</th>
+            <th scope="col">token</th>
+            <th scope="col">โครงสร้าง</th>
             <th scope="col">การพิจารณา</th>
             <th scope="col"><span className="visually-hidden">เปิดดู</span></th>
           </tr>
@@ -180,10 +186,9 @@ function Pairs({ items }: { items: Pair[] }) {
             const [label, tone, icon] = REVIEWS[pair.review]
             return (
               <tr key={pair.id}>
-                <td data-label="คนแรก"><Who member={pair.first} /></td>
-                <td data-label="อีกคน"><Who member={pair.second} /></td>
-                <td data-label="เฉลี่ย"><b>{similar(pair, 'average')}</b>{pair.is_partial && pair.average! >= 1 && <small>ตรวจได้ไม่ครบ</small>}{pair.is_identical && <small>ไฟล์เหมือนกัน</small>}</td>
-                <td data-label="สูงสุด">{similar(pair, 'maximum')}</td>
+                <td data-label="คู่" className="pair"><div><Who member={pair.first} /></div><div><Who member={pair.second} /></div></td>
+                <td data-label="token"><b>{similar(pair, 'average')}</b>{pair.maximum !== null && <small>สูงสุด {similar(pair, 'maximum')}</small>}{pair.is_partial && pair.average! >= 1 && <small>ตรวจได้ไม่ครบ</small>}{pair.is_identical && <small>ไฟล์เหมือนกัน</small>}</td>
+                <td data-label="โครงสร้าง"><b>{structure(pair)}</b>{pair.structure_partial && pair.structure! >= 1 && <small>ตรวจได้ไม่ครบ</small>}</td>
                 <td data-label="การพิจารณา"><Badge tone={tone} icon={icon}>{label}</Badge></td>
                 <td className="actions"><div><Link className="btn btn-quiet btn-sm" to={`/similarity/pairs/${pair.id}`}>เทียบโค้ด<span className="visually-hidden">ของ {nameOf(pair.first)} กับ {nameOf(pair.second)}</span></Link></div></td>
               </tr>

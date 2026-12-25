@@ -105,6 +105,12 @@ test('teacher creates an assignment step by step and publishes it', async ({ pag
   await page.getByRole('button', { name: 'เผยแพร่งาน' }).click()
   await expect(page.getByRole('heading', { name: 'งานจากเบราว์เซอร์' })).toContainText('เผยแพร่แล้ว')
   await expect(page.getByText('ยังไม่มีนักศึกษาที่ได้รับงานนี้')).toBeVisible()
+
+  // ยังไม่มีใครส่ง จึงลบถาวรได้
+  await page.getByRole('button', { name: 'ลบงาน' }).click()
+  await dialog.getByRole('button', { name: 'ลบถาวร' }).click()
+  await expect(page).toHaveURL(/\/assignments$/)
+  await expect(page.getByRole('link', { name: 'งานจากเบราว์เซอร์' })).toHaveCount(0)
 })
 
 test('teacher sees who has not submitted and reads the code', async ({ page }) => {

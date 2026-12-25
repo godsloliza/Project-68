@@ -7,7 +7,7 @@ test('teacher ranks pairs, compares code and records a decision', async ({ page 
   await page.getByRole('link', { name: 'ความคล้ายของโค้ด' }).click()
   await page.getByRole('link', { name: /^ผลวันที่/ }).first().click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText('ความคล้ายของโค้ด Python')
-  await expect(page.getByText('ตรวจได้ไม่ครบ มีไวยากรณ์')).toBeVisible()
+  await expect(page.getByText('token อ่านได้บางส่วน, โครงสร้าง อ่านได้ครบ')).toBeVisible()
 
   const rows = page.locator('tbody tr')
   await page.getByLabel('ความคล้ายขั้นต่ำ').selectOption('0')
@@ -24,6 +24,11 @@ test('teacher ranks pairs, compares code and records a decision', async ({ page 
   await page.getByLabel('ชนิดของคู่').selectOption('similar')
   await page.getByRole('button', { name: /ตั้งแต่\s*70/ }).click()
   await expect(page.getByLabel('ความคล้ายขั้นต่ำ')).toHaveValue('70')
+
+  // สองวิธีอยู่คนละคอลัมน์ และเรียงตามโครงสร้างได้
+  await page.getByLabel('เรียงตาม').selectOption('structure')
+  await expect(rows.first().locator('[data-label="โครงสร้าง"]')).toContainText('100%')
+  await expect(page.getByText(/^tree-sitter/)).toBeVisible()
 
   await rows.filter({ hasText: 'ใบเฟิร์น' }).filter({ hasText: 'ภูผา' }).getByRole('link', { name: /เทียบโค้ด/ }).click()
   const [left, right] = [page.locator('.pane').first(), page.locator('.pane').last()]

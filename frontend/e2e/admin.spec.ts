@@ -41,6 +41,33 @@ test('admin creates an account that must set its own password', async ({ page, b
   await expect(page.locator('table')).not.toContainText(/[a-z]+_[a-z]+/) // ไม่มีชื่อเหตุการณ์ดิบ
 })
 
+test('admin deletes only an account that was never used', async ({ page }) => {
+  await login(page, 'admin@example.com')
+  await page.goto('/users')
+  await page.getByRole('button', { name: 'เพิ่มผู้ใช้' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('ชื่อ-นามสกุล').fill('สร้าง ผิด')
+  await dialog.getByLabel('อีเมล').fill('mistake@example.com')
+  await dialog.getByRole('button', { name: 'สร้างบัญชี' }).click()
+  await dialog.getByRole('button', { name: 'ปิด', exact: true }).click()
+
+  const remove = async (email: string) => {
+    await page.getByLabel('ค้นหาชื่อ อีเมล หรือรหัสนักศึกษา').fill(email)
+    const row = page.getByRole('row').filter({ hasText: email })
+    await expect(page.getByRole('row')).toHaveCount(2)
+    await row.getByRole('button', { name: /คำสั่งอื่น/ }).click()
+    await row.getByRole('button', { name: 'ลบถาวร' }).click()
+    await dialog.getByRole('button', { name: 'ลบถาวร' }).click()
+  }
+  await remove('demo@example.com')
+  await expect(dialog.getByRole('alert')).toContainText('ให้ปิดใช้งานแทน')
+  await dialog.getByRole('button', { name: 'ยกเลิก' }).click()
+  await remove('mistake@example.com')
+  await expect(page.getByText('ไม่พบผู้ใช้ที่ตรงกับตัวกรองนี้')).toBeVisible()
+  await page.goto('/audit-logs')
+  await expect(page.getByRole('cell', { name: /ลบบัญชีถาวร/ }).first()).toContainText('บัญชีที่ลบแล้ว สร้าง ผิด')
+})
+
 test('admin imports students from CSV into a section', async ({ page }) => {
   await login(page, 'admin@example.com')
   await page.goto('/users/import')

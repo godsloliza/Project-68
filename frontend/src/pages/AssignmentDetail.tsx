@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { confirm, toast } from '../alerts'
 import { api, type Assignment, type Page, type RosterRow, type Schedule, type Submission, type TestCase } from '../api'
 import { useUser } from '../auth'
@@ -129,6 +129,7 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
   const cases = useApi<TestCase[]>(`${path}/test-cases`)
   const schedules = useApi<Schedule[]>(`${path}/schedules`)
   const published = assignment.status === 'published'
+  const navigate = useNavigate()
 
   async function toggle() {
     await api(`${path}/status`, { method: 'PATCH', body: { status: published ? 'closed' : 'published' } })
@@ -145,6 +146,18 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
     run: toggle,
   })
 
+  const askRemove = () => confirm({
+    title: 'ลบงานนี้ถาวร?',
+    text: 'โจทย์ test case กำหนดเวลา โค้ดตั้งต้น และไฟล์รายงานของงานนี้จะหายไปและกู้คืนไม่ได้ ถ้ามีคนส่งแล้วระบบจะไม่ลบ ให้ปิดงานแทน',
+    action: 'ลบถาวร',
+    danger: true,
+    run: async () => {
+      await api(path, { method: 'DELETE' })
+      toast('ลบงานแล้ว')
+      navigate('/assignments', { replace: true })
+    },
+  })
+
   return (
     <>
       <PageHeader
@@ -154,6 +167,7 @@ function StaffView({ assignment, reload }: { assignment: Assignment; reload: () 
         actions={
           assignment.can_edit && (
             <>
+              {assignment.submitted_count === 0 && <button type="button" className="btn btn-quiet" onClick={askRemove}>ลบงาน</button>}
               {!draft && <button type="button" className="btn btn-quiet" onClick={ask}>{published ? 'ปิดงาน' : 'เปิดงานอีกครั้ง'}</button>}
               <Link className={draft ? 'btn btn-primary' : 'btn btn-quiet'} to={`${path}/edit`}>{draft ? 'ทำต่อและเผยแพร่' : 'แก้ไขงาน'}</Link>
             </>

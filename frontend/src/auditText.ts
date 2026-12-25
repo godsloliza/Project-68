@@ -11,6 +11,7 @@ export const ACTIONS: Record<string, string> = {
   password_change_failed: 'เปลี่ยนรหัสผ่านไม่สำเร็จ',
   password_reset: 'ออกหรือตั้งรหัสผ่านใหม่ให้บัญชี',
   user_created: 'สร้างบัญชี',
+  user_deleted: 'ลบบัญชีถาวร',
   user_updated: 'แก้ไขบัญชี',
   users_imported: 'นำเข้านักศึกษา',
   role_changed: 'เปลี่ยนสิทธิ์',
@@ -28,6 +29,7 @@ export const ACTIONS: Record<string, string> = {
   student_removed: 'นำนักศึกษาออกจากกลุ่ม',
   assignment_created: 'สร้างงาน',
   assignment_updated: 'แก้ไขงาน',
+  assignment_deleted: 'ลบงานถาวร',
   assignment_status_changed: 'เปลี่ยนสถานะงาน',
   schedule_set: 'กำหนดเวลางาน',
   schedule_removed: 'เอางานออกจากกลุ่ม',
@@ -100,6 +102,7 @@ export function describe({ action, detail }: AuditLog): string {
   if ('review_to' in detail) parts.push(`เป็น${REVIEWS[String(detail.review_to)] ?? ''}`)
   if (typeof detail.format === 'string') parts.push(detail.format === 'xlsx' ? 'Excel' : 'PDF')
   if (typeof detail.setting === 'string') parts.push(`${SETTINGS[detail.setting] ?? detail.setting} จาก ${value(detail.value_from)} เป็น ${value(detail.value_to)}`)
+  if (detail.deleted_user) parts.push(`บัญชีที่ลบแล้ว ${(detail.deleted_user as { name: string }).name}`)
   if ('is_closed' in detail) parts.push(detail.is_closed ? 'ปิด' : 'เปิด')
   return parts.join(' ')
 }

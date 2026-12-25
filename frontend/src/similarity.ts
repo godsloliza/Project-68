@@ -30,6 +30,8 @@ export interface Member {
   section_name: string | null
 }
 
+export type MemberState = 'ok' | 'partial' | 'short' | 'unparsable' | 'too_large'
+
 export interface RunDetail extends Run {
   assignment_title: string
   course_code: string
@@ -37,7 +39,10 @@ export interface RunDetail extends Run {
   min_tokens: number
   short_tokens: number
   has_base_code: boolean
-  problems: (Member & { state: 'partial' | 'short' | 'unparsable' | 'too_large' })[]
+  /** ว่างเมื่อผลนี้ไม่ได้เทียบโครงสร้าง เช่นผลที่วิเคราะห์ก่อนมีวิธีนี้ */
+  structure_version: string
+  min_nodes: number
+  problems: (Member & { state: MemberState; structure: MemberState | null })[]
   clusters: { average: number; members: Member[] }[]
   distribution: number[]
   groups: { similar: number; identical: number; short: number }
@@ -50,6 +55,9 @@ export interface Pair {
   second: Member
   average: number | null
   maximum: number | null
+  /** ร้อยละของโครงสร้าง (AST) ที่ตรงกัน */
+  structure: number | null
+  structure_partial: boolean
   is_identical: boolean
   is_short: boolean
   is_partial: boolean
@@ -94,6 +102,11 @@ export function similar(pair: Pair, key: 'average' | 'maximum'): string {
   const value = pair[key]
   if (value === null) return 'เทียบไม่ได้'
   return pair.is_partial && value < 1 ? 'ตรวจได้ไม่ครบ' : percent(value)
+}
+
+export function structure(pair: Pair): string {
+  if (pair.structure === null) return 'ไม่มีผล'
+  return pair.structure_partial && pair.structure < 1 ? 'ตรวจได้ไม่ครบ' : percent(pair.structure)
 }
 
 export const RUN_ERRORS: Record<string, string> = {
