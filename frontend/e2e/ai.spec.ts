@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { login, NO_PERMISSION, settled } from './helpers'
+import { expectAccessible, expectNoSideScroll, login, NO_PERMISSION, settled } from './helpers'
 
 // ผลในชุดนี้เป็นค่าสมมติจาก backend/tests/e2e_server.py ไม่ได้มาจากตัวประเมินจริง
 const panel = (page: Page) => page.locator('.ai-panel')
@@ -30,8 +30,9 @@ test('a teacher reads the reasons, filters, and records a review', async ({ page
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.getByText('ดาวเหนือ')).toHaveCount(0) // กลุ่มของอาจารย์คนอื่น
   await page.getByLabel('ระดับ', { exact: true }).selectOption('unrated')
-  await expect(page.locator('tbody tr').filter({ hasText: 'จันทร์เจ้า' })).toContainText('โค้ดสั้นเกินไปที่จะประเมิน')
+  await expect(page.locator('tbody tr').filter({ hasText: 'จันทร์เจ้า' })).toContainText('ยังเทียบไม่ได้')
   await expect(page.locator('tbody')).not.toContainText('%')
+  await expect(page.locator('thead')).toContainText('ค่าประมาณ')
   await page.getByLabel('ระดับ', { exact: true }).selectOption('high')
   await page.getByRole('link', { name: /^ดูโค้ด/ }).first().click()
   await expect(panel(page)).toContainText('93%')
@@ -52,19 +53,118 @@ test('a teacher reads the reasons, filters, and records a review', async ({ page
 test('without a measured model there is a reason instead of a number', async ({ page }) => {
   await login(page, 'demo@example.com')
   await page.goto('/submissions/5')
-  await expect(panel(page)).toContainText('ข้อมูลไม่พอที่จะประเมิน')
+  // บอกว่าตรวจอะไรแล้วและขาดอะไร และไม่ชวนให้เข้าใจว่าไม่ได้ใช้ AI
+  await expect(panel(page)).toContainText('ไม่พบ')
+  await expect(panel(page)).toContainText('ยังเทียบไม่ได้')
+  await expect(panel(page)).toContainText('การไม่พบอะไรไม่ได้แปลว่าไม่ได้ใช้ AI')
   await expect(panel(page)).not.toContainText('%')
-  await panel(page).getByRole('button', { name: 'ประเมินใหม่' }).click()
-  await expect(panel(page)).toContainText('กำลังรอประเมิน')
-  await expect(panel(page).getByRole('button', { name: 'ประเมินใหม่' })).toBeEnabled({ timeout: 30_000 })
+  await panel(page).getByRole('button', { name: 'ตรวจการใช้ AI อีกครั้ง' }).click()
+  await expect(panel(page)).toContainText('กำลังรอตรวจ')
+  await expect(panel(page).getByRole('button', { name: 'ตรวจการใช้ AI อีกครั้ง' })).toBeEnabled({ timeout: 30_000 })
   await page.goto('/')
   await expect(page.locator('.tile').filter({ hasText: 'โค้ดที่คล้าย AI เขียนมาก' })).toHaveCount(0)
   const tile = page.locator('.tile').filter({ hasText: 'พบข้อความจากการคุยกับ AI' })
   await settled(page)
   expect(parseInt(await tile.locator('dd').innerText())).toBe(0)
+  await expect(tile).toContainText(/ตรวจครบ \d+ รายการแล้ว/)
   await tile.getByRole('link').click()
   await expect(page).toHaveURL(/level=traces/)
   await expect(page.locator('main')).toContainText('ระบบไม่แสดงเปอร์เซ็นต์ เพราะวัดแล้วยังไม่แม่นพอ')
+  await expect(page.locator('main')).toContainText('ยังไม่พบข้อความจากการคุยกับ AI ในรายการที่ตรวจแล้ว')
+  // ไม่มีตัวประเมินก็ไม่มีคอลัมน์และตัวกรองของค่าประมาณ
+  await page.getByLabel('ระดับ', { exact: true }).selectOption('')
+  await expect(page.locator('thead')).toContainText('ภาษา')
+  await expect(page.locator('thead')).not.toContainText('ค่าประมาณ')
+  await expect(page.getByLabel('ระดับ', { exact: true }).locator('option')).toHaveCount(4)
+})
+
+const counts = (submitted: number, traces: number, untraced: number, waiting = 0) =>
+  ({ submitted, traces, untraced, waiting, unrated: traces + untraced, high: 0, some: 0, low: 0 })
+
+test('the card says what has been checked and never shows zero before a check', async ({ page }) => {
+  await login(page, 'admin@example.com')
+  let ai = counts(135, 0, 0)
+  await page.route('**/api/dashboard', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), ai } })
+  })
+  const tile = page.locator('.tile').filter({ hasText: 'พบข้อความจากการคุยกับ AI' })
+  for (const [now, value, note, to] of [
+    [counts(135, 0, 0), 'ยังไม่ได้ตรวจ', 'มี 135 รายการ กดเพื่อสั่งตรวจ', '/ai-checks'],
+    [counts(135, 0, 0, 135), 'กำลังตรวจ', 'รอผล 135 รายการ', '/ai-checks'],
+    [counts(135, 2, 11), '2 รายการ', 'ตรวจแล้ว 13 จาก 135 ยังไม่ได้ตรวจ 122', '/ai-checks?level=traces'],
+    [counts(135, 2, 133), '2 รายการ', 'ตรวจครบ 135 รายการแล้ว', '/ai-checks?level=traces'],
+  ] as const) {
+    ai = now
+    await page.goto('/')
+    await settled(page)
+    await expect(tile.locator('.number')).toHaveText(value)
+    await expect(tile.locator('.note-line')).toHaveText(note)
+    await expect(tile.getByRole('link')).toHaveAttribute('href', to)
+  }
+})
+
+test('no card is left alone on a row and numbers line up, for each role', async ({ page }) => {
+  for (const who of ['admin', 'sim', 'one']) {
+    await page.context().clearCookies()
+    await login(page, `${who}@example.com`)
+    for (const width of [1440, 820, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/')
+      await settled(page)
+      const rows = await page.locator('.tiles').evaluate((list) => {
+        const found = new Map<number, { numbers: number[]; wide: boolean }>()
+        for (const tile of list.children) {
+          const box = tile.getBoundingClientRect()
+          const row = found.get(Math.round(box.top)) ?? { numbers: [], wide: false }
+          const number = tile.querySelector('.number')!.getBoundingClientRect()
+          row.numbers.push((number.top + number.bottom) / 2)
+          row.wide = box.width > list.getBoundingClientRect().width * 0.9
+          found.set(Math.round(box.top), row)
+        }
+        return [...found.values()]
+      })
+      for (const row of rows) {
+        expect(row.numbers.length > 1 || row.wide, `${who} ${width}`).toBe(true)
+        expect(Math.max(...row.numbers) - Math.min(...row.numbers), `${who} ${width}`).toBeLessThan(2)
+      }
+      await expectNoSideScroll(page)
+      await expectAccessible(page, `${who} home ${width}`)
+    }
+  }
+})
+
+test('the results are readable at every width', async ({ page }) => {
+  await login(page, 'sim@example.com')
+  for (const path of ['/assignments/7?tab=ai', '/ai-checks', '/submissions/8']) for (const width of [1440, 1000, 820, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(path)
+    await settled(page)
+    await expectNoSideScroll(page)
+    await expectAccessible(page, `${path} ${width}`)
+    if (path === '/submissions/8') continue
+    // ชื่อไม่ถูกบีบจนขึ้นบรรทัดใหม่ทีละตัวอักษร
+    const name = await page.locator('tbody tr').first().getByRole('link').first().boundingBox()
+    expect(name!.width, `${path} ${width}`).toBeGreaterThan(40)
+  }
+})
+
+test('everything not checked can be started from one place', async ({ page }) => {
+  await login(page, 'admin@example.com')
+  // ใช้คำตอบสมมติ ผลในฐานข้อมูลของชุดนี้จึงไม่เปลี่ยน
+  const works = [{ ...counts(5, 0, 1), assignment_id: 7, title: 'งาน', course_id: 1, course_code: 'X', course_name: 'Y' }]
+  let summary = { ...counts(5, 0, 1), assignments: works }
+  await page.route('**/api/ai-checks/summary', (route) => route.fulfill({ json: summary }))
+  await page.route('**/api/ai-checks', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    summary = { ...counts(5, 0, 1, 4), assignments: works }
+    await route.fulfill({ status: 201, json: { queued: 4 } })
+  })
+  await page.goto('/ai-checks')
+  await expect(page.locator('main')).toContainText('ยังไม่ได้ตรวจ 4 รายการจากทุกงาน')
+  await page.getByRole('button', { name: 'ตรวจทุกงานที่ยังไม่ได้ตรวจ' }).click()
+  await expect(page.locator('main')).toContainText('กำลังตรวจอีก 4 รายการ')
+  await expect(page.getByRole('button', { name: 'ตรวจทุกงานที่ยังไม่ได้ตรวจ' })).toHaveCount(0)
 })
 
 test('work that allows AI is not shown as a warning', async ({ page }) => {
@@ -78,7 +178,7 @@ test('a student sees the rule for the work but never a result', async ({ page })
   await login(page, 'one@example.com')
   await page.goto('/assignments/7')
   await expect(page.locator('main')).toContainText('งานนี้ห้ามใช้ AI ช่วยเขียนโค้ด')
-  await expect(page.locator('main')).toContainText('อาจารย์อาจใช้ระบบประเมิน')
+  await expect(page.locator('main')).toContainText('อาจารย์อาจใช้ระบบช่วยดู')
   await page.goto('/submissions/8')
   await settled(page)
   await expect(panel(page)).toHaveCount(0)

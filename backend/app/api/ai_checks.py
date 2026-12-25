@@ -36,6 +36,11 @@ def list_checks(
     return {"items": items, "total": total, **page.model_dump()}
 
 
+@router.post("/ai-checks", response_model=AiStarted, status_code=201)
+def start_unchecked(user: Teacher, db: Db, ip: Ip):
+    return {"queued": service.request_unchecked(db, user, ip)}
+
+
 @router.post("/assignments/{assignment_id}/ai-checks", response_model=AiStarted, status_code=201)
 def start_all(assignment_id: Id, user: Teacher, db: Db, ip: Ip):
     assignment = get_assignment(db, user, assignment_id)

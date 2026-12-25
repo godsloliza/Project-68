@@ -97,7 +97,7 @@ export function describe({ action, detail }: AuditLog): string {
   if ('role' in detail) parts.push(ROLE_NAMES[detail.role as Role])
   if ('is_active' in detail) parts.push(detail.is_active ? 'เปิดใช้งาน' : 'ปิดใช้งาน')
   if (Array.isArray(detail.fields)) parts.push(`แก้ ${detail.fields.map((field) => FIELDS[field] ?? field).join(', ')}`)
-  if ('count' in detail) parts.push(['base_code_updated', 'reference_updated'].includes(action) ? (detail.count ? `${detail.count} ไฟล์` : 'ลบออก') : `${detail.count} คน`)
+  if ('count' in detail) parts.push(['base_code_updated', 'reference_updated'].includes(action) ? (detail.count ? `${detail.count} ไฟล์` : 'ลบออก') : `${detail.count} ${action === 'ai_check_started' ? 'รายการ' : 'คน'}`)
   if (action === 'rubric_updated') parts.push(detail.weights_to ? 'แยกเกณฑ์' : 'จากชุดทดสอบอย่างเดียว')
   if ('course' in detail) parts.push(String(detail.course))
   if ('section' in detail) parts.push(`กลุ่ม ${detail.section}`)

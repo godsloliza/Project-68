@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { rated } from '../ai'
+import { checked, rated, unchecked } from '../ai'
 import type { Assignment, AuditLog, Dashboard as Data, Judge, Page, Section, Submission } from '../api'
 import { actionName, describe } from '../auditText'
 import { useUser } from '../auth'
@@ -7,7 +7,7 @@ import { Agenda } from '../components/Agenda'
 import { AssignmentTable } from '../components/AssignmentTable'
 import { JudgeOffline } from '../components/CheckView'
 import { Bars, WorkScores, WorkShare } from '../components/Charts'
-import { Console, Tiles, Turnout, type Tile } from '../components/Console'
+import { Console, StatusRow, Tiles, Turnout, type Tile } from '../components/Console'
 import { Gauge } from '../components/Gauge'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState, ErrorState, Loading } from '../components/States'
@@ -49,22 +49,35 @@ function Overview({ work, trend, scores, unit }: Pick<Data, 'work' | 'trend' | '
 
 const average = (work: Data['work']) => (work.average_percent === null ? 'ยังไม่มี' : `${Math.round(work.average_percent)}%`)
 
-/** ไม่มีภาษาที่วัดผ่านเกณฑ์ก็ไม่มีระดับ จึงนับสิ่งที่เปิดดูในโค้ดได้แทน */
-const aiTile = (ai: Data['ai']): Tile => ai && rated(ai)
-  ? { label: 'โค้ดที่คล้าย AI เขียนมาก', value: ai.high, unit: 'รายการ', note: 'ค่าประมาณ ไม่ใช่หลักฐาน', icon: 'bi-robot', to: '/ai-checks?level=high' }
-  : { label: 'พบข้อความจากการคุยกับ AI', value: ai?.unrated ? ai.traces : ai?.waiting ? 'รอตรวจ' : 'ยังไม่ได้ตรวจ', unit: 'รายการ', note: 'ในโค้ด ไม่ใช่หลักฐาน', icon: 'bi-robot', to: ai?.unrated ? '/ai-checks?level=traces' : '/ai-checks' }
+/** ไม่มีภาษาที่วัดผ่านเกณฑ์ก็ไม่มีระดับ จึงนับสิ่งที่เปิดดูในโค้ดได้แทน ยังไม่ตรวจเลยต้องไม่ขึ้นเป็นศูนย์ */
+function aiTile(ai: Data['ai']): Tile {
+  if (ai && rated(ai)) return { label: 'โค้ดที่คล้าย AI เขียนมาก', value: ai.high, unit: 'รายการ', note: 'ค่าประมาณ ไม่ใช่หลักฐาน', icon: 'bi-robot', to: '/ai-checks?level=high' }
+  const tile = { label: 'พบข้อความจากการคุยกับ AI', unit: 'รายการ', icon: 'bi-robot' }
+  if (!ai?.submitted) return { ...tile, value: 'ยังไม่มีการส่ง', to: '/ai-checks' }
+  const [done, left] = [checked(ai), unchecked(ai)]
+  if (!done) return { ...tile, value: ai.waiting ? 'กำลังตรวจ' : 'ยังไม่ได้ตรวจ', note: ai.waiting ? `รอผล ${ai.waiting} รายการ` : `มี ${left} รายการ กดเพื่อสั่งตรวจ`, to: '/ai-checks' }
+  return {
+    ...tile, value: ai.traces, to: '/ai-checks?level=traces',
+    note: done === ai.submitted ? `ตรวจครบ ${done} รายการแล้ว` : `ตรวจแล้ว ${done} จาก ${ai.submitted} ${ai.waiting ? `กำลังตรวจ ${ai.waiting}` : `ยังไม่ได้ตรวจ ${left}`}`,
+  }
+}
 
 /** การ์ดที่อาจารย์และผู้ดูแลระบบเห็นเหมือนกัน ทุกใบเปิดรายการที่มีจำนวนเท่ากัน */
-const classTiles = (work: Data['work'], similarity: Data['similarity'], ai: Data['ai']): Tile[] => [
+const classTiles = (work: Data['work'], similarity: Data['similarity'], ai: Data['ai'], assignments: number): Tile[] => [
   { label: 'นักศึกษาที่ส่งงานแล้ว', value: work.submitters, unit: 'คน', note: 'ส่งอย่างน้อย 1 งาน', icon: 'bi-send-check', to: '/students?sent=true' },
   { label: 'คะแนนเฉลี่ย', value: average(work), note: 'จากการส่งครั้งล่าสุด', icon: 'bi-bullseye', to: '/students' },
   { label: 'ผ่านทุกชุดทดสอบ', value: work.passed, unit: 'รายการ', note: `จากที่ส่งแล้ว ${work.submitted.toLocaleString('th-TH')} รายการ`, icon: 'bi-check-circle', to: '/submissions?state=passed' },
   { label: 'ยังไม่ผ่านทุกชุด', value: work.failed, unit: 'รายการ', note: `จากที่ส่งแล้ว ${work.submitted.toLocaleString('th-TH')} รายการ`, icon: 'bi-x-circle', to: '/submissions?state=failed' },
   { label: 'คู่ที่โค้ดคล้ายกัน', value: similarity?.runs ? similarity.notable : 'ยังไม่วิเคราะห์', unit: 'คู่', note: similarity?.runs ? 'ควรเปิดดู จากผลวิเคราะห์ล่าสุด' : undefined, icon: 'bi-files', to: '/similarity' },
   aiTile(ai),
+  { label: 'งานทั้งหมด', value: assignments, unit: 'งาน', icon: 'bi-file-earmark-code', to: '/assignments' },
 ]
-const WAITING = (stats: Data['stats']): Tile => ({ label: 'รอตรวจ', value: stats.waiting ?? 0, unit: 'รายการ', icon: 'bi-hourglass', to: '/submissions?state=waiting' })
-const BROKEN = (stats: Data['stats']): Tile => ({ label: 'ระบบตรวจไม่สำเร็จ', value: stats.failed ?? 0, unit: 'รายการ', icon: 'bi-tools', to: '/submissions?state=error', alert: true })
+/** สถานะของคิวตรวจแยกจากการ์ดผลการเรียน การ์ดจึงมี 8 ใบเสมอและไม่เหลือใบเดียวในแถว */
+const judging = (stats: Data['stats']): Tile[] => [
+  { label: 'รอตรวจ', value: stats.waiting ?? 0, unit: 'รายการ', icon: 'bi-hourglass', to: '/submissions?state=waiting' },
+  { label: 'ระบบตรวจไม่สำเร็จ', value: stats.failed ?? 0, unit: 'รายการ', icon: 'bi-tools', to: '/submissions?state=error', alert: true },
+  ...(stats.outdated ? [{ label: 'เกณฑ์เปลี่ยน ควรตรวจซ้ำ', value: stats.outdated, unit: 'รายการ', icon: 'bi-arrow-repeat', to: '/submissions?state=outdated', alert: true }] : []),
+]
 
 const VIEWS = { student: StudentHome, teacher: TeacherHome, admin: AdminHome }
 
@@ -162,14 +175,13 @@ function TeacherHome({ stats, sections, work, trend, scores, similarity, ai }: D
         {shown.length > 0 && <Turnout items={shown.toReversed().map((item) => ({ id: item.id, title: item.title, done: item.submitted_count, total: item.student_count }))} />}
       </Console>
       {stats.courses > 0 && (
-        <Tiles items={[
-          { label: 'นักศึกษาในกลุ่มที่สอน', value: stats.students, unit: 'คน', icon: 'bi-people', to: '/students' },
-          ...classTiles(work, similarity, ai),
-          { label: 'งานทั้งหมด', value: stats.assignments, unit: 'งาน', icon: 'bi-file-earmark-code', to: '/assignments' },
-          WAITING(stats),
-          ...(stats.outdated ? [{ label: 'ควรตรวจซ้ำ', value: stats.outdated, unit: 'รายการ', note: 'เกณฑ์เปลี่ยนหลังตรวจ', icon: 'bi-arrow-repeat', to: '/submissions?state=outdated', alert: true }] : []),
-          ...(stats.failed ? [BROKEN(stats)] : []),
-        ]} />
+        <>
+          <Tiles items={[
+            { label: 'นักศึกษาในกลุ่มที่สอน', value: stats.students, unit: 'คน', icon: 'bi-people', to: '/students' },
+            ...classTiles(work, similarity, ai, stats.assignments),
+          ]} />
+          <StatusRow title="การตรวจโค้ด" items={judging(stats)} />
+        </>
       )}
       {stats.waiting > 0 && <JudgeOffline />}
       {stats.assignments > 0 && <Overview work={work} trend={trend} scores={scores} unit="รายการ" />}
@@ -238,10 +250,9 @@ function AdminHome({ stats, sections, work, trend, scores, similarity, ai }: Dat
       </Console>
       <Tiles items={[
         { label: 'บัญชีนักศึกษา', value: stats.student_accounts ?? 0, unit: 'บัญชี', icon: 'bi-mortarboard', to: '/users?role=student' },
-        ...classTiles(work, similarity, ai),
-        WAITING(stats),
-        BROKEN(stats),
+        ...classTiles(work, similarity, ai, stats.assignments ?? 0),
       ]} />
+      <StatusRow title="การตรวจโค้ด" items={judging(stats)} />
       {stats.waiting > 0 && <JudgeOffline />}
       {stats.assignments > 0 && <Overview work={work} trend={trend} scores={scores} unit="รายการ" />}
       <div className="split">

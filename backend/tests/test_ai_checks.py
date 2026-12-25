@@ -62,7 +62,7 @@ def test_the_number_on_the_card_is_the_length_of_its_list(world):
                           (world.outsider, 0)):
         counts = client.get("/api/ai-checks/summary").json()
         assert counts["submitted"] == total
-        for level in ("high", "some", "low", "unrated", "waiting", "traces"):
+        for level in ("high", "some", "low", "unrated", "waiting", "traces", "untraced"):
             listed = client.get("/api/ai-checks", params={"level": level}).json()
             assert counts[level] == listed["total"] == len(listed["items"]), level
     seen = world.owner.get("/api/ai-checks").json()["items"]
@@ -133,7 +133,7 @@ def test_a_worker_that_stops_does_not_lose_or_repeat_forever(world, db):
 
 
 def test_overview_and_report_use_the_same_results(world, db):
-    done(), done(outcome="language", percent=None, level=None)
+    done(), done(outcome="language", percent=None, level=None, features={"tab_indent": 0.0})
     for client, high in ((world.admin, 1), (world.owner, 1), (world.other, 0)):
         assert client.get("/api/dashboard").json()["ai"]["high"] == high
     assert "ai" not in world.sa.get("/api/dashboard").json()
@@ -141,12 +141,15 @@ def test_overview_and_report_use_the_same_results(world, db):
     def table(email):
         user = db.scalar(select(User).where(User.email == email))
         item = ReportExport(user=user, assignment_id=world.work, section_id=None, format="xlsx")
-        return next(t for t in reports.gather(db, item).tables if t.title == "การใช้ AI").rows
+        return next(t for t in reports.gather(db, item).tables if t.title == "การใช้ AI")
 
-    mine, = table("owner@example.com")
-    assert mine[2:4] == ["คล้ายมาก", 92]
-    theirs, = table("other@example.com")
-    assert theirs[2:4] == ["ข้อมูลไม่พอที่จะประเมิน", None]
+    mine = table("owner@example.com")
+    assert mine.rows[0][2:5] == ["Python", "คล้ายมาก 92%", "ไม่พบ"]
+    # ไม่มีตัวประเมินก็ไม่มีคอลัมน์ค่าประมาณ และบอกว่าขาดอะไร
+    theirs = table("other@example.com")
+    assert "ค่าประมาณ" not in [column.name for column in theirs.columns]
+    assert theirs.rows[0][2:5] == [
+        "Python", "ไม่พบ", "ยังเทียบไม่ได้: งานก่อนหน้าภาษา Python ยังไม่มี ต้องมี 3 งาน"]
 
 
 def test_a_change_of_style_is_shown_against_enough_earlier_work_only(world, db):
@@ -160,11 +163,60 @@ def test_a_change_of_style_is_shown_against_enough_earlier_work_only(world, db):
         done(features=habits if at < 3 else habits | {"operator_space": 0.95, "name_snake": 0.9})
     third, last = (world.owner.get(f"/api/submissions/{number}/ai-check").json()
                    for number in numbers[2:])
-    assert (third["earlier"], third["changes"]) == (2, [])
+    # งานแรกของ world สั้นเกินไปจึงนับว่าส่งแล้วแต่ใช้เทียบไม่ได้
+    assert (third["style"]["state"], third["style"]["sent"], third["style"]["usable"]) == (
+        "unusable", 3, 2)
     # ต่างไม่ถึงเกณฑ์ไม่ขึ้น
-    assert last["earlier"] == 3
-    assert last["changes"] == [
+    assert (last["style"]["state"], last["style"]["usable"]) == ("changed", 3)
+    assert last["style"]["changes"] == [
         {"name": "operator_space", "value": 0.95, "low": 0.1, "high": 0.1}]
+    listed = world.owner.get("/api/ai-checks", params={"assignment_id": works[3]}).json()
+    assert listed["items"][0]["style"] == last["style"]
+
+
+def test_earlier_work_is_checked_too_so_that_style_can_be_compared(world, db):
+    works = [world.assignment() for _ in range(4)]
+    numbers = []
+    for work in works:
+        numbers.append(send(world.sa, work).json()["id"])
+        finish()
+    # เหมือนงานที่ส่งก่อนมีระบบนี้ มีผลเฉพาะงานล่าสุด
+    db.query(AiCheck).delete()
+    db.add(AiCheck(submission_id=numbers[3], status="done", outcome="language",
+                   features={"tab_indent": 0.0}))
+    db.commit()
+    path = f"/api/submissions/{numbers[3]}/ai-check"
+
+    def style():
+        return world.owner.get(path).json()["style"]
+
+    assert (style()["state"], style()["sent"], style()["unchecked"]) == ("unchecked", 4, 4)
+    # ยอดที่ตอบคือคนในงานนี้ งานก่อนหน้าเข้าคิวตามไปด้วย
+    assert world.owner.post(f"/api/assignments/{works[3]}/ai-checks").json() == {"queued": 1}
+    assert db.query(AiCheck).filter_by(status="queued").count() == 5
+    for _ in range(4):
+        done(outcome="language", percent=None, level=None, features={"tab_indent": 0.0})
+    assert style()["state"] == "same"
+
+    # งานที่ส่งใหม่ก็พางานก่อนหน้าที่ยังไม่มีผลไปตรวจ
+    db.query(AiCheck).delete()
+    db.commit()
+    send(world.sa, world.assignment())
+    finish()
+    assert db.query(AiCheck).count() == 6
+
+
+def test_everything_not_checked_is_started_at_once(world, db):
+    db.query(AiCheck).delete()
+    db.commit()
+    assert world.sa.post("/api/ai-checks").status_code == 403
+    assert world.outsider.post("/api/ai-checks").json() == {"queued": 0}
+    assert world.owner.post("/api/ai-checks").json() == {"queued": 1}  # เฉพาะกลุ่มที่สอน
+    assert world.admin.post("/api/ai-checks").json() == {"queued": 1}
+    done(), done()
+    assert world.admin.post("/api/ai-checks").json() == {"queued": 0}  # ที่มีผลแล้วไม่ตรวจซ้ำ
+    logs = db.scalars(select(AuditLog).where(AuditLog.action == "ai_check_started")).all()
+    assert [log.detail for log in logs] == [{"count": 1}, {"count": 1}]
 
 
 # ---------- การคำนวณ ----------

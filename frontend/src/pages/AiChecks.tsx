@@ -1,15 +1,18 @@
 import { rated, type AiCounts, type AiSummary } from '../ai'
-import { AI_TITLE, AiList, AiNote } from '../components/AiCheck'
+import { AI_TITLE, AiList, AiNote, AiStartAll } from '../components/AiCheck'
+import { JudgeOffline } from '../components/CheckView'
 import { PageHeader } from '../components/PageHeader'
 import { ErrorState, Loading } from '../components/States'
 import { courseTitle } from '../course'
 import { useApi } from '../useApi'
 import { useFilters } from '../useFilters'
+import { usePoll } from '../usePoll'
 
-/** ค่าประมาณของทุกงานที่ผู้ดูมีสิทธิ์เห็น ยอดเดียวกับการ์ดในหน้าภาพรวม */
+/** ผลของทุกงานที่ผู้ดูมีสิทธิ์เห็น ยอดเดียวกับการ์ดในหน้าภาพรวม */
 export function AiChecks() {
   const { get, set } = useFilters()
-  const { data, error, status, retry } = useApi<AiSummary>('/ai-checks/summary')
+  const { data, error, status, retry, reload } = useApi<AiSummary>('/ai-checks/summary')
+  usePoll(!!data && data.waiting > 0, reload)
   const [course, assignment] = [get('course'), get('assignment')]
   const all = data?.assignments ?? []
   const works = all.filter((item) => !course || String(item.course_id) === course)
@@ -25,6 +28,8 @@ export function AiChecks() {
       {error ? <ErrorState message={error} status={status} onRetry={retry} /> : !data ? <Loading lines={8} /> : (
         <>
           <AiNote numbers={rated(data) > 0} />
+          {data.waiting > 0 && <JudgeOffline />}
+          <AiStartAll counts={data} onStarted={reload} />
           <div className="filter">
             <select className="form-select" aria-label="รายวิชา" value={course} onChange={(event) => set({ course: event.target.value, assignment: '' })}>
               <option value="">ทุกวิชา</option>
@@ -35,7 +40,7 @@ export function AiChecks() {
               {works.map((item) => <option key={item.assignment_id} value={item.assignment_id}>{item.title}</option>)}
             </select>
           </div>
-          <AiList counts={{ assignments: chosen, submitted: sum('submitted'), high: sum('high'), some: sum('some'), low: sum('low'), unrated: sum('unrated'), waiting: sum('waiting'), traces: sum('traces') }} query={query.toString()} />
+          <AiList key={data.waiting} counts={{ assignments: chosen, submitted: sum('submitted'), high: sum('high'), some: sum('some'), low: sum('low'), unrated: sum('unrated'), waiting: sum('waiting'), traces: sum('traces'), untraced: sum('untraced') }} query={query.toString()} />
         </>
       )}
     </>

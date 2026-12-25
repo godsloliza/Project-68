@@ -7,7 +7,7 @@ from app.schemas.course import PersonOut, StudentOut
 
 AiPolicy = Literal["forbidden", "declare", "allowed"]
 AiLevel = Literal["high", "some", "low"]
-AiGroup = Literal["high", "some", "low", "unrated", "waiting", "traces"]
+AiGroup = Literal["high", "some", "low", "unrated", "waiting", "traces", "untraced"]
 AiReview = Literal["new", "cleared", "talk"]
 
 
@@ -25,6 +25,20 @@ class StyleChange(BaseModel):
     high: float
 
 
+class Style(BaseModel):
+    """ผลการเทียบสไตล์กับงานก่อนหน้า และเหตุผลเมื่อยังเทียบไม่ได้
+
+    unread อ่านโค้ดนี้ไม่ได้หรือสั้นเกินไป, few งานก่อนหน้าไม่พอ, waiting กำลังตรวจงานก่อนหน้า,
+    unchecked งานก่อนหน้ายังไม่ได้ตรวจ, unusable งานก่อนหน้าสั้นเกินไป, same, changed
+    """
+
+    state: Literal["unread", "few", "waiting", "unchecked", "unusable", "same", "changed"]
+    sent: int  # งานก่อนหน้าภาษาเดียวกันที่ส่งไว้
+    usable: int  # ในจำนวนนั้นใช้เทียบได้ เมื่อเทียบแล้วคือจำนวนที่ใช้จริง
+    unchecked: int
+    changes: list[StyleChange] = []
+
+
 class AiCheckOut(BaseModel):
     """ผลที่ผู้สอนเห็น percent เป็นค่าประมาณว่าคล้ายโค้ดที่ AI เขียน ไม่ใช่สัดส่วนที่ AI เขียน"""
 
@@ -38,8 +52,7 @@ class AiCheckOut(BaseModel):
     model_version: str
     reasons: list[dict[str, Any]]
     traces: list[dict[str, Any]]
-    earlier: int  # จำนวนงานก่อนหน้าที่ใช้เทียบ
-    changes: list[StyleChange]
+    style: Style
     review: AiReview
     note: str
     reviewer: PersonOut | None
@@ -62,6 +75,7 @@ class AiCheckRow(BaseModel):
     percent: float | None
     level: AiLevel | None
     traces: int
+    style: Style
     review: AiReview
 
 
@@ -74,7 +88,9 @@ class AiCounts(BaseModel):
     low: int
     unrated: int  # ตรวจแล้วแต่ประเมินไม่ได้
     waiting: int
-    traces: int  # พบข้อความที่อาจหลงเหลือจากการคุยกับ AI นับซ้อนกับช่องอื่นได้
+    # นับซ้อนกับช่องอื่นได้ พบและไม่พบข้อความที่อาจหลงเหลือจากการคุยกับ AI
+    traces: int
+    untraced: int
 
 
 class AiWork(AiCounts):

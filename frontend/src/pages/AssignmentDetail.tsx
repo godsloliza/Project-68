@@ -107,7 +107,7 @@ function StudentView({ assignment }: { assignment: Assignment }) {
               <Limits assignment={assignment} />
               <dt>การใช้ AI</dt><dd>{assignment.ai_policy ? AI_POLICIES[assignment.ai_policy].student : 'อาจารย์ยังไม่ได้กำหนด ถามอาจารย์ก่อนใช้'}</dd>
             </dl>
-            <p className="form-text mb-0">อาจารย์อาจใช้ระบบประเมินว่าโค้ดคล้ายที่ AI เขียนหรือไม่ เพื่อประกอบการพูดคุย ผลนี้ไม่มีผลต่อคะแนน</p>
+            <p className="form-text mb-0">อาจารย์อาจใช้ระบบช่วยดูร่องรอยการใช้ AI ในโค้ด เพื่อประกอบการพูดคุย ผลนี้ไม่มีผลต่อคะแนน</p>
           </section>
           {assignment.rubric && <RubricCard rubric={assignment.rubric} />}
           <section className="block" data-aos="fade-up">

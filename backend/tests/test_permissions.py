@@ -116,6 +116,7 @@ TABLE: dict[str, tuple[str, dict]] = {
     "DELETE /api/assignments/{assignment_id}/base-code/{language}": (OWNER, {}),
     "GET /api/ai-checks": (TEACHERS, {}),
     "GET /api/ai-checks/summary": (TEACHERS, {}),
+    "POST /api/ai-checks": (TEACHERS, {}),
     "POST /api/assignments/{assignment_id}/ai-checks": (STAFF, {}),
     "GET /api/submissions/{submission_id}/ai-check": (OWNER, {}),
     "POST /api/submissions/{submission_id}/ai-check": (OWNER, {}),

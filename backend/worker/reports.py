@@ -34,8 +34,6 @@ VERDICTS = {
 COMPONENTS = {"tests": "ผลการทำงาน", "compile": "คอมไพล์ผ่าน",
               "structure": "โครงสร้างและแนวทาง", "quality": "คุณภาพโค้ด"}
 AI_LEVELS = {"high": "คล้ายมาก", "some": "คล้ายบางส่วน", "low": "ไม่พบที่น่าสังเกต"}
-AI_OUTCOMES = {"short": "โค้ดสั้นเกินไปที่จะประเมิน", "language": "ข้อมูลไม่พอที่จะประเมิน",
-               "unparsable": "อ่านโค้ดได้ไม่ครบ จึงประเมินไม่ได้"}
 AI_REVIEWS = {"new": "ยังไม่พิจารณา", "cleared": "ตรวจแล้วไม่พบปัญหา",
               "talk": "ควรคุยกับนักศึกษา"}
 LANGUAGES = {"python": "Python", "c": "C", "cpp": "C++", "java": "Java", "csharp": "C#"}
@@ -163,16 +161,42 @@ def _similarity(item: SimilarityTotals) -> Table:
 
 
 def _ai(checks: list[AiCheckRow]) -> Table:
+    rated = any(row.level for row in checks)  # ไม่มีตัวประเมินที่ผ่านเกณฑ์ก็ไม่มีคอลัมน์ว่าง
     return Table("การใช้ AI", [
-        Column("รหัสนักศึกษา", 16), Column("ชื่อ", 30),
-        Column("ผล (ค่าประมาณ ไม่ใช่หลักฐาน ไม่มีผลต่อคะแนน)", 46),
-        Column("คล้ายโค้ดที่ AI เขียน (%)", 18, True), Column("ข้อความที่หลงเหลือ (แห่ง)", 18, True),
-        Column("การพิจารณา", 24),
+        Column("รหัสนักศึกษา", 16), Column("ชื่อ", 28), Column("ภาษา", 10, whole=True),
+        *([Column("ค่าประมาณ", 22)] if rated else []),
+        Column("ข้อความจากการคุยกับ AI (ไม่ใช่หลักฐาน ไม่มีผลต่อคะแนน)", 26),
+        Column("สไตล์เทียบกับงานก่อนหน้า", 44), Column("การพิจารณา", 22),
     ], [[
-        row.student.student_code, row.student.full_name,
-        AI_LEVELS[row.level] if row.level else AI_OUTCOMES.get(row.outcome, "ประเมินไม่ได้"),
-        round(row.percent) if row.level else None, row.traces or None, AI_REVIEWS[row.review],
+        row.student.student_code, row.student.full_name, LANGUAGES[row.language],
+        *([f"{AI_LEVELS[row.level]} {round(row.percent)}%" if row.level else None]
+          if rated else []),
+        f"พบ {row.traces} แห่ง" if row.traces
+        else "อ่านโค้ดได้ไม่ครบ" if row.outcome == "unparsable" else "ไม่พบ",
+        _style(row), AI_REVIEWS[row.review],
     ] for row in checks])
+
+
+def _style(row: AiCheckRow) -> str:
+    """ข้อความเดียวกับ styleText ใน frontend/src/ai.ts"""
+    style, language = row.style, LANGUAGES[row.language]
+    match style.state:
+        case "changed":
+            return f"ต่างจากงานก่อนหน้า {style.usable} งาน ใน {len(style.changes)} ลักษณะ"
+        case "same":
+            return f"ไม่ต่างอย่างชัดเจนจากงานก่อนหน้า {style.usable} งาน"
+        case "unread":
+            why = ("อ่านโค้ดได้ไม่ครบ" if row.outcome == "unparsable" else "โค้ดสั้นเกินไป")
+        case "few":
+            had = f"มี {style.sent} งาน" if style.sent else "ยังไม่มี"
+            why = f"งานก่อนหน้าภาษา {language} {had} ต้องมี 3 งาน"
+        case "waiting":
+            why = "กำลังตรวจงานก่อนหน้า"
+        case "unchecked":
+            why = f"งานก่อนหน้ายังไม่ได้ตรวจ {style.unchecked} งาน"
+        case _:
+            why = f"งานก่อนหน้าที่ยาวพอมี {style.usable} งาน ต้องมี 3 งาน"
+    return f"ยังเทียบไม่ได้: {why}"
 
 
 def _mine(db: Session, item: ReportExport) -> Content:

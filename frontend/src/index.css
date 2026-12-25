@@ -419,19 +419,32 @@ textarea.data { font-family: var(--mono); font-size: var(--text-sm); }
 .tiles { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--s3); margin: calc(var(--s7) * -1) var(--s5) var(--s6); }
 .tiles dd.words { font-size: var(--text-lg); }
 .tiles.flat { margin: 0 0 var(--s5); }
-.tiles:has(:nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.tile { position: relative; display: flex; flex-direction: column; justify-content: space-between; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--lift); }
+.tiles:has(> :nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* ชื่อ ตัวเลข และคำอธิบายของทุกใบในแถวเดียวกันอยู่แนวเดียวกัน แม้บางใบไม่มีคำอธิบาย */
+.tile { position: relative; display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--lift); }
 .tile dt { display: flex; align-items: baseline; gap: var(--s2); font-weight: 500; line-height: 1.45; color: var(--muted); }
 .tile dt .bi { color: var(--pine); }
 .tile dt a { color: inherit; text-decoration: none; }
 .tile dt .go { margin-left: auto; font-size: 0.8rem; color: var(--muted); }
 .tile:has(a):hover dt a { color: var(--pine); text-decoration: underline; text-underline-offset: 0.2em; }
 .tile dd small { font-size: var(--text-md); font-weight: 500; color: var(--muted); }
+.tile dd .number { align-self: center; }
 .tile dd .note-line { display: block; font-size: var(--text-sm); font-weight: 400; line-height: 1.5; }
 .list-total { margin: 0 0 var(--s2); color: var(--muted); font-variant-numeric: tabular-nums; }
 .found .why-cell { min-width: 14rem; }
 .found .percents span { display: block; white-space: nowrap; }
-.tile dd { margin: var(--s1) 0 0; font-size: 2rem; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.tile dd { display: grid; grid-row: span 2; grid-template-rows: subgrid; margin: var(--s1) 0 0; font-size: 2rem; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+
+.status-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s5); margin: calc(var(--s4) * -1) var(--s5) var(--s6); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.status-row h2 { margin: 0; font-size: var(--text-md); }
+.ai-rows .language { white-space: nowrap; }
+@media (min-width: 1200px) { .ai-rows td:first-child { min-width: 11.5rem; } }
+.status-row ul { padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: 0; }
+.status-row li { display: flex; align-items: baseline; gap: var(--s2); }
+.status-row b { font-variant-numeric: tabular-nums; }
+.status-row .bi { color: var(--pine); }
+.status-row .alert-item :is(b, .bi) { color: var(--amber); }
+
 .alert-tile { border-color: var(--focus); background: var(--amber-soft); }
 .alert-tile :is(dt, dt .bi) { color: var(--amber); }
 .count { display: inline-block; font-variant-numeric: tabular-nums; }
@@ -778,6 +791,20 @@ html:not(.aos-ready) [data-aos], [data-aos] [data-aos], [data-aos]:focus-within,
   .split.score-first > div > * { margin-top: 0; }
   .split.score-first .score-panel { order: -1; }
 }
+/* ตารางการใช้ AI มีหลายคอลัมน์ แท็บเล็ตจึงเรียงเป็นช่องแบบเดียวกับมือถือ */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .ai-rows thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ai-rows, .ai-rows tbody { display: block; }
+  .ai-rows tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2) var(--s4); padding: var(--s3) var(--s4); }
+  .ai-rows tr + tr { border-top: 1px solid var(--line-strong); }
+  .ai-rows tr + tr td { border-top: 0; }
+  .ai-rows td { display: block; min-width: 0; padding: 0; }
+  .ai-rows td::before { content: attr(data-label); display: block; font-size: var(--text-sm); color: var(--muted); line-height: 1.5; }
+  .ai-rows td:first-child { grid-column: span 2; }
+  .ai-rows .why-cell { grid-column: span 2; }
+  .ai-rows td:first-child::before, .ai-rows .actions::before { content: none; }
+  .ai-rows .actions { grid-area: 1 / 3; width: auto; align-self: center; }
+}
 @media (max-width: 899px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar { position: fixed; inset: 0 auto 0 0; width: min(17rem, 85vw); z-index: 20; visibility: hidden; transform: translateX(-100%); transition: transform 0.18s, visibility 0.18s; }
@@ -801,7 +828,12 @@ html:not(.aos-ready) [data-aos], [data-aos] [data-aos], [data-aos]:focus-within,
   .console { grid-template-columns: minmax(0, 1fr); padding: var(--s5) var(--s4) calc(var(--s7) + var(--s4)) 3.75rem; }
   .console-lines { width: 2.75rem; padding-right: 0.5rem; }
   .console-side:has(.readout) { display: none; }
-  .tiles { margin-inline: var(--s3); }
+  .tiles, .status-row { margin-inline: var(--s3); }
+  .tiles.flat { margin-inline: 0; }
+  /* 5 ใบ: 3 ใบแล้ว 2 ใบ ไม่เหลือใบเดียว */
+  .tiles:has(> :nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .tiles:has(> :nth-child(5):last-child) > .tile { grid-column: span 2; }
+  .tiles:has(> :nth-child(5):last-child) > .tile:nth-child(n + 4) { grid-column: span 3; }
   .login-form { place-items: start center; }
 }
 @media (max-width: 767px) {
@@ -816,7 +848,9 @@ html:not(.aos-ready) [data-aos], [data-aos] [data-aos], [data-aos]:focus-within,
   .crumbs li a { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .crumbs li + li::before, .crumbs li:nth-last-child(2)::before { content: '\2039'; margin-right: var(--s1); }
   .user-button .name { max-width: 7rem; }
-  .tiles, .tiles:has(:nth-child(7)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles, .tiles:has(> :nth-child(7)), .tiles:has(> :nth-child(5):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles:has(> :nth-child(5):last-child) > .tile:nth-child(n) { grid-column: auto; }
+  .tiles > .tile:nth-child(odd):last-child:nth-child(n) { grid-column: 1 / -1; }
   .rows thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .rows, .rows tbody { display: block; }
   .rows tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2) var(--s4); padding: var(--s3) var(--s4); }

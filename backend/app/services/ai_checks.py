@@ -1,14 +1,17 @@
-"""โอกาสที่ใช้ AI ในฝั่งเว็บ เว็บเพิ่มงานเข้าคิวและอ่านผลเท่านั้น ตัวประเมินอยู่ใน backend/worker
+"""การใช้ AI ในฝั่งเว็บ เว็บเพิ่มงานเข้าคิวและอ่านผลเท่านั้น ตัวอ่านโค้ดอยู่ใน backend/worker
 
 - ผู้สอนเห็นเฉพาะการส่งในกลุ่มที่ตนสอน นักศึกษาไม่เห็นผล
-- เป็นค่าประมาณ ไม่แตะคะแนน และไม่แจ้งเตือนใคร
+- ไม่แตะคะแนน และไม่แจ้งเตือนใคร
+- ข้อความที่หลงเหลือและการเทียบสไตล์ไม่ขึ้นกับว่ามีตัวประเมินเปอร์เซ็นต์หรือไม่
 """
+from collections import defaultdict
+
 from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from app.models import AiCheck, Assignment, Course, Submission, User
-from app.schemas.ai_check import AiCheckRow, AiReviewIn, AiSummary, AiWork, StyleChange
+from app.schemas.ai_check import AiCheckRow, AiReviewIn, AiSummary, AiWork, Style, StyleChange
 from app.schemas.common import PageParams
 from app.schemas.course import StudentOut
 from app.services import audit, submissions
@@ -23,6 +26,7 @@ GROUPS: dict[str, ColumnElement[bool]] = {
     "unrated": and_(AiCheck.status == "done", AiCheck.level.is_(None)),
     "waiting": AiCheck.status.in_(ACTIVE),
     "traces": and_(AiCheck.status == "done", func.jsonb_array_length(AiCheck.traces) > 0),
+    "untraced": and_(AiCheck.status == "done", func.jsonb_array_length(AiCheck.traces) == 0),
 }
 # นิสัยการเขียนที่ไม่ขึ้นกับโจทย์มากนัก ทุกค่าเป็นสัดส่วน 0 ถึง 1
 HABITS = ("tab_indent", "indent_four", "lone_brace", "operator_space", "comma_space",
@@ -46,42 +50,59 @@ def get(db: Session, user: User, submission_id: int) -> AiCheck | None:
                      .options(joinedload(AiCheck.reviewer))
                      .execution_options(populate_existing=True))
     if item:
-        item.earlier, item.changes = _style_changes(db, user, item)
+        item.style = _styles(db, user, [item])[item.id]
     return item
 
 
-def _style_changes(db: Session, user: User, item: AiCheck) -> tuple[int, list[StyleChange]]:
+def _styles(db: Session, user: User, items: list[AiCheck]) -> dict[int, Style]:
     """เทียบกับงานอื่นที่ส่งไว้ก่อน ภาษาเดียวกัน และผู้สอนคนนี้มีสิทธิ์เห็นเท่านั้น"""
-    if item.status != "done" or not item.features:
-        return 0, []
-    sent = item.submission
-    earlier = db.scalars(
-        select(AiCheck.features).join(Submission, Submission.id == AiCheck.submission_id)
-        .where(*_seen(user), Submission.user_id == sent.user_id,
-               Submission.language == sent.language,
-               Submission.assignment_id != sent.assignment_id,
-               Submission.submitted_at < sent.submitted_at,
-               AiCheck.status == "done", AiCheck.features.is_not(None))
-        .order_by(Submission.submitted_at.desc()).limit(MOST_EARLIER)).all()
-    if len(earlier) < LEAST_EARLIER:
-        return len(earlier), []
-    found = []
-    for name in HABITS:
-        now = item.features.get(name)
-        before = [features[name] for features in earlier if name in features]
-        if now is None or len(before) < LEAST_EARLIER:
-            continue
-        low, high = min(before), max(before)
-        if now >= high + FAR or now <= low - FAR:
-            found.append(StyleChange(name=name, value=now, low=low, high=high))
-    return len(earlier), found
+    works = defaultdict(list)
+    if people := {item.submission.user_id for item in items}:
+        for row in db.execute(
+            select(Submission.user_id, Submission.language, Submission.assignment_id,
+                   Submission.submitted_at, AiCheck.status, AiCheck.features)
+            .outerjoin(AiCheck, AiCheck.submission_id == Submission.id)
+            .where(*_seen(user), Submission.user_id.in_(people))
+            .order_by(Submission.submitted_at.desc())
+        ):
+            works[row.user_id, row.language].append(row)
+    return {item.id: _style(item, [
+        row for row in works[item.submission.user_id, item.submission.language]
+        if row.assignment_id != item.submission.assignment_id
+        and row.submitted_at < item.submission.submitted_at]) for item in items}
+
+
+def _style(item: AiCheck, earlier: list) -> Style:
+    usable = [row.features for row in earlier if row.status == "done" and row.features]
+    active = sum(row.status in ACTIVE for row in earlier)
+    unchecked = sum(row.status in (None, "failed") for row in earlier)
+    found = Style(state="same", sent=len(earlier), usable=len(usable), unchecked=unchecked)
+    if not item.features:
+        found.state = "unread"
+    elif len(earlier) < LEAST_EARLIER:
+        found.state = "few"
+    elif len(usable) < LEAST_EARLIER:
+        found.state = "waiting" if active else "unchecked" if unchecked else "unusable"
+    else:
+        recent = usable[:MOST_EARLIER]
+        found.usable = len(recent)
+        for name in HABITS:
+            now = item.features.get(name)
+            before = [features[name] for features in recent if name in features]
+            if now is None or len(before) < LEAST_EARLIER:
+                continue
+            low, high = min(before), max(before)
+            if now >= high + FAR or now <= low - FAR:
+                found.changes.append(StyleChange(name=name, value=now, low=low, high=high))
+        found.state = "changed" if found.changes else "same"
+    return found
 
 
 def request(db: Session, user: User, submission_id: int) -> AiCheck:
     """ประเมินใหม่ได้เสมอเมื่อไม่มีงานค้าง ผลการพิจารณาเดิมคงอยู่"""
     if (item := get(db, user, submission_id)) and item.status in ACTIVE:
         raise Rejected("กำลังประเมินอยู่แล้ว")
-    _queue(db, [submission_id])
+    _queue(db, [submission_id, *_earlier_unchecked(db, user, [submission_id])])
     db.commit()
     return get(db, user, submission_id)
 
@@ -93,12 +114,41 @@ def request_all(db: Session, user: User, assignment: Assignment, ip: str) -> int
         .where(*_seen(user), Submission.assignment_id == assignment.id,
                AiCheck.id.is_(None) | AiCheck.status.not_in(ACTIVE))).all()
     if ids:
-        _queue(db, list(ids))
+        _queue(db, [*ids, *_earlier_unchecked(db, user, ids)])
         audit.record(db, Action.AI_CHECK_STARTED, ip=ip, actor_id=user.id, detail={
             "course": assignment.course.code, "assignment": assignment.title,
             "count": len(ids)})
         db.commit()
     return len(ids)
+
+
+def request_unchecked(db: Session, user: User, ip: str) -> int:
+    """ทุกงานที่ผู้สอนเห็น เฉพาะการส่งครั้งล่าสุดที่ยังไม่มีผล"""
+    ids = db.scalars(
+        select(Submission.id).outerjoin(AiCheck, AiCheck.submission_id == Submission.id)
+        .where(*_seen(user), _unchecked())).all()
+    if ids:
+        _queue(db, list(ids))
+        audit.record(db, Action.AI_CHECK_STARTED, ip=ip, actor_id=user.id,
+                     detail={"count": len(ids)})
+        db.commit()
+    return len(ids)
+
+
+def _unchecked() -> ColumnElement[bool]:
+    return AiCheck.id.is_(None) | (AiCheck.status == "failed")
+
+
+def _earlier_unchecked(db: Session, user: User, ids: list[int]) -> list[int]:
+    """งานก่อนหน้าภาษาเดียวกันที่ยังไม่มีผล ถ้าไม่ตรวจด้วยก็เทียบสไตล์ไม่ได้"""
+    now = aliased(Submission)
+    return list(db.scalars(
+        select(Submission.id).distinct()
+        .join(now, and_(now.user_id == Submission.user_id, now.language == Submission.language,
+                        now.assignment_id != Submission.assignment_id,
+                        now.submitted_at > Submission.submitted_at))
+        .outerjoin(AiCheck, AiCheck.submission_id == Submission.id)
+        .where(*_seen(user), now.id.in_(ids), Submission.id.not_in(ids), _unchecked())))
 
 
 def _queue(db: Session, ids: list[int]) -> None:
@@ -168,7 +218,7 @@ def listing(
         if value:
             stmt = stmt.where(column == value)
     items, total = paginate(db, stmt, page)
-    return [_row(item) for item in items], total
+    return _rows(db, user, items), total
 
 
 def for_report(
@@ -182,10 +232,15 @@ def for_report(
         .order_by(User.student_code.nulls_last(), User.id))
     if section_id:
         stmt = stmt.where(Submission.section_id == section_id)
-    return [_row(item) for item in db.scalars(stmt)]
+    return _rows(db, user, db.scalars(stmt).all())
 
 
-def _row(item: AiCheck) -> AiCheckRow:
+def _rows(db: Session, user: User, items: list[AiCheck]) -> list[AiCheckRow]:
+    styles = _styles(db, user, items)
+    return [_row(item, styles[item.id]) for item in items]
+
+
+def _row(item: AiCheck, style: Style) -> AiCheckRow:
     sent = item.submission
     work = sent.assignment
     return AiCheckRow(
@@ -193,4 +248,5 @@ def _row(item: AiCheck) -> AiCheckRow:
         section_name=sent.section.name if sent.section else None, assignment_id=work.id,
         assignment_title=work.title, course_code=work.course.code, course_name=work.course.name,
         policy=work.ai_policy, language=sent.language, status=item.status, outcome=item.outcome,
-        percent=item.percent, level=item.level, traces=len(item.traces), review=item.review)
+        percent=item.percent, level=item.level, traces=len(item.traces), style=style,
+        review=item.review)

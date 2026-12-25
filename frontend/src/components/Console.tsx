@@ -53,11 +53,25 @@ export function Tiles({ items, flat }: { items: Tile[]; flat?: boolean }) {
         return (
           <div key={label} className={alert && value ? 'tile alert-tile' : 'tile'}>
             <dt><i className={`bi ${icon}`} aria-hidden="true" />{to ? <Link to={to}>{label}</Link> : label}{to && <i className="bi bi-chevron-right go" aria-hidden="true" />}</dt>
-            <dd className={typeof value === 'string' && /^[ก-๙]/.test(value) ? 'words' : undefined}>{shown}{unit && typeof value === 'number' && <small> {unit}</small>}{note && <small className="note-line">{note}</small>}</dd>
+            <dd className={typeof value === 'string' && /^[ก-๙]/.test(value) ? 'words' : undefined}><span className="number">{shown}{unit && typeof value === 'number' && <small> {unit}</small>}</span>{note && <small className="note-line">{note}</small>}</dd>
           </div>
         )
       })}
     </dl>
+  )
+}
+
+/** แถวเดียวใต้การ์ด สำหรับสถานะที่ปกติเป็นศูนย์ */
+export function StatusRow({ title, items }: { title: string; items: Tile[] }) {
+  return (
+    <section className="status-row" aria-label={title}>
+      <h2>{title}</h2>
+      <ul className="plain">
+        {items.map(({ label, value, unit, icon, to, alert }) => (
+          <li key={label} className={alert && value ? 'alert-item' : undefined}><i className={`bi ${icon}`} aria-hidden="true" /><Link to={to!}>{label}</Link> <b>{value.toLocaleString('th-TH')} {unit}</b></li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

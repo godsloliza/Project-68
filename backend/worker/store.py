@@ -8,9 +8,9 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy import and_, delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
 from app.core.database import SessionLocal
 from app.models import (
@@ -266,7 +266,18 @@ def finish(
 
 
 def _request_ai_check(db: Session, submission_id: int) -> None:
-    db.execute(insert(AiCheck).values(submission_id=submission_id).on_conflict_do_nothing())
+    """รวมงานก่อนหน้าภาษาเดียวกันที่ยังไม่เคยตรวจ ถ้าไม่มีผลก็เทียบสไตล์ไม่ได้"""
+    now = db.get(Submission, submission_id)
+    newer = aliased(Submission)
+    earlier = db.scalars(select(Submission.id).where(
+        Submission.user_id == now.user_id, Submission.language == now.language,
+        Submission.assignment_id != now.assignment_id,
+        Submission.submitted_at < now.submitted_at,
+        ~exists().where(newer.assignment_id == Submission.assignment_id,
+                        newer.user_id == Submission.user_id, newer.attempt > Submission.attempt),
+        ~exists().where(AiCheck.submission_id == Submission.id)))
+    db.execute(insert(AiCheck).values([{"submission_id": key} for key in (*earlier, now.id)])
+               .on_conflict_do_nothing())
 
 
 def _request_analysis(db: Session, submission_id: int) -> None:
