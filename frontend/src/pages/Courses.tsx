@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { toast } from '../alerts'
 import { api, type Course, type Section } from '../api'
 import { useUser } from '../auth'
+import { Avatar } from '../components/Avatar'
 import { ClosedBadge } from '../components/Badge'
 import { CourseFields } from '../components/CourseFields'
 import { Field } from '../components/Field'
@@ -42,7 +43,7 @@ function MyCourses() {
                   <div className="gutter"><b>{section.course_code}</b></div>
                   <div className="line">
                     <Link to={`/assignments?course=${section.course_id}`}>{section.course_name}</Link>
-                    <small><span>กลุ่ม {section.name}</span><span>ภาคเรียน {section.term}</span><span>ผู้สอน {section.teacher.full_name}</span></small>
+                    <small><span>กลุ่ม {section.name}</span><span>ภาคเรียน {section.term}</span><span className="who inline"><Avatar person={section.teacher} /><span>ผู้สอน {section.teacher.full_name}</span></span></small>
                   </div>
                   <div className="end">{(section.is_closed || section.course_closed) && <ClosedBadge />}</div>
                 </li>

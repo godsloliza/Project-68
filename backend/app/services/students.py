@@ -1,5 +1,5 @@
 """ภาพรวมของนักศึกษาหนึ่งคน ผู้สอนเห็นเฉพาะส่วนที่อยู่ในกลุ่มที่ตนสอน"""
-from sqlalchemy import func, or_, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import (
@@ -59,6 +59,7 @@ def detail(db: Session, user: User, student_id: int) -> StudentDetailOut:
             **dict(zip(("tests_passed", "tests_total", "tests_percent"),
                        tests.get(row.submission_id, (None, None, None)), strict=True)))
               for row in rows],
+        analysed=_analysed(db, _mine(user, student_id)),
         similar=_pairs(db, user, student_id),
     )
 
@@ -77,12 +78,27 @@ def _tests(db: Session, work) -> dict[int, tuple[int, int, float]]:
             for key, passed, total, got, whole in rows}
 
 
-def _pairs(db: Session, user: User, student_id: int) -> list[StudentPair]:
-    """จากผลล่าสุดของแต่ละงานและภาษา คู่ที่ควรดูก่อน"""
+def _mine(user: User, student_id: int) -> Select:
+    """การส่งของคนนี้ที่ผู้ดูเห็นได้"""
     mine = select(Submission.id).where(Submission.user_id == student_id)
     if user.role != "admin":
         # ของคนนี้ในกลุ่มอื่นไม่ใช่เรื่องของผู้สอนคนนี้ แม้คู่ของเขาจะอยู่ในกลุ่มที่สอน
         mine = mine.where(Submission.section_id.in_(visible_section_ids(user)))
+    return mine
+
+
+def _analysed(db: Session, mine: Select) -> int:
+    return db.scalar(
+        select(func.count(SimilarityRun.assignment_id.distinct()))
+        .join(Submission, and_(Submission.assignment_id == SimilarityRun.assignment_id,
+                               Submission.language == SimilarityRun.language,
+                               Submission.submitted_at <= SimilarityRun.created_at))
+        .where(SimilarityRun.id.in_(similarity.latest_runs()), Submission.id.in_(mine))) or 0
+
+
+def _pairs(db: Session, user: User, student_id: int) -> list[StudentPair]:
+    """จากผลล่าสุดของแต่ละงานและภาษา คู่ที่ควรดูก่อน"""
+    mine = _mine(user, student_id)
     stmt = (
         select(SimilarityResult, SimilarityRun)
         .join(SimilarityRun, SimilarityRun.id == SimilarityResult.run_id)

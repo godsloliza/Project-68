@@ -39,15 +39,16 @@ export interface Tile {
   alert?: boolean
 }
 
-export function Tiles({ items }: { items: Tile[] }) {
+/** flat ใช้เมื่อไม่ได้อยู่ใต้แถบเปิดของหน้าภาพรวม */
+export function Tiles({ items, flat }: { items: Tile[]; flat?: boolean }) {
   return (
-    <dl className="tiles">
+    <dl className={flat ? 'tiles flat' : 'tiles'}>
       {items.map(({ label, value, icon, to, alert }) => {
         const shown = typeof value === 'number' ? <Count value={value} /> : value
         return (
           <div key={label} className={alert && value ? 'tile alert-tile' : 'tile'}>
             <dt><i className={`bi ${icon}`} aria-hidden="true" />{to ? <Link to={to}>{label}</Link> : label}</dt>
-            <dd>{shown}</dd>
+            <dd className={typeof value === 'string' && /^[ก-๙]/.test(value) ? 'words' : undefined}>{shown}</dd>
           </div>
         )
       })}

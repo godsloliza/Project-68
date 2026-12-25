@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { confirm, toast } from '../alerts'
 import { api, ApiError, type Issue, type Page, type Submission, type SubmissionDetail as Detail } from '../api'
 import { useUser } from '../auth'
@@ -55,7 +55,7 @@ function View({ submission, reload }: { submission: Detail; reload: () => void }
       <PageHeader
         title={`การส่งครั้งที่ ${submission.attempt}`}
         badge={<><ResultBadge status={submission.status} />{submission.is_late && <LateBadge />}</>}
-        description={student ? submission.assignment_title : `${submission.student.full_name} ${submission.student.student_code ?? submission.student.email}`}
+        description={student ? submission.assignment_title : <><Link to={`/students/${submission.student.id}`}>{submission.student.full_name}</Link> {submission.student.student_code ?? submission.student.email}</>}
         crumbs={[{ to: '/assignments', label: 'งาน' }, { to: `/assignments/${submission.assignment_id}`, label: submission.assignment_title }]}
         actions={<a className="btn btn-quiet" href={`${base}/download`} download>ดาวน์โหลดทั้งหมด</a>}
       />

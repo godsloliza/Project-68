@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { confirm, toast } from '../alerts'
 import { api, type Assignment, type Course, type Section } from '../api'
 import { useUser } from '../auth'
+import { Avatar } from '../components/Avatar'
 import { AssignmentTable } from '../components/AssignmentTable'
 import { Badge, ClosedBadge } from '../components/Badge'
 import { CourseFields, SectionFields } from '../components/CourseFields'
@@ -84,7 +85,7 @@ export function CourseDetail() {
                   <tr key={section.id}>
                     <td data-label="กลุ่ม"><Link to={`/sections/${section.id}`}>{section.name}</Link></td>
                     <td data-label="ภาคเรียน">{section.term}</td>
-                    <td data-label="ผู้สอน">{section.teacher.full_name}</td>
+                    <td data-label="ผู้สอน"><span className="who inline"><Avatar person={section.teacher} /><span>{section.teacher.full_name}</span></span></td>
                     <td data-label="นักศึกษา">{section.student_count} คน</td>
                     <td data-label="สถานะ">{section.is_closed ? <ClosedBadge /> : <Badge tone="good" icon="bi-unlock">เปิดอยู่</Badge>}</td>
                   </tr>

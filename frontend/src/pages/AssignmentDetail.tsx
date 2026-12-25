@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { confirm, toast } from '../alerts'
 import { api, type Assignment, type Page, type RosterRow, type Schedule, type Submission, type TestCase } from '../api'
 import { useUser } from '../auth'
+import { StudentName } from '../components/Avatar'
 import { Progress } from '../components/AssignmentTable'
 import { Badge, LateBadge, PhaseBadge, ResultBadge, StatusBadge } from '../components/Badge'
 import { RubricCard } from '../components/Breakdown'
@@ -264,7 +265,7 @@ function Roster({ assignment, schedules, version }: { assignment: Assignment; sc
               <tbody>
                 {rows.map(({ student, ...row }) => (
                   <tr key={student.id}>
-                    <td data-label="นักศึกษา">{student.full_name}<small>{student.student_code ?? student.email}</small></td>
+                    <td data-label="นักศึกษา"><StudentName student={student}>{student.student_code ?? student.email}</StudentName></td>
                     <td data-label="กลุ่ม">{row.section_name}</td>
                     <td data-label="สถานะ">
                       <div className="buttons">

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { confirm, toast } from '../alerts'
 import { api, type Role, type TemporaryPassword, type User } from '../api'
 import { ROLE_NAMES, useAuth, useUser } from '../auth'
+import { Avatar, StudentName } from '../components/Avatar'
 import { Badge } from '../components/Badge'
 import { Field, Select } from '../components/Field'
 import { FormDialog } from '../components/FormDialog'
@@ -64,6 +65,17 @@ export function Users() {
     setIssued(await api<TemporaryPassword>(`/users/${user.id}/temporary-password`, { method: 'POST' }))
     done('ออกรหัสผ่านชั่วคราวแล้ว')
   }
+
+  const askPicture = (user: User) => confirm({
+    title: 'นำรูปโปรไฟล์ออก?',
+    text: `รูปของ ${user.full_name} จะถูกลบ เจ้าของบัญชีตั้งรูปใหม่ได้`,
+    action: 'นำออก',
+    danger: true,
+    run: async () => {
+      await api(`/users/${user.id}/avatar`, { method: 'DELETE' })
+      done('นำรูปโปรไฟล์ออกแล้ว')
+    },
+  })
 
   const askToggle = (user: User) => confirm({
     title: user.is_active ? 'ปิดใช้งานบัญชีนี้?' : 'เปิดใช้งานบัญชีนี้?',
@@ -130,7 +142,7 @@ export function Users() {
               <tbody>
                 {users.map((user) => (
                   <tr key={user.id}>
-                    <td data-label="ชื่อ">{user.full_name}<small>{user.email}</small></td>
+                    <td data-label="ชื่อ">{user.role === 'student' ? <StudentName student={user}>{user.email}</StudentName> : <span className="who"><Avatar person={user} /><span>{user.full_name}<small>{user.email}</small></span></span>}</td>
                     <td data-label="รหัสนักศึกษา">{user.student_code ?? '-'}</td>
                     <td data-label="สิทธิ์">{ROLE_NAMES[user.role]}</td>
                     <td data-label="สถานะ">
@@ -143,6 +155,7 @@ export function Users() {
                         {user.id !== me.id && (
                           <RowMenu label={`คำสั่งอื่นของ ${user.full_name}`}>
                             <button type="button" onClick={() => askPassword(user)}>ออกรหัสผ่านใหม่</button>
+                            {user.avatar && <button type="button" onClick={() => askPicture(user)}>นำรูปโปรไฟล์ออก</button>}
                             <button type="button" className={user.is_active ? 'danger' : ''} onClick={() => askToggle(user)}>
                               {user.is_active ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}
                             </button>

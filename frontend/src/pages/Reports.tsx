@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { apiAll, type Assignment } from '../api'
 import { useUser } from '../auth'
+import { StudentName } from '../components/Avatar'
 import { LateBadge, ResultBadge } from '../components/Badge'
 import { Meter, ScoreBars, WorkShare } from '../components/Charts'
 import { Exports } from '../components/Exports'
@@ -178,9 +179,9 @@ function Rows({ rows, maximum }: { rows: ReportRow[]; maximum: number }) {
         <tbody>
           {rows.map((row) => (
             <tr key={`${row.student.id}/${row.section_name}`}>
-              <td data-label="นักศึกษา">{row.submission_id ? <Link to={`/submissions/${row.submission_id}`}>{row.student.full_name}</Link> : row.student.full_name}<small>{row.student.student_code ?? row.student.email}</small></td>
+              <td data-label="นักศึกษา"><StudentName student={row.student}>{row.student.student_code ?? row.student.email}</StudentName></td>
               <td data-label="กลุ่ม">{row.section_name}</td>
-              <td data-label="ส่งเมื่อ">{row.submitted_at ? <>{dateTime(row.submitted_at)}<small>ครั้งที่ {row.attempts}</small></> : STATES[row.state]}</td>
+              <td data-label="ส่งเมื่อ">{row.submitted_at ? <><Link to={`/submissions/${row.submission_id}`}>{dateTime(row.submitted_at)}</Link><small>ครั้งที่ {row.attempts}</small></> : STATES[row.state]}</td>
               <td data-label="ผลตรวจ">{row.status ? <><ResultBadge status={row.status} /> {row.is_late && <LateBadge />}</> : '-'}</td>
               <td data-label="คะแนน"><b>{row.score === null ? '-' : points(row.score)}</b>{row.score !== null && ` / ${maximum}`}</td>
             </tr>

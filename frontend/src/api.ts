@@ -7,6 +7,8 @@ export interface User {
   id: number
   email: string
   full_name: string
+  /** เลขรุ่นของรูป ว่างเมื่อไม่มีรูป */
+  avatar: string | null
   student_code: string | null
   role: Role
   is_active: boolean
@@ -28,6 +30,7 @@ export interface ImportPreview {
 export interface Person {
   id: number
   full_name: string
+  avatar?: string | null
 }
 
 export interface Course {
@@ -280,7 +283,7 @@ export async function apiAll<T>(path: string): Promise<T[]> {
 async function send(path: string, { method = 'GET', body }: Options): Promise<Response> {
   // ไฟล์และฟอร์มส่งตามเดิม โดยให้เบราว์เซอร์ใส่ Content-Type ของฟอร์มเอง
   const raw = body instanceof Blob || body instanceof FormData
-  const type = body instanceof Blob ? 'text/csv' : raw ? undefined : 'application/json'
+  const type = body instanceof Blob ? (body.type.startsWith('image/') ? body.type : 'text/csv') : raw ? undefined : 'application/json'
   let response: Response
   try {
     response = await fetch(`/api${path}`, {

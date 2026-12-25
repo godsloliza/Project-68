@@ -19,6 +19,7 @@ import { Reports } from './pages/Reports'
 import { SectionDetail } from './pages/SectionDetail'
 import { SimilarityPair } from './pages/SimilarityPair'
 import { SimilarityRun } from './pages/SimilarityRun'
+import { StudentDetail } from './pages/StudentDetail'
 import { SubmissionDetail } from './pages/SubmissionDetail'
 import { Submissions } from './pages/Submissions'
 import { Submit } from './pages/Submit'
@@ -51,6 +52,7 @@ export default function App() {
                   <Route path="/assignments/new" element={<AssignmentEdit />} />
                   <Route path="/assignments/:id/edit" element={<AssignmentEdit />} />
                   <Route path="/sections/:id" element={<SectionDetail />} />
+                  <Route path="/students/:id" element={<StudentDetail />} />
                   <Route path="/similarity/:id" element={<SimilarityRun />} />
                   <Route path="/similarity/pairs/:id" element={<SimilarityPair />} />
                 </Route>

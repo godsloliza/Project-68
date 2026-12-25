@@ -65,6 +65,8 @@ def test_teachers_only_reach_their_own_students(world, login_as):
 
 
 def test_similar_pairs_hide_students_of_other_teachers(world, db):
+    # ยังไม่เคยวิเคราะห์ ต่างจากวิเคราะห์แล้วไม่พบ
+    assert world.owner.get(f"/api/students/{me(world.sa)['id']}").json()["analysed"] == 0
     first, second = (client.get("/api/submissions").json()["items"][0]["id"]
                      for client in (world.sa, world.sb))
     run = SimilarityRun(assignment_id=world.work, language="python", status="done",
@@ -75,7 +77,9 @@ def test_similar_pairs_hide_students_of_other_teachers(world, db):
                             second_id=max(first, second), average=80, structure=70,
                             level="check"))
     db.commit()
-    seen = world.owner.get(f"/api/students/{me(world.sa)['id']}").json()["similar"]
+    seen = world.owner.get(f"/api/students/{me(world.sa)['id']}").json()
+    assert seen["analysed"] == 1
+    seen = seen["similar"]
     assert [(pair["level"], pair["other"]["student"], pair["other"]["section_name"])
             for pair in seen] == [("check", None, "B")]
     assert world.owner.get(f"/api/students/{me(world.s2)['id']}").json()["similar"] == []

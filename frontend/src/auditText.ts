@@ -13,6 +13,8 @@ export const ACTIONS: Record<string, string> = {
   user_created: 'สร้างบัญชี',
   user_deleted: 'ลบบัญชีถาวร',
   user_updated: 'แก้ไขบัญชี',
+  avatar_updated: 'เปลี่ยนรูปโปรไฟล์',
+  avatar_removed: 'นำรูปโปรไฟล์ออก',
   users_imported: 'นำเข้านักศึกษา',
   role_changed: 'เปลี่ยนสิทธิ์',
   status_changed: 'เปลี่ยนสถานะบัญชี',

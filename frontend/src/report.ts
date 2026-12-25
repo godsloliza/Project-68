@@ -1,5 +1,6 @@
-import type { Language, Page, RosterRow } from './api'
+import type { Language, Page, RosterRow, Student } from './api'
 import type { Component } from './rubric'
+import type { Level, Member, Review } from './similarity'
 
 export type State = 'on_time' | 'late' | 'missing' | 'not_yet'
 
@@ -13,6 +14,10 @@ export interface Work {
   passed: number
   failed: number
   waiting: number
+  /** คน ไม่ใช่รายการ */
+  students: number
+  submitters: number
+  average_percent: number | null
 }
 
 export interface SimilarityTotals {
@@ -66,6 +71,17 @@ export interface MyReport {
     status: string | null
     score: number | null
   }[]
+}
+
+/** หน้าของนักศึกษาหนึ่งคนที่ผู้สอนและผู้ดูแลระบบเห็น */
+export interface StudentReport {
+  student: Student
+  sections: { id: number; name: string; term: string; course_code: string; course_name: string }[]
+  totals: Work
+  work: (MyReport['items'][number] & { section_name: string; language: Language | null; tests_passed: number | null; tests_total: number | null; tests_percent: number | null })[]
+  /** งานที่วิเคราะห์ความคล้ายแล้ว ศูนย์แปลว่ายังไม่รู้ */
+  analysed: number
+  similar: { id: number; assignment_id: number; assignment_title: string; language: Language; other: Member; level: Level | null; average: number | null; structure: number | null; is_identical: boolean; review: Review }[]
 }
 
 export interface ExportFile {

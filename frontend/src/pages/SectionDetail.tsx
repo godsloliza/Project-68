@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { confirm, toast } from '../alerts'
 import { api, errorText, type Section, type Student } from '../api'
 import { useUser } from '../auth'
+import { StudentName } from '../components/Avatar'
 import { ClosedBadge } from '../components/Badge'
 import { SectionFields } from '../components/CourseFields'
 import { Field } from '../components/Field'
@@ -123,7 +124,7 @@ export function SectionDetail() {
                 {items.map((student) => (
                   <tr key={student.id}>
                     <td data-label="รหัสนักศึกษา">{student.student_code ?? '-'}</td>
-                    <td data-label="ชื่อ">{student.full_name}{!student.is_active && <small>บัญชีปิดใช้งาน</small>}</td>
+                    <td data-label="ชื่อ"><StudentName student={student}>{!student.is_active && 'บัญชีปิดใช้งาน'}</StudentName></td>
                     <td data-label="อีเมล">{student.email}</td>
                     <td className="actions">
                       <div><button type="button" className="btn btn-quiet btn-sm" onClick={() => askRemove(student)}>นำออก</button></div>

@@ -41,4 +41,6 @@ class StudentDetailOut(BaseModel):
     sections: list[StudentSection]
     totals: WorkTotals
     work: list[StudentWork]
+    # งานของคนนี้ที่วิเคราะห์ความคล้ายแล้ว ศูนย์แปลว่ายังไม่รู้ ไม่ใช่ไม่พบ
+    analysed: int
     similar: list[StudentPair]

@@ -37,6 +37,8 @@ function Overview({ work, trend, unit }: Pick<Data, 'work' | 'trend'> & { unit: 
   )
 }
 
+const average = (work: Data['work']) => (work.average_percent === null ? 'ยังไม่มี' : `${Math.round(work.average_percent)}%`)
+
 const VIEWS = { student: StudentHome, teacher: TeacherHome, admin: AdminHome }
 
 export function Dashboard() {
@@ -135,10 +137,15 @@ function TeacherHome({ stats, sections, work, trend, similarity }: Data) {
       {stats.courses > 0 && (
         <Tiles items={[
           { label: 'นักศึกษา', value: stats.students, icon: 'bi-people', to: '/courses' },
+          { label: 'ผู้ส่งงานแล้ว', value: work.submitters, icon: 'bi-send-check', to: '/submissions' },
+          { label: 'คะแนนเฉลี่ย', value: average(work), icon: 'bi-bullseye', to: '/reports' },
+          { label: 'ผ่านทุกชุด', value: work.passed, icon: 'bi-check-circle', to: '/reports' },
+          { label: 'ยังไม่ผ่าน', value: work.failed, icon: 'bi-x-circle', to: '/reports' },
+          { label: 'โค้ดคล้ายที่ควรดู', value: similarity?.runs ? similarity.notable : 'ยังไม่วิเคราะห์', icon: 'bi-files' },
           { label: 'งาน', value: stats.assignments, icon: 'bi-file-earmark-code', to: '/assignments' },
           { label: 'รอตรวจ', value: stats.waiting, icon: 'bi-hourglass', to: '/submissions' },
-          { label: 'ผลไม่ล่าสุด', value: stats.outdated, icon: 'bi-arrow-repeat', alert: true },
-          { label: 'ระบบขัดข้อง', value: stats.failed, icon: 'bi-tools', alert: true },
+          ...(stats.outdated ? [{ label: 'ผลไม่ล่าสุด', value: stats.outdated, icon: 'bi-arrow-repeat', alert: true }] : []),
+          ...(stats.failed ? [{ label: 'ระบบขัดข้อง', value: stats.failed, icon: 'bi-tools', alert: true }] : []),
         ]} />
       )}
       {stats.waiting > 0 && <JudgeOffline />}
@@ -208,6 +215,11 @@ function AdminHome({ stats, sections, work, trend, similarity }: Data) {
       </Console>
       <Tiles items={[
         { label: 'นักศึกษา', value: stats.student_accounts ?? 0, icon: 'bi-mortarboard', to: '/users' },
+        { label: 'ผู้ส่งงานแล้ว', value: work.submitters, icon: 'bi-send-check', to: '/submissions' },
+        { label: 'คะแนนเฉลี่ย', value: average(work), icon: 'bi-bullseye', to: '/reports' },
+        { label: 'ผ่านทุกชุด', value: work.passed, icon: 'bi-check-circle', to: '/reports' },
+        { label: 'ยังไม่ผ่าน', value: work.failed, icon: 'bi-x-circle', to: '/reports' },
+        { label: 'โค้ดคล้ายที่ควรดู', value: similarity?.runs ? similarity.notable : 'ยังไม่วิเคราะห์', icon: 'bi-files' },
         { label: 'อาจารย์', value: stats.teacher_accounts ?? 0, icon: 'bi-person-workspace', to: '/users' },
         { label: 'ผู้ดูแลระบบ', value: stats.admin_accounts ?? 0, icon: 'bi-shield-check', to: '/users' },
         { label: 'บัญชีที่ปิดใช้งาน', value: stats.disabled_accounts ?? 0, icon: 'bi-slash-circle', to: '/users' },

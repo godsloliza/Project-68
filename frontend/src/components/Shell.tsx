@@ -6,6 +6,7 @@ import { ROLE_NAMES, useAuth, useUser } from '../auth'
 import { watchHeight } from '../motion'
 import { CrumbHost } from '../page'
 import { useApi } from '../useApi'
+import { Avatar } from './Avatar'
 import { Bell } from './Bell'
 import { DemoMark } from './DemoMark'
 import { Menu } from './Menu'
@@ -20,9 +21,6 @@ const MENU: { to: string; label: string; icon: string; roles?: Role[] }[] = [
   { to: '/audit-logs', label: 'บันทึกการใช้งาน', icon: 'bi-clock-history', roles: ['admin'] },
   { to: '/settings', label: 'ตั้งค่าระบบ', icon: 'bi-sliders', roles: ['admin'] },
 ]
-
-/** ตัวอักษรแรกที่ไม่ใช่สระหน้า เช่น "เมฆ" ได้ "ม" */
-const initial = (name: string) => [...name].find((letter) => !'เแโใไ'.includes(letter)) ?? ''
 
 function JudgeLight() {
   const { data, reload } = useApi<Judge>('/judge')
@@ -46,7 +44,7 @@ export function Shell() {
   const content = useRef<HTMLElement>(null)
   const previous = useRef(pathname)
   const items = MENU.filter((item) => !item.roles || item.roles.includes(user.role))
-  const place = pathname.startsWith('/similarity/') ? '/assignments' : pathname // หน้าความคล้ายเป็นส่วนหนึ่งของงาน
+  const place = pathname.startsWith('/similarity/') ? '/assignments' : pathname.startsWith('/students/') ? '/courses' : pathname // หน้าความคล้ายเป็นส่วนหนึ่งของงาน
   const current = items.findIndex((item) => (item.to === '/' ? place === '/' : place === item.to || place.startsWith(`${item.to}/`)))
   const open = openAt === pathname // เปลี่ยนหน้าแล้วเมนูบนมือถือปิดเอง
 
@@ -115,7 +113,7 @@ export function Shell() {
             className="user-button"
             button={
               <>
-                <span className="avatar" aria-hidden="true">{initial(user.full_name)}</span>
+                <Avatar person={user} />
                 <span>
                   <span className="visually-hidden">บัญชีของ </span>
                   <span className="name">{user.full_name}</span>

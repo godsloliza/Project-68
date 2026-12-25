@@ -1,0 +1,119 @@
+import type { ReactElement } from 'react'
+import { Link, useParams } from 'react-router'
+import type { Submission } from '../api'
+import { Avatar } from '../components/Avatar'
+import { Badge, LateBadge, ResultBadge } from '../components/Badge'
+import { Meter, WorkShare } from '../components/Charts'
+import { Tiles } from '../components/Console'
+import { PageHeader } from '../components/PageHeader'
+import { PagedList } from '../components/PagedList'
+import { LevelBadge, SignalNote } from '../components/Similarity'
+import { EmptyState, ErrorState, Loading } from '../components/States'
+import { SubmissionLedger } from '../components/SubmissionLedger'
+import { isPending, points } from '../judging'
+import { LANGUAGES } from '../languages'
+import type { State, StudentReport } from '../report'
+import { nameOf, NOTHING_FOUND } from '../similarity'
+import { dateTime } from '../time'
+import { useApi } from '../useApi'
+
+const STATES: Record<State, ReactElement> = {
+  on_time: <Badge tone="good" icon="bi-check-circle">ส่งแล้ว</Badge>,
+  late: <LateBadge />,
+  missing: <Badge tone="bad" icon="bi-x-circle">ไม่ได้ส่ง</Badge>,
+  not_yet: <Badge icon="bi-circle">ยังไม่ส่ง</Badge>,
+}
+
+const percent = (value: number | null) => (value === null ? '-' : `${Math.round(value)}%`)
+
+/** ทุกอย่างของนักศึกษาหนึ่งคนเท่าที่ผู้ดูมีสิทธิ์เห็น */
+export function StudentDetail() {
+  const { id } = useParams()
+  const { data, error, status, retry } = useApi<StudentReport>(`/students/${id}`)
+  if (error) return <ErrorState message={error} status={status} onRetry={retry} />
+  if (!data) return <Loading lines={8} />
+  return <View key={data.student.id} {...data} />
+}
+
+function View({ student, sections, totals, work, analysed, similar }: StudentReport) {
+  return (
+    <>
+      <PageHeader
+        title={student.full_name}
+        badge={!student.is_active && <Badge icon="bi-slash-circle">บัญชีปิดใช้งาน</Badge>}
+        crumbs={[{ to: '/courses', label: 'รายวิชา' }]}
+      />
+      <section className="panel person mb-4" aria-label="ข้อมูลนักศึกษา">
+        <Avatar person={student} large />
+        <dl className="facts">
+          <dt>รหัสนักศึกษา</dt><dd>{student.student_code ?? 'ไม่ได้ระบุ'}</dd>
+          <dt>อีเมล</dt><dd>{student.email}</dd>
+          <dt>กลุ่มเรียน</dt>
+          <dd>{sections.length === 0 ? 'ไม่ได้อยู่ในกลุ่มที่คุณดูแลแล้ว' : sections.map((section) => <span className="d-block" key={section.id}><Link to={`/sections/${section.id}`}>{section.course_code} กลุ่ม {section.name}</Link> <small>{section.course_name} ภาคเรียน {section.term}</small></span>)}</dd>
+        </dl>
+      </section>
+      <Tiles flat items={[
+        { label: 'ส่งแล้ว', value: `${totals.submitted}/${totals.expected}`, icon: 'bi-send-check' },
+        { label: 'คะแนนเฉลี่ย', value: percent(totals.average_percent), icon: 'bi-bullseye' },
+        { label: 'ผ่านทุกชุด', value: totals.passed, icon: 'bi-check-circle' },
+        { label: 'ยังไม่ผ่าน', value: totals.failed, icon: 'bi-x-circle' },
+        { label: 'โค้ดคล้ายที่ควรดู', value: analysed ? similar.length : 'ยังไม่วิเคราะห์', icon: 'bi-files', alert: similar.length > 0 },
+      ]} />
+
+      <section className="block">
+        <h2 className="mb-3">งานและคะแนน</h2>
+        {work.length === 0 ? <EmptyState title="ยังไม่มีงานที่เปิดให้นักศึกษาคนนี้" /> : (
+          <div className="sheet">
+            <table className="rows">
+              <thead><tr><th scope="col">งาน</th><th scope="col">การส่ง</th><th scope="col">ผลตรวจ</th><th scope="col">ความถูกต้อง</th><th scope="col">คะแนน</th><th scope="col"><span className="visually-hidden">เปิดดู</span></th></tr></thead>
+              <tbody>
+                {work.map((item) => (
+                  <tr key={`${item.assignment_id}/${item.section_name}`}>
+                    <td data-label="งาน"><Link to={`/assignments/${item.assignment_id}`}>{item.title}</Link><small>{item.course_code} กลุ่ม {item.section_name}</small></td>
+                    <td data-label="การส่ง">{STATES[item.state]}{item.submitted_at && <small>{dateTime(item.submitted_at)} รวม {item.attempts} ครั้ง</small>}</td>
+                    <td data-label="ผลตรวจ">{item.status ? <ResultBadge status={item.status} /> : '-'}</td>
+                    <td data-label="ความถูกต้อง" className="wide-cell">{item.tests_percent === null ? '-' : <Meter label={percent(item.tests_percent)} text={`ผ่าน ${item.tests_passed} จาก ${item.tests_total} ชุด`} value={item.tests_percent} />}</td>
+                    <td data-label="คะแนน"><b>{item.score === null ? '-' : points(item.score)}</b>{item.score !== null && ` / ${item.max_score}`}</td>
+                    <td className="actions"><div>{item.submission_id && <Link className="btn btn-quiet btn-sm" to={`/submissions/${item.submission_id}`}>ดูโค้ด<span className="visually-hidden">ของงาน {item.title}</span></Link>}</div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="form-text">ความถูกต้องคิดจากน้ำหนักของ test case ที่ผ่านในการส่งครั้งล่าสุด ส่วนคะแนนรวมเกณฑ์อื่นและการหักส่งช้าแล้ว</p>
+      </section>
+
+      <div className="split">
+        <section className="block">
+          <h2 className="mb-3">ประวัติการส่งทั้งหมด</h2>
+          <PagedList<Submission> path={`/submissions?user_id=${student.id}`} pending={isPending} empty={<EmptyState title="ยังไม่เคยส่งโค้ด" />}>
+            {(items) => <SubmissionLedger items={items} />}
+          </PagedList>
+        </section>
+        <div>
+          <section className="panel">
+            <h2>สรุปการส่ง</h2>
+            <WorkShare work={totals} unit="งาน" />
+          </section>
+          <section className="panel">
+            <h2>ความคล้ายของโค้ด</h2>
+            {similar.length === 0 ? <p>{analysed ? NOTHING_FOUND : 'งานของนักศึกษาคนนี้ยังไม่ได้วิเคราะห์ความคล้าย'}</p> : (
+              <ul className="clusters mb-3">
+                {similar.map((pair) => (
+                  <li key={pair.id}>
+                    <Link to={`/similarity/pairs/${pair.id}`}>{pair.assignment_title} กับ {nameOf(pair.other)}</Link>
+                    <span>{LANGUAGES[pair.language].name} token {percent(pair.average)} โครงสร้าง {percent(pair.structure)}</span>
+                    <LevelBadge level={pair.level} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="form-text mb-0">{analysed ? `จากการวิเคราะห์ล่าสุด ${analysed} งาน จากที่ส่งแล้ว ${totals.submitted} งาน` : 'เริ่มวิเคราะห์ได้ในแท็บความคล้ายของโค้ดของแต่ละงาน'}</p>
+          </section>
+        </div>
+      </div>
+      {similar.length > 0 && <SignalNote />}
+    </>
+  )
+}
