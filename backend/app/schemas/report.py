@@ -18,6 +18,9 @@ class WorkTotals(BaseModel):
     passed: int = 0  # ผ่านทุก test case
     failed: int = 0
     waiting: int = 0  # รอตรวจหรือตรวจไม่สำเร็จ
+    students: int = 0  # คน ไม่ใช่รายการ
+    submitters: int = 0  # คนที่ส่งแล้วอย่างน้อยหนึ่งงาน
+    average_percent: float | None = None  # ของการส่งครั้งล่าสุดที่มีคะแนน
 
 
 class SimilarityTotals(BaseModel):

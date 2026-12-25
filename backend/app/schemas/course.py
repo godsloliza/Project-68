@@ -14,6 +14,7 @@ class PersonOut(BaseModel):
 
     id: int
     full_name: str
+    avatar: str | None = None  # เลขรุ่นของรูป
 
 
 class CourseIn(InputModel):
@@ -73,5 +74,6 @@ class StudentOut(BaseModel):
     id: int
     email: str
     full_name: str
+    avatar: str | None = None
     student_code: str | None
     is_active: bool

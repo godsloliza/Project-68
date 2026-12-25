@@ -47,7 +47,10 @@ TREND_DAYS = 14
 UNCHECKED = ("queued", "system_error")
 
 
-def _work(user: User, assignment_id: int | None = None, section_id: int | None = None):
+def _work(
+    user: User, assignment_id: int | None = None, section_id: int | None = None,
+    student_id: int | None = None,
+):
     latest = (
         select(Submission.id, Submission.assignment_id, Submission.user_id, Submission.attempt,
                Submission.submitted_at, Submission.is_late, Submission.status,
@@ -70,6 +73,9 @@ def _work(user: User, assignment_id: int | None = None, section_id: int | None =
         latest = latest.where(Submission.user_id == user.id)
     else:
         stmt = stmt.where(Section.id.in_(visible_section_ids(user)))
+    if student_id:
+        stmt = stmt.where(Enrollment.user_id == student_id)
+        latest = latest.where(Submission.user_id == student_id)
     if assignment_id:
         stmt = stmt.where(Assignment.id == assignment_id)
         latest = latest.where(Submission.assignment_id == assignment_id)
@@ -104,8 +110,21 @@ def _totals(db: Session, work: Any) -> WorkTotals:
         func.count().filter(c.status == "accepted").label("passed"),
         func.count().filter(c.status.not_in(("accepted", *UNCHECKED))).label("failed"),
         func.count().filter(c.status.in_(UNCHECKED)).label("waiting"),
+        func.count(c.user_id.distinct()).label("students"),
+        func.count(c.user_id.distinct()).filter(c.submission_id.is_not(None))
+        .label("submitters"),
+        func.round(func.avg(c.score * 100 / c.max_score), 1).label("average_percent"),
     ).select_from(work)).one()
     return WorkTotals(**row._mapping)
+
+
+def work_of(user: User, student_id: int) -> Any:
+    """งานของนักศึกษาหนึ่งคนเท่าที่ผู้ดูเห็น"""
+    return _work(user, student_id=student_id)
+
+
+def work_totals(db: Session, work: Any) -> WorkTotals:
+    return _totals(db, work)
 
 
 def totals(db: Session, user: User) -> WorkTotals:

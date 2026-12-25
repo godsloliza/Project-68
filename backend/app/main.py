@@ -11,6 +11,7 @@ from app.api import (
     dashboard,
     judging,
     notifications,
+    people,
     reports,
     rubrics,
     sections,
@@ -35,7 +36,7 @@ app = FastAPI(
 )
 for module in (
     auth, users, courses, sections, assignments, rubrics, submissions, judging, similarity,
-    dashboard, audit, reports, notifications, system_settings,
+    people, dashboard, audit, reports, notifications, system_settings,
 ):
     app.include_router(module.router)
 

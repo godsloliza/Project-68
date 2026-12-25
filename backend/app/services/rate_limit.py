@@ -64,6 +64,10 @@ def login_limits(email: str, ip: str) -> list[Limit]:
     ]
 
 
+def avatar_limits(user_id: int) -> list[Limit]:
+    return [Limit(f"limit:avatar:{user_id}", 30, message="เปลี่ยนรูปบ่อยเกินไป")]
+
+
 def password_limits(user_id: int) -> list[Limit]:
     return [Limit(f"limit:password:{user_id}", 5)]
 

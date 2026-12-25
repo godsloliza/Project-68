@@ -22,8 +22,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = re.compile(r"judge-\d{8}-\d{6}")
-FILES_SQL = ("select storage_name || ' ' || sha256 from submission_files "
-             "union all select storage_name || ' ' || sha256 from base_files")
+# ทุกตารางที่บอกทั้งชื่อไฟล์และ sha256 ตารางที่เพิ่มภายหลังจึงถูกตรวจด้วยเสมอ
+TABLES_SQL = ("select table_name from information_schema.columns where table_schema = 'public' "
+              "and column_name in ('storage_name', 'sha256') group by 1 having count(*) = 2")
 
 
 class Failed(Exception):
@@ -145,7 +146,10 @@ def restore(stack: Stack, folder: Path, database: str, storage: Path) -> None:
         shutil.copytree(folder / "storage", storage, dirs_exist_ok=True)
         found = contents(storage)
     # ทุกไฟล์ที่ฐานข้อมูลอ้างถึงต้องมีและเนื้อหาตรงกัน
-    rows = [line.split(" ") for line in stack.sql(FILES_SQL, database).splitlines()]
+    files_sql = " union all ".join(
+        f"select storage_name || ' ' || sha256 from {table}"
+        for table in stack.sql(TABLES_SQL, database).splitlines())
+    rows = [line.split(" ") for line in stack.sql(files_sql, database).splitlines()]
     lost = [name for name, sha in rows if found.get(name) != sha]
     if lost:
         raise Failed(f"กู้แล้วแต่ไฟล์ที่ส่งหายหรือไม่ตรง {len(lost)} จาก {len(rows)} ไฟล์")

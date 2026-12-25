@@ -87,6 +87,7 @@ class UserOut(BaseModel):
     id: int
     email: str
     full_name: str
+    avatar: str | None  # เลขรุ่นของรูป ว่างเมื่อไม่มีรูป
     student_code: str | None
     role: RoleName
     is_active: bool

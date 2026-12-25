@@ -17,6 +17,9 @@ OPEN = {"opens_at": at(hours=-3), "due_at": at(hours=1)}
 ENDED = {"opens_at": at(hours=-3), "due_at": at(hours=-1)}
 LATE = {"opens_at": at(hours=-3), "due_at": at(hours=-1), "late_until": at(hours=1)}
 
+# นับเป็นคนหรือเป็นค่าเฉลี่ย จึงบวกข้ามงานไม่ได้
+PEOPLE = ("students", "submitters", "average_percent")
+
 
 @pytest.fixture
 def world(login_as):
@@ -48,6 +51,8 @@ def get(c, path, **params):
 
 def test_report_numbers(world):
     seen = get(world.admin, f"reports/assignments/{world.open}")
+    people = {key: seen["totals"].pop(key) for key in PEOPLE}
+    assert people == {"students": 4, "submitters": 3, "average_percent": 75}
     assert seen["totals"] == {
         "expected": 4, "submitted": 3, "late": 0, "missing": 0, "not_yet": 1, "passed": 1,
         "failed": 1, "waiting": 1}
@@ -94,7 +99,8 @@ def test_dashboard_totals_equal_the_reports(world, db):
         works = [item["id"] for item in get(client, "assignments")["items"]
                  if item["status"] != "draft" and item["title"] != "ยังไม่เปิด"]
         found = [get(client, f"reports/assignments/{work}")["totals"] for work in works]
-        assert board["work"] == {key: sum(item[key] for item in found) for key in board["work"]}
+        assert {key: value for key, value in board["work"].items() if key not in PEOPLE} == {
+            key: sum(item[key] for item in found) for key in board["work"] if key not in PEOPLE}
         # แต่ละยอดต้องตรงกับจำนวนแถวด้วย
         for work, total in zip(works, found, strict=True):
             for state in ("submitted", "late", "missing", "not_yet"):

@@ -4,10 +4,10 @@ from sqlalchemy.orm import Session
 
 from app.core.database import Base
 from app.core.security import hash_password, temporary_password
-from app.models import AuditLog, Notification, Role, User
+from app.models import AuditLog, Avatar, Notification, Role, User
 from app.schemas.common import PageParams
 from app.schemas.user import RegisterIn, RoleName, UserCreate, UserEdit
-from app.services import audit, rate_limit
+from app.services import audit, rate_limit, storage
 from app.services.pagination import paginate
 
 _ADMIN_LOCK = 7201  # เลขประจำ advisory lock ของการเปลี่ยนสถานะ admin
@@ -214,6 +214,8 @@ def delete_user(db: Session, admin: User, user_id: int, ip: str) -> User | None:
     audit.record(db, audit.Action.USER_DELETED, ip=ip, actor_id=admin.id,
                  detail={"role": user.role} | gone)
     db.execute(delete(Notification).where(Notification.user_id == user_id))
+    images = db.scalars(delete(Avatar).where(Avatar.user_id == user_id)
+                        .returning(Avatar.storage_name)).all()
     try:
         db.execute(delete(User).where(User.id == user_id)
                    .execution_options(synchronize_session=False))
@@ -223,6 +225,7 @@ def delete_user(db: Session, admin: User, user_id: int, ip: str) -> User | None:
         db.rollback()
         raise HasHistory("ข้อมูลอื่นในระบบ") from error
     rate_limit.clear_account(email, user_id)
+    storage.discard(list(images))
     return user
 
 
@@ -230,7 +233,7 @@ def _history(db: Session, user_id: int) -> list[str]:
     """ทุกคอลัมน์ที่อ้างถึงบัญชี ยกเว้นสิทธิ์และการแจ้งเตือนของตัวเอง กับบันทึกที่ผู้อื่นทำ"""
     found = []
     for table in Base.metadata.sorted_tables:
-        if table.name in ("user_roles", "notifications"):
+        if table.name in ("user_roles", "notifications", "avatars"):
             continue
         for column in table.columns:
             if column.name == "target_user_id" or not any(

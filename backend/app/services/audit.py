@@ -20,6 +20,8 @@ class Action(StrEnum):
     USER_CREATED = "user_created"
     USER_DELETED = "user_deleted"
     USER_UPDATED = "user_updated"
+    AVATAR_UPDATED = "avatar_updated"
+    AVATAR_REMOVED = "avatar_removed"
     USERS_IMPORTED = "users_imported"
     ROLE_CHANGED = "role_changed"
     STATUS_CHANGED = "status_changed"

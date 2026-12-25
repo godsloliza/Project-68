@@ -69,9 +69,9 @@ def add_reference(
     return service.out(db, user, assignment)
 
 
-@router.get("/references/{file_id}", response_model=FileContentOut)
-def reference_content(assignment_id: Id, file_id: Id, user: Teacher, db: Db):
-    return service.reference_content(db, get_assignment(db, user, assignment_id), file_id)
+@router.get("/references/{reference_id}", response_model=FileContentOut)
+def reference_content(assignment_id: Id, reference_id: Id, user: Teacher, db: Db):
+    return service.reference_content(db, get_assignment(db, user, assignment_id), reference_id)
 
 
 @router.delete("/references/{language}/{solution}", response_model=RubricOut)

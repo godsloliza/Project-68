@@ -10,7 +10,14 @@ from test_submissions import send
 from app.core.config import settings
 from app.core.guard import MAX_BODY_BYTES
 from app.main import app
-from app.models import Notification, ReportExport, SimilarityResult, SimilarityRun
+from app.models import (
+    Avatar,
+    Notification,
+    ReferenceFile,
+    ReportExport,
+    SimilarityResult,
+    SimilarityRun,
+)
 
 PUBLIC = {"GET /api/health", "POST /api/auth/login", "POST /api/auth/logout"}
 
@@ -32,6 +39,11 @@ TABLE: dict[str, tuple[str, dict]] = {
     "GET /api/auth/me": (EVERYONE, {}),
     "PATCH /api/auth/me": (EVERYONE, {}),
     "POST /api/auth/password": (EVERYONE, {}),
+    "PUT /api/auth/me/avatar": (EVERYONE, {"content": b"x"}),
+    "DELETE /api/auth/me/avatar": (EVERYONE, {}),
+    "GET /api/users/{user_id}/avatar": ("admin owner sa", {}),
+    "DELETE /api/users/{user_id}/avatar": (ADMIN, {}),
+    "GET /api/students/{student_id}": (OWNER, {}),
     "GET /api/users": (ADMIN, {}),
     "POST /api/users": (ADMIN, {"json": USER | {"role": "admin"}}),
     "GET /api/users/import/template": (ADMIN, {}),
@@ -88,6 +100,15 @@ TABLE: dict[str, tuple[str, dict]] = {
     "POST /api/assignments/{assignment_id}/recheck": (STAFF, {}),
     "POST /api/assignments/{assignment_id}/trial": (OWNER, CODE),
     "GET /api/assignments/{assignment_id}/trial": (OWNER, {}),
+    "GET /api/assignments/{assignment_id}/rubric": (STAFF, {}),
+    "PUT /api/assignments/{assignment_id}/rubric": (OWNER, {"json": {"rubric": None}}),
+    "POST /api/assignments/{assignment_id}/rubric/examples": (
+        OWNER, {"json": {}}),
+    "POST /api/assignments/{assignment_id}/rubric/preview": (OWNER, {"json": {}}),
+    "GET /api/assignments/{assignment_id}/rubric/preview": (OWNER, {}),
+    "POST /api/assignments/{assignment_id}/references": (OWNER, CODE),
+    "GET /api/assignments/{assignment_id}/references/{reference_id}": (STAFF, {}),
+    "DELETE /api/assignments/{assignment_id}/references/{language}/{solution}": (OWNER, {}),
     "GET /api/assignments/{assignment_id}/similarity": (STAFF, {}),
     "POST /api/assignments/{assignment_id}/similarity": (STAFF, {"json": {"language": "python"}}),
     "POST /api/assignments/{assignment_id}/base-code": (OWNER, CODE),
@@ -136,6 +157,12 @@ def ids(login_as, db):
                           expires_at=at(days=1))
     (settings.storage_dir / ("a" * 32)).write_bytes(b"PK")
     db.add_all([run, export])
+    for name in ("c" * 32, "b" * 32):
+        (settings.storage_dir / name).write_bytes(b"x")
+    reference = ReferenceFile(assignment_id=work, language="python", solution=1, path="a.py",
+                              storage_name="c" * 32, size=1, sha256="0" * 64)
+    db.add_all([reference, Avatar(user_id=w.sa.user["id"], storage_name="b" * 32, size=1,
+                                  sha256="0" * 64)])
     db.flush()
     pair = SimilarityResult(run_id=run.id, first_id=mine["id"], second_id=second["id"],
                             average=90, maximum=90)
@@ -148,6 +175,7 @@ def ids(login_as, db):
         "file_id": w.sa.get(f"/api/submissions/{mine['id']}").json()["files"][0]["id"],
         "run_id": run.id, "pair_id": pair.id,
         "export_id": export.id, "notification_id": notice.id, "language": "python",
+        "reference_id": reference.id, "solution": 1,
         "case_id": w.owner.get(f"/api/assignments/{work}/test-cases").json()[0]["id"],
     }
     return w

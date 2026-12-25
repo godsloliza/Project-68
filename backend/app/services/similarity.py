@@ -234,13 +234,13 @@ def get_run(db: Session, user: User, run_id: int) -> SimilarityRun:
 
 
 @dataclass
-class _Viewer:
+class Viewer:
     """ใช้ตัดสินว่าจะบอกชื่อเจ้าของการส่งหรือไม่"""
 
     sections: set[int] | None  # None = เห็นทุกกลุ่ม
 
     @classmethod
-    def of(cls, db: Session, user: User) -> _Viewer:
+    def of(cls, db: Session, user: User) -> Viewer:
         if user.role == "admin":
             return cls(None)
         return cls(set(db.scalars(visible_section_ids(user))))
@@ -283,13 +283,24 @@ def _group(name: str) -> ColumnElement[bool]:
             SimilarityResult.average.is_not(None), SimilarityResult.structure.is_not(None))),
         "identical": SimilarityResult.is_identical,
         "short": SimilarityResult.is_short,
-        "notable": _notable(),
+        "notable": notable(),
         "all": true(),
         **{level: SimilarityResult.level == level for level in LEVELS},
     }[name]
 
 
-def _notable() -> ColumnElement[bool]:
+def latest_runs() -> Select[Any]:
+    """ผลล่าสุดของแต่ละงานและภาษา"""
+    return select(func.max(SimilarityRun.id)).where(SimilarityRun.status == "done").group_by(
+        SimilarityRun.assignment_id, SimilarityRun.language)
+
+
+def by_level() -> ColumnElement[int]:
+    return case({name: number for number, name in enumerate(LEVELS)},
+                value=SimilarityResult.level, else_=len(LEVELS))
+
+
+def notable() -> ColumnElement[bool]:
     """คู่ที่ควรเปิดดู ผลที่วิเคราะห์ก่อนมีระดับใช้ค่าของวิธีเดิม"""
     return or_(SimilarityResult.level.in_(NOTABLE), and_(
         SimilarityResult.level.is_(None), ~SimilarityResult.is_short, _at_least(HIGH_PERCENT)))
@@ -301,7 +312,7 @@ def _count_notable(db: Session, user: User, runs: Iterable[int]) -> dict[int, in
         select(SimilarityResult.run_id, func.count())
         .join(first, first.id == SimilarityResult.first_id)
         .join(second, second.id == SimilarityResult.second_id)
-        .where(SimilarityResult.run_id.in_(runs), _in_sections(user, first, second), _notable())
+        .where(SimilarityResult.run_id.in_(runs), _in_sections(user, first, second), notable())
         .group_by(SimilarityResult.run_id)).all())
 
 
@@ -309,8 +320,7 @@ def totals(
     db: Session, user: User, assignment_id: int | None = None, section_id: int | None = None
 ) -> SimilarityTotals:
     """สรุปจากผลล่าสุดของแต่ละงานและภาษา เฉพาะคู่ที่ผู้ใช้เห็นได้"""
-    runs = select(func.max(SimilarityRun.id)).where(SimilarityRun.status == "done").group_by(
-        SimilarityRun.assignment_id, SimilarityRun.language)
+    runs = latest_runs()
     if assignment_id:
         runs = runs.where(SimilarityRun.assignment_id == assignment_id)
     elif user.role != "admin":
@@ -323,7 +333,7 @@ def totals(
         select(func.count().filter(high), func.count().filter(SimilarityResult.is_identical),
                func.count().filter(high, SimilarityResult.review == "new"),
                func.count().filter(SimilarityResult.review == "suspected"),
-               func.count().filter(_notable()))
+               func.count().filter(notable()))
         .select_from(SimilarityResult)
         .join(first, first.id == SimilarityResult.first_id)
         .join(second, second.id == SimilarityResult.second_id)
@@ -332,17 +342,17 @@ def totals(
     if section_id:
         stmt = stmt.where(
             or_(first.section_id == section_id, second.section_id == section_id))
-    pairs, identical, unreviewed, suspected, notable = db.execute(stmt).one()
+    pairs, identical, unreviewed, suspected, worth_a_look = db.execute(stmt).one()
     return SimilarityTotals(
         runs=db.scalar(select(func.count()).select_from(runs.subquery())) or 0,
         high_percent=HIGH_PERCENT, pairs=pairs, identical=identical,
-        unreviewed=unreviewed, suspected=suspected, notable=notable)
+        unreviewed=unreviewed, suspected=suspected, notable=worth_a_look)
 
 
 def run_detail(db: Session, user: User, run_id: int) -> RunDetailOut:
     db.expire_all()
     run = get_run(db, user, run_id)
-    assignment, viewer = run.assignment, _Viewer.of(db, user)
+    assignment, viewer = run.assignment, Viewer.of(db, user)
     submissions = {item.id: item for item in db.scalars(
         select(Submission)
         .where(Submission.id.in_([member["submission_id"] for member in run.members]))
@@ -414,8 +424,7 @@ def list_pairs(
     if sort == "level":
         # แต่ละระดับเรียงตามค่าสูงสุดของวิธีใดวิธีหนึ่ง
         stmt = stmt.order_by(
-            case({name: number for number, name in enumerate(LEVELS)},
-                 value=SimilarityResult.level, else_=len(LEVELS)),
+            by_level(),
             func.greatest(SimilarityResult.average, SimilarityResult.structure)
             .desc().nulls_last())
     orders = [measure.desc().nulls_last(),
@@ -427,11 +436,11 @@ def list_pairs(
         for side in (SimilarityResult.first, SimilarityResult.second)
         for part in (Submission.user, Submission.section)))
     items, total = paginate(db, stmt, page)
-    viewer = _Viewer.of(db, user)
-    return [_pair_out(item, viewer) for item in items], total
+    viewer = Viewer.of(db, user)
+    return [pair_out(item, viewer) for item in items], total
 
 
-def _pair_out(item: SimilarityResult, viewer: _Viewer) -> PairOut:
+def pair_out(item: SimilarityResult, viewer: Viewer) -> PairOut:
     return PairOut(
         id=item.id, first=viewer.member(item.first), second=viewer.member(item.second),
         average=_number(item.average), maximum=_number(item.maximum),
@@ -461,7 +470,7 @@ def get_pair(db: Session, user: User, pair_id: int) -> SimilarityResult:
 def pair_detail(db: Session, user: User, pair_id: int) -> PairDetailOut:
     db.expire_all()
     pair = get_pair(db, user, pair_id)
-    viewer, run = _Viewer.of(db, user), pair.run
+    viewer, run = Viewer.of(db, user), pair.run
     db.scalars(select(Submission).where(Submission.id.in_([pair.first_id, pair.second_id]))
                .options(selectinload(Submission.files))).all()
 
@@ -479,7 +488,7 @@ def pair_detail(db: Session, user: User, pair_id: int) -> PairDetailOut:
         for row in pair.signals["functions"]]})
     return PairDetailOut(
         signals=found,
-        **_pair_out(pair, viewer).model_dump(exclude={"first", "second"}),
+        **pair_out(pair, viewer).model_dump(exclude={"first", "second"}),
         run=_run_out(run, candidates(db, run.assignment_id), base_files(db, run.assignment_id)),
         assignment_title=run.assignment.title,
         first=side(pair.first), second=side(pair.second),
