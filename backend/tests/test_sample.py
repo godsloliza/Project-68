@@ -217,3 +217,31 @@ def test_the_other_database_is_never_backed_up_by_mistake(monkeypatch, tmp_path)
     options = type("Options", (), {"compose": "docker-compose.test.yml", "backups": tmp_path})
     with pytest.raises(sample.Stop):
         sample.save(options)
+
+
+def test_ai_samples_are_refused_before_anything_changes(real, login_as, tmp_path, quick, capsys):
+    items = Sample(login_as, tmp_path)
+    before = snapshot()
+    assert items.run("ai") == 1
+    assert "อ่านรหัสผ่านใน" in capsys.readouterr().out
+    items.accounts.write_text("รหัสผ่าน secret-one\nรหัสผ่าน secret-two\n", encoding="utf-8")
+    assert items.run("ai") == 1
+    shown = capsys.readouterr().out
+    assert "เข้าสู่ระบบด้วยบัญชีอาจารย์ตัวอย่างไม่ได้" in shown and "secret" not in shown
+    manifest = json.loads(items.manifest.read_text())
+    items.manifest.write_text(json.dumps(manifest | {"ai": True}))
+    assert items.run("ai") == 1
+    assert "ไว้แล้ว" in capsys.readouterr().out
+    items.manifest.unlink()
+    assert items.run("ai") == 1
+    after = snapshot()
+    after[0]["audit_logs"] = before[0]["audit_logs"]  # การเข้าสู่ระบบที่ไม่สำเร็จถูกบันทึกตามปกติ
+    assert after == before
+
+
+def test_ai_samples_belong_to_the_languages_and_works_they_name():
+    from demo import ai_people
+
+    assert len({student for student, *_ in ai_people.SENT}) == len(ai_people.STUDENTS)
+    assert all(work in ai_people.WORKS for _, work, *_ in ai_people.SENT)
+    assert not set(ai_people.STUDENTS) & set(ai_people.seed.STUDENTS)

@@ -89,8 +89,11 @@ export function styleText(style: Style, outcome: string | null, language: Langua
   }
   if (style.state === 'changed') return `ต่างจากงานก่อนหน้า ${style.usable} งาน ใน ${style.changes.length} ลักษณะ`
   if (style.state === 'same') return `ไม่ต่างอย่างชัดเจนจากงานก่อนหน้า ${style.usable} งาน`
-  return `ยังเทียบไม่ได้: ${why[style.state]}`
+  return `${NOT_COMPARED}: ${why[style.state]}`
 }
+/** ในรายการบอกสั้น ๆ เหตุผลของแต่ละคนอยู่ในหน้าการส่ง */
+export const NOT_COMPARED = 'ยังเทียบไม่ได้'
+export const compared = (style: Style) => style.state === 'same' || style.state === 'changed'
 export const traceText = (count: number, outcome: string | null) =>
   count ? `พบ ${count} แห่ง` : outcome === 'unparsable' ? 'อ่านโค้ดได้ไม่ครบ' : 'ไม่พบ'
 

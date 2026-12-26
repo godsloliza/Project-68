@@ -151,11 +151,13 @@ def accounts() -> dict[str, str]:
     passwords = {role: "demo-" + "".join(secrets.choice(letters) for _ in range(8))
                  for role in ("admin", "teacher", "student")}
     hashes = {role: hash_password(password) for role, password in passwords.items()}
+    from demo import ai_people
+
     people = [("admin", "admin@example.com", "ผู้ดูแล ตัวอย่าง", None),
               ("teacher", "teacher1@example.com", "อาจารย์ใบไม้ ตัวอย่าง", None),
               ("teacher", "teacher2@example.com", "อาจารย์ต้นสน ตัวอย่าง", None),
               *(("student", f"student{number:02}@example.com", f"{name} ตัวอย่าง", f"9900{number:02}")
-                for number, name in enumerate(STUDENTS, 1))]
+                for number, name in enumerate([*STUDENTS, *ai_people.STUDENTS], 1))]
     with SessionLocal() as db:
         for role, email, name, code in people:
             db.add(User(email=email, full_name=name, role_ref=get_role(db, role),
@@ -167,7 +169,7 @@ def accounts() -> dict[str, str]:
         f"ผู้ดูแลระบบ  admin@example.com  รหัสผ่าน {passwords['admin']}\n"
         f"อาจารย์      teacher1@example.com และ teacher2@example.com  "
         f"รหัสผ่าน {passwords['teacher']}\n"
-        f"นักศึกษา     student01@example.com ถึง student{len(STUDENTS)}@example.com  "
+        f"นักศึกษา     student01@example.com ถึง {people[-1][1]}  "
         f"รหัสผ่าน {passwords['student']}\n", encoding="utf-8")
     return passwords
 
@@ -202,6 +204,8 @@ def plan(now: datetime) -> list[dict]:
 
 
 def run() -> None:
+    from demo import ai_people
+
     data.clear()
     redis_client.flushdb()
     data.upgrade()
@@ -209,17 +213,20 @@ def run() -> None:
     passwords = accounts()
     teachers = [login(f"teacher{number}@example.com", passwords["teacher"]) for number in (1, 2)]
     students = [login(f"student{number:02}@example.com", passwords["student"])
-                for number in range(1, len(STUDENTS) + 1)]
-    pictures([*teachers, *students])
+                for number in range(1, len(STUDENTS) + len(ai_people.STUDENTS) + 1)]
+    students, others = students[:len(STUDENTS)], students[len(STUDENTS):]
+    pictures([*teachers, *students, *others])
     works = courses(teachers, students, now, COURSES, _forget_limits)
     events = plan(now)
     submit(students, works, events, _forget_limits)
     past(events, works, now)
+    made = ai_people.send(teachers[0], others, *ai_people.COURSE, _forget_limits)
     with working():
         judge(works)
         with SessionLocal() as db:
             similarity.start_due(db)
         compare(teachers, works)
+        ai_people.finish(teachers[0], made)
     teach(teachers, events)
     tidy(now, works)
     _tidy_log(now)

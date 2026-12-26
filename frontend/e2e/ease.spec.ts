@@ -133,8 +133,13 @@ test('rows keep links, buttons, new tabs and copying working', async ({ page, co
   const tops = () => page.locator('.open-row').evaluateAll((rows) => rows.map((item) => (item as HTMLElement).offsetTop))
   await page.mouse.move(5, 5)
   const before = await tops()
+  const plainShadow = await row.evaluate((item) => getComputedStyle(item).boxShadow)
   await row.hover()
-  await expect(row).not.toHaveCSS('transform', 'none')
+  await expect(row).not.toHaveCSS('box-shadow', plainShadow)
+  // ไม่ขยาย ตัวหนังสือจึงคมและคอลัมน์ตรงกับแถวอื่น
+  await expect(row).toHaveCSS('transform', 'none')
+  const lefts = await page.locator('.open-row').evaluateAll((rows) => rows.map((item) => [...item.children].map((part) => part.getBoundingClientRect().left).join()))
+  expect(new Set(lefts).size).toBe(1)
   await expect(row).toHaveCSS('cursor', 'pointer')
   expect(await tops()).toEqual(before)
 

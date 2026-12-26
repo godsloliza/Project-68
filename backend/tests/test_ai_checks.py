@@ -103,6 +103,13 @@ def test_review_is_kept_audited_and_never_touches_the_score(world, db):
     assert world.sa.get("/api/notifications").text.count("AI") == 0
 
 
+def test_findings_come_first_in_the_list(world):
+    done(percent=None, level=None, traces=[])
+    done(percent=None, level=None, traces=[{"file": 1, "line": 1, "text": "x"}])
+    items = world.admin.get("/api/ai-checks").json()["items"]
+    assert [item["traces"] for item in items] == [1, 0]
+
+
 def test_existing_submissions_are_estimated_on_request(world, db):
     db.query(AiCheck).delete()
     db.commit()

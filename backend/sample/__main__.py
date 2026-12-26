@@ -1,11 +1,15 @@
-"""python -m sample add | remove   ข้อมูลตัวอย่างในฐานข้อมูลที่ backend/.env ชี้อยู่
+"""python -m sample add | ai | remove   ข้อมูลตัวอย่างในฐานข้อมูลที่ backend/.env ชี้อยู่
 
-เรียกผ่าน add-sample-data.cmd และ remove-sample-data.cmd ทั้งสองคำสั่งสำรองข้อมูลก่อนเสมอ
+add เพิ่มทั้งหมด ai เพิ่มเฉพาะคนที่ใช้ AI ต่อจากตัวอย่างเดิม remove ลบทั้งหมด
+เรียกผ่าน add-sample-data.cmd, add-ai-samples.cmd และ remove-sample-data.cmd
+ทุกคำสั่งสำรองข้อมูลก่อนเสมอ
 """
 import argparse
 import json
+import re
 import secrets
 import sys
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -27,6 +31,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
 COURSES = {"CS101": ("ตัวอย่าง 101", "ตัวอย่าง: การเขียนโปรแกรมเบื้องต้น"),
            "CS102": ("ตัวอย่าง 102", "ตัวอย่าง: โครงสร้างข้อมูลและอัลกอริทึม")}
+AI_COURSE = ("ตัวอย่าง 103", "ตัวอย่าง: การตรวจการใช้ AI")
 OPEN_DAYS = 60  # งานสองชิ้นที่ยังเปิดรับ จะเปิดอยู่นานเท่านี้
 
 
@@ -74,7 +79,7 @@ def worker_is_on() -> bool:
 # ---------- เพิ่ม ----------
 
 def add(options) -> None:
-    from demo import seed
+    from demo import ai_people, seed
 
     if options.manifest.exists():
         raise Stop("มีข้อมูลตัวอย่างอยู่แล้ว ใช้ remove-sample-data.cmd ก่อนถ้าจะเพิ่มใหม่")
@@ -82,14 +87,13 @@ def add(options) -> None:
         raise Stop("ปิดหน้าต่างตัวตรวจโค้ด (Worker) ด้วย Ctrl+C ก่อน รอ 20 วินาที แล้วลองใหม่")
     people = [("teacher", f"sample.teacher{number}@example.com", f"{name} ตัวอย่าง", None)
               for number, name in enumerate(("อาจารย์ใบไม้", "อาจารย์ต้นสน"), 1)]
-    people += [("student", f"sample{number:02}@example.com", f"{name} ตัวอย่าง", f"9900{number:02}")
-               for number, name in enumerate(seed.STUDENTS, 1)]
+    people += _students([*seed.STUDENTS, *ai_people.STUDENTS])
     emails = [email for _, email, *_ in people]
     with SessionLocal() as db:
         if db.scalar(select(User.id).where(User.email.in_(emails) | User.student_code.in_(
                 [code for *_, code in people if code])).limit(1)):
             raise Stop("มีบัญชีที่ใช้อีเมลหรือรหัสนักศึกษาเดียวกับตัวอย่างอยู่แล้ว")
-    confirm(options, "เพิ่มอาจารย์ 2 คน นักศึกษา 25 คน 2 วิชา 8 งาน และการส่ง 138 ครั้ง")
+    confirm(options, "เพิ่มอาจารย์ 2 คน นักศึกษา 35 คน 3 วิชา 13 งาน และการส่ง 157 ครั้ง")
     folder = save(options)
     with engine.connect() as connection:
         about = rows.schema(connection)
@@ -106,7 +110,7 @@ def add(options) -> None:
         db.flush()
         users = [user.id for user in made]
         # บันทึกก่อน commit ถ้าหยุดกลางทาง remove ยังรู้ว่าต้องลบบัญชีใด
-        manifest = {"target": target(), "backup": str(folder), "complete": False,
+        manifest = {"target": target(), "backup": str(folder), "complete": False, "ai": True,
                     "added_at": datetime.now(UTC).isoformat(),
                     "users": dict(zip(map(str, users), emails, strict=True))}
         _write(options.manifest, manifest)
@@ -118,30 +122,112 @@ def add(options) -> None:
         f"นักศึกษา  {emails[2]} ถึง {emails[-1]}  รหัสผ่าน {passwords['student']}\n",
         encoding="utf-8")
 
-    def forget() -> None:
-        """ล้างตัวนับเฉพาะของบัญชีตัวอย่าง ตัวนับของบัญชีจริงไม่เกี่ยว"""
-        for user in users:
-            redis_client.delete(rate_limit.join_limits(user)[0].key,
-                                rate_limit.submit_limits(user, 1)[0].key)
-
+    forget = _forget(users)
     web = settings.allowed_origins[0]
     signed_in = [seed.login(email, passwords[role], web) for role, email, *_ in people]
-    teachers, students = signed_in[:2], signed_in[2:]
+    teachers, everyone = signed_in[:2], signed_in[2:]
+    students, others = everyone[:len(seed.STUDENTS)], everyone[len(seed.STUDENTS):]
     now = datetime.now(UTC)
     seed.pictures(signed_in)
     works = seed.courses(teachers, students, now, COURSES, forget)
     events = seed.plan(now)
     seed.submit(students, works, events, forget)
     seed.past(events, works, now, OPEN_DAYS)
+    made_ai = ai_people.send(teachers[0], others, *AI_COURSE, forget)
     with seed.working():
         seed.judge(works)
         seed.compare(teachers, works, _automatic(events, seed.WORK))
+        ai_people.finish(teachers[0], made_ai)
     seed.teach(teachers, events)
     seed.tidy(now, works)
     for person in signed_in:
         person.post("/api/auth/logout").raise_for_status()
     forget()
+    _record(options, manifest, about, before, old_files, users)
+    for line in ai_people.report(made_ai):
+        say(f"    {line}")
+    say(f"รหัสผ่านอยู่ใน {options.accounts}")
+    say("เปิดตัวตรวจอีกครั้งด้วย start.cmd")
 
+
+def add_ai(options) -> None:
+    """เพิ่มคนที่ใช้ AI ต่อจากข้อมูลตัวอย่างที่มีอยู่ ไม่แตะวิชา งาน และการส่งเดิม"""
+    from demo import ai_people, seed
+
+    if not options.manifest.exists():
+        raise Stop("ยังไม่มีข้อมูลตัวอย่าง ใช้ add-sample-data.cmd ซึ่งรวมส่วนนี้แล้ว")
+    manifest = json.loads(options.manifest.read_text(encoding="utf-8"))
+    if manifest["target"] != target():
+        raise Stop(f"บันทึกนี้เป็นของฐานข้อมูล {manifest['target']}")
+    if manifest.get("ai"):
+        raise Stop("เพิ่มตัวอย่างคนที่ใช้ AI ไว้แล้ว")
+    teacher = manifest["users"] and next(iter(manifest["users"].values()))
+    # รหัสผ่านเดียวกับบัญชีตัวอย่างเดิม อ่านจากไฟล์ในเครื่องและไม่แสดง
+    listed = options.accounts.read_text(encoding="utf-8")
+    passwords = [found[1] for found in re.finditer(r"รหัสผ่าน (\S+)", listed)]
+    if len(passwords) != 2:
+        raise Stop(f"อ่านรหัสผ่านใน {options.accounts} ไม่ได้")
+    people = _students(ai_people.STUDENTS, len(seed.STUDENTS) + 1)
+    emails = [email for _, email, *_ in people]
+    with SessionLocal() as db:
+        if db.scalar(select(User.id).where(User.email.in_(emails) | User.student_code.in_(
+                [code for *_, code in people])).limit(1)):
+            raise Stop("มีบัญชีที่ใช้อีเมลหรือรหัสนักศึกษาเดียวกับตัวอย่างอยู่แล้ว")
+    web = settings.allowed_origins[0]
+    try:
+        first = seed.login(teacher, passwords[0], web)
+    except AssertionError:
+        raise Stop("เข้าสู่ระบบด้วยบัญชีอาจารย์ตัวอย่างไม่ได้ รหัสผ่านในไฟล์อาจไม่ตรง") from None
+    confirm(options, "เพิ่มนักศึกษาตัวอย่าง 10 คน 1 วิชา 5 งาน และการส่ง 19 ครั้ง")
+    folder = save(options)
+    with engine.connect() as connection:
+        about = rows.schema(connection)
+        before = rows.fingerprint(connection, about)
+    old_files = rows.file_prints(settings.storage_dir)
+    with SessionLocal() as db:
+        hashed = hash_password(passwords[1])
+        made = [User(email=email, full_name=name, role_ref=get_role(db, role),
+                     password_hash=hashed, student_code=code) for role, email, name, code in people]
+        db.add_all(made)
+        db.flush()
+        new = [user.id for user in made]
+        manifest |= {"ai": True, "complete": False, "ai_backup": str(folder)}
+        manifest["users"] |= dict(zip(map(str, new), emails, strict=True))
+        _write(options.manifest, manifest)
+        db.commit()
+    options.accounts.write_text(listed.replace(
+        f"sample{len(seed.STUDENTS)}@example.com", emails[-1]), encoding="utf-8")
+    users = [int(key) for key in manifest["users"]]
+    forget = _forget(users)
+    signed_in = [seed.login(email, passwords[1], web) for email in emails]
+    seed.pictures(signed_in)
+    with nullcontext() if worker_is_on() else seed.working():
+        sent = ai_people.send(first, signed_in, *AI_COURSE, forget)
+        ai_people.finish(first, sent)
+    for person in (first, *signed_in):
+        person.post("/api/auth/logout").raise_for_status()
+    forget()
+    _record(options, manifest, about, before, old_files, users)
+    for line in ai_people.report(sent):
+        say(f"    {line}")
+
+
+def _students(names: list[str], first: int = 1) -> list[tuple]:
+    return [("student", f"sample{number:02}@example.com", f"{name} ตัวอย่าง", f"9900{number:02}")
+            for number, name in enumerate(names, first)]
+
+
+def _forget(users: list[int]):
+    """ล้างตัวนับเฉพาะของบัญชีตัวอย่าง ตัวนับของบัญชีจริงไม่เกี่ยว"""
+    def forget() -> None:
+        for user in users:
+            redis_client.delete(rate_limit.join_limits(user)[0].key,
+                                rate_limit.submit_limits(user, 1)[0].key)
+    return forget
+
+
+def _record(options, manifest: dict, about, before, old_files, users: list[int]) -> None:
+    """จดทุกแถวและไฟล์ที่เป็นของตัวอย่าง แล้วเทียบว่าของเดิมไม่เปลี่ยน"""
     with engine.connect() as connection:
         after = rows.fingerprint(connection, about)
         ours = rows.owned(connection, about, users)
@@ -156,14 +242,12 @@ def add(options) -> None:
         name for name, digest in old_files.items() if now_files.get(name) != digest]
     extra = {table: len(keys.keys() - before[table].keys() - ours.get(table, set()))
              for table, keys in after.items()}
-    say(f"เพิ่มแล้ว {sum(map(len, ours.values()))} แถว {len(added_files)} ไฟล์")
+    say(f"ข้อมูลตัวอย่างทั้งหมด {sum(map(len, ours.values()))} แถว {len(added_files)} ไฟล์")
     for table, keys in sorted(ours.items()):
         say(f"    {table}: {len(keys)}")
     say(f"แถวและไฟล์เดิมที่เปลี่ยน: {len(wrong)} {wrong[:5] if wrong else ''}")
     if extra := {table: count for table, count in extra.items() if count}:
         say(f"แถวใหม่ที่ไม่ใช่ตัวอย่าง (มีคนใช้ระบบระหว่างนี้): {extra}")
-    say(f"รหัสผ่านอยู่ใน {options.accounts}")
-    say("เปิดตัวตรวจอีกครั้งด้วย start.cmd")
 
 
 def _automatic(events: list[dict], work: list[tuple]) -> int:
@@ -279,7 +363,7 @@ def _children_first(about: rows.Schema, ours: rows.Rows) -> list[str]:
 
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("add", "remove"))
+    parser.add_argument("action", choices=("add", "ai", "remove"))
     parser.add_argument("--target", help="ยืนยันฐานข้อมูลแทนการพิมพ์ y เช่น judge@127.0.0.1:5432")
     parser.add_argument("--compose", help=argparse.SUPPRESS)  # ใช้ซ้อมบนสำเนา
     parser.add_argument("--manifest", type=Path, default=ROOT / "sample-data.json",
@@ -290,12 +374,12 @@ def main(arguments: list[str] | None = None) -> int:
                         help=argparse.SUPPRESS)
     options = parser.parse_args(arguments)
     try:
-        {"add": add, "remove": remove}[options.action](options)
+        {"add": add, "ai": add_ai, "remove": remove}[options.action](options)
     except (Stop, backup.Failed) as error:
         say(f"หยุด: {error}")
         return 1
     except Exception:
-        if options.action == "add" and options.manifest.exists():
+        if options.action != "remove" and options.manifest.exists():
             say("เพิ่มไม่สำเร็จ ลบส่วนที่เพิ่มไปแล้วได้ด้วย remove-sample-data.cmd")
         raise
     return 0

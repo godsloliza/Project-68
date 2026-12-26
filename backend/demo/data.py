@@ -7,7 +7,7 @@ from sqlalchemy import create_engine, text
 
 from demo import place
 
-VERSION = 2  # เพิ่มเมื่อข้อมูลตัวอย่างมีส่วนใหม่
+VERSION = 3  # เพิ่มเมื่อข้อมูลตัวอย่างมีส่วนใหม่
 
 
 def _server():

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from '../alerts'
-import { AI_GROUPS, AI_LEVELS, AI_POLICIES, AI_REVIEWS, aiWaiting, checked, describeChange, explain, rated, styleText, traceText, unchecked, type AiCheck, type AiGroup, type AiLevel, type AiPolicy, type AiReview, type AiRow, type AiSummary } from '../ai'
+import { AI_GROUPS, AI_LEVELS, AI_POLICIES, AI_REVIEWS, aiWaiting, checked, compared, describeChange, explain, NOT_COMPARED, rated, styleText, traceText, unchecked, type AiCheck, type AiGroup, type AiLevel, type AiPolicy, type AiReview, type AiRow, type AiSummary } from '../ai'
 import { api, errorText, type Assignment, type Language } from '../api'
 import { courseTitle } from '../course'
 import { LANGUAGES } from '../languages'
@@ -20,6 +20,19 @@ import { PagedList } from './PagedList'
 import { EmptyState, ErrorState, Loading } from './States'
 
 export const AI_TITLE = 'การใช้ AI'
+
+/** สิ่งที่พบเป็นป้าย สิ่งที่ไม่พบเป็นตัวจาง แถวที่ควรดูจึงเห็นได้ทันที */
+export function TraceCell({ item }: { item: AiRow }) {
+  const text = traceText(item.traces, item.outcome)
+  return item.traces > 0 ? <Badge tone={item.policy === 'allowed' ? 'plain' : 'warn'} icon="bi-chat-left-text">{text}</Badge> : <span className="nothing">{text}</span>
+}
+export function StyleCell({ item }: { item: AiRow }) {
+  const text = styleText(item.style, item.outcome, item.language)
+  if (item.style.state === 'changed') return <Badge tone={item.policy === 'allowed' ? 'plain' : 'warn'} icon="bi-shuffle">{text}</Badge>
+  if (compared(item.style)) return <span className="nothing">{text}</span>
+  return <span className="nothing" title={text}>{NOT_COMPARED}<span className="visually-hidden">{text.slice(NOT_COMPARED.length)}</span></span>
+}
+export const WhyNotCompared = () => <p className="form-text">“{NOT_COMPARED}” ส่วนใหญ่เพราะนักศึกษามีงานก่อนหน้าในภาษาเดียวกันไม่ถึง 3 งาน หรือโค้ดสั้นเกินไป เปิดดูโค้ดเพื่อดูเหตุผลของแต่ละคน</p>
 
 /** มีตัวเลขเมื่อมีภาษาที่วัดแล้วแม่นพอเท่านั้น ไม่เช่นนั้นบอกเหตุผลที่ไม่มี */
 export const AiNote = ({ numbers }: { numbers: boolean }) => !numbers ? (
@@ -156,6 +169,8 @@ export function AiList({ counts, query, one, filters, applied = [], onClear }: {
         ? <EmptyState art="search" title={level === 'traces' && checked(counts) > 0 ? 'ยังไม่พบข้อความจากการคุยกับ AI ในรายการที่ตรวจแล้ว' : 'ไม่มีรายการที่ตรงกับตัวกรองนี้'} action={<button type="button" className="btn btn-quiet" onClick={() => set({ level: '' })}>ล้างตัวกรอง</button>} />
         : <EmptyState art="done" title="ยังไม่มีการส่งที่ตรวจแล้ว">งานที่ส่งใหม่จะตรวจเองหลังให้คะแนนเสร็จ งานที่ส่งไว้ก่อนให้กดปุ่มตรวจด้านบน</EmptyState>}>
         {(items) => (
+          <>
+          {items.some((item) => item.status === 'done' && !compared(item.style)) && <WhyNotCompared />}
           <div className="sheet">
             <table className="rows found ai-rows">
               <thead><tr><th scope="col">นักศึกษา</th><th scope="col">{one ? 'ภาษา' : 'งาน'}</th>{numbers && <th scope="col">ค่าประมาณ</th>}<th scope="col">ข้อความจากการคุยกับ AI</th><th scope="col">สไตล์เทียบกับงานก่อนหน้า</th><th scope="col">การพิจารณา</th><th scope="col"><span className="visually-hidden">เปิดดู</span></th></tr></thead>
@@ -166,8 +181,8 @@ export function AiList({ counts, query, one, filters, applied = [], onClear }: {
                     {!one && <td data-label="งาน" className="work-cell"><Link to={`/assignments/${item.assignment_id}?tab=ai`}>{item.assignment_title}</Link><small>{courseTitle(item.course_code, item.course_name)}</small><small>{LANGUAGES[item.language].name}{item.policy && ` ${AI_POLICIES[item.policy].name}`}</small></td>}
                     {one && <td data-label="ภาษา" className="language">{LANGUAGES[item.language].name}</td>}
                     {numbers && <td data-label="ค่าประมาณ">{item.level ? <><b>{Math.round(item.percent!)}%</b> <AiBadge level={item.level} policy={item.policy} /></> : 'ไม่มี'}</td>}
-                    <td data-label="ข้อความจากการคุยกับ AI">{item.status !== 'done' ? <Pending item={item} /> : item.traces > 0 ? <b>{traceText(item.traces, item.outcome)}</b> : traceText(0, item.outcome)}</td>
-                    <td data-label="สไตล์เทียบกับงานก่อนหน้า" className="why-cell">{item.status !== 'done' ? '' : item.style.state === 'changed' ? <b>{styleText(item.style, item.outcome, item.language)}</b> : styleText(item.style, item.outcome, item.language)}</td>
+                    <td data-label="ข้อความจากการคุยกับ AI">{item.status !== 'done' ? <Pending item={item} /> : <TraceCell item={item} />}</td>
+                    <td data-label="สไตล์เทียบกับงานก่อนหน้า" className="why-cell">{item.status === 'done' && <StyleCell item={item} />}</td>
                     <td data-label="การพิจารณา" className={one ? 'short' : undefined}>{AI_REVIEWS[item.review]}</td>
                     <td className="actions"><div><Link className="btn btn-quiet btn-sm" to={`/submissions/${item.submission_id}`}>ดูโค้ด<span className="visually-hidden">ของ {item.student.full_name} งาน {item.assignment_title}</span></Link></div></td>
                   </OpenRow>
@@ -175,6 +190,7 @@ export function AiList({ counts, query, one, filters, applied = [], onClear }: {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </PagedList>
     </>

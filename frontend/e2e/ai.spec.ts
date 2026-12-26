@@ -31,6 +31,9 @@ test('a teacher reads the reasons, filters, and records a review', async ({ page
   await expect(page.getByText('ดาวเหนือ')).toHaveCount(0) // กลุ่มของอาจารย์คนอื่น
   await page.getByLabel('ระดับ', { exact: true }).selectOption('unrated')
   await expect(page.locator('tbody tr').filter({ hasText: 'จันทร์เจ้า' })).toContainText('ยังเทียบไม่ได้')
+  // เหตุผลรวมอยู่เหนือตารางครั้งเดียว ของแต่ละคนอยู่ในคำใบ้และหน้าการส่ง
+  await expect(page.getByText('มีงานก่อนหน้าในภาษาเดียวกันไม่ถึง 3 งาน')).toHaveCount(1)
+  await expect(page.locator('tbody tr').filter({ hasText: 'จันทร์เจ้า' }).locator('[title^="ยังเทียบไม่ได้: "]')).toBeVisible()
   await expect(page.locator('tbody')).not.toContainText('%')
   await expect(page.locator('thead')).toContainText('ค่าประมาณ')
   await page.getByLabel('ระดับ', { exact: true }).selectOption('high')

@@ -209,7 +209,8 @@ def listing(
             Submission.user, Submission.section)),
             joinedload(AiCheck.submission).joinedload(Submission.assignment)
             .joinedload(Assignment.course))
-        .order_by(AiCheck.percent.desc().nulls_last(), AiCheck.id))
+        .order_by(AiCheck.percent.desc().nulls_last(),
+                  (func.jsonb_array_length(AiCheck.traces) > 0).desc(), AiCheck.id))
     if group:
         stmt = stmt.where(GROUPS[group])
     for column, value in ((Assignment.course_id, course_id),
